@@ -96,8 +96,10 @@ Baseline: Java 25, Spring Boot 4.1.2, PostgreSQL 16, Flyway.
   terminal-level uniqueness, initial status PENDING and null ack.
 - `TerminalLifecycleService.revoke` now also revokes the local public key
   and persists a remote credential revocation obligation atomically with audit.
-- Updated unit and real PostgreSQL integration tests. Feature commit CI #43732419864 PASS: 86 tests, zero failures/errors/skips,
-  Java25 BUILD SUCCESS, PostgreSQL16 Flyway V1-V6. Additional real PostgreSQL
-  key+outbox integration regression test added after this run; final CI REQUIRED. Shared identity-login and legacy mobile repository untouched.
+- Updated unit and real PostgreSQL integration tests. Feature branch CI #43732419864 PASS: 86 tests, zero failures/errors/skips.
+  Final run #43732664403 PASS: 87 tests, zero failures/errors/skips,
+  Java25 BUILD SUCCESS, PostgreSQL16 Flyway V1-V6. Test proves that local
+  device key revocation and remote cleanup intent persist atomically.
+  This documentation-only evidence commit requires a fresh CI before merge. Shared identity-login and legacy mobile repository untouched.
 - External provider APIs, credentials, signed acknowledgment, retry worker,
   reconciliation and terminal activation remain OPEN. PENDING is not ACK.

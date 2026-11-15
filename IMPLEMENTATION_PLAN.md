@@ -26,4 +26,5 @@ Every implementation PR updates PROJECT_STATUS.md with commit, exact run/test ev
 
 - [ ] POS-OPS-004: Atomic local terminal/key revocation and persistent remote
   credential-cleanup intent staged in PR. External provider revoker/ACK,
-  retry and reconciliation remain OPEN. Run V6 PostgreSQL16 CI before merge.
+  retry and reconciliation remain OPEN. Java25/PostgreSQL16 V6 feature CI
+  #43732664403 PASS (87 tests); final docs-head CI required before merge.
