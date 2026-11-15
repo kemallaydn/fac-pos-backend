@@ -44,3 +44,7 @@ Do not merge out of order. Review and pass CI first.
 - Run #43718496657: Java 25 setup succeeded; `docker` not found (exit 127), so tests were skipped.
 - Run #43719300061: Java 25 setup succeeded; `mvn` not found (exit 127), before Java compile.
 - Workflow now prepends macOS Homebrew and Docker Desktop CLI paths and installs Maven with Homebrew if it is missing; leaves explicit Docker Desktop engine gate after compile/unit tests. NOT VERIFIED until a new run executes.
+
+## Integration test feedback (2026-11-15)
+- GitHub Actions #43719537472: compile PASS, pure unit tests PASS (16/16), Docker engine PASS, PostgreSQL Flyway V1+V2 PASS.
+- Full suite: 22 tests, 21 PASS, 1 ERROR; failure was a synthetic `identityId` test value longer than schema `varchar(64)`. Corrected the fixture in this follow-up commit; new CI result pending.

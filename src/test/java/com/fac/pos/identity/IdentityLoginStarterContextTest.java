@@ -81,7 +81,7 @@ class IdentityLoginStarterContextTest {
 
     @Test
     void authenticatedIdentityWithoutPosUserGetsForbidden() throws Exception {
-        String jwt = activeToken("external-identity-unprovisioned-" + UUID.randomUUID());
+        String jwt = activeToken("not-provisioned-" + UUID.randomUUID());
         mvc.perform(get("/api/v1/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt))
             .andExpect(status().isForbidden());
     }
