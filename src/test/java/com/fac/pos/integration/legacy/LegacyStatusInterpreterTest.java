@@ -35,7 +35,7 @@ class LegacyStatusInterpreterTest {
             Map.of("responseHeader", Map.of("status", Map.of("code", "TMS_0000")))));
         assertEquals(LegacyOutcome.SUCCESS, interpreter.interpret(LegacyProtocol.TMS,
             Map.of("responseHeader", Map.of("status", Map.of("code", "TMS-0000")))));
-        assertEquals(LegacyOutcome.REJECTED, interpreter.interpret(LegacyProtocol.TMS,
+        assertEquals(LegacyOutcome.UNKNOWN, interpreter.interpret(LegacyProtocol.TMS,
             Map.of("responseHeader", Map.of("status", Map.of("code", "TMS_0001")))));
         assertEquals(LegacyOutcome.UNKNOWN, interpreter.interpret(LegacyProtocol.TMS,
             Map.of("responseHeader", Map.of("status", Map.of("code", "null")))));

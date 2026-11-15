@@ -45,7 +45,10 @@ public final class LegacyStatusInterpreter {
         if (!(value instanceof String code)) return LegacyOutcome.UNKNOWN;
         return switch (code) {
             case "TMS_0000", "TMS-0000" -> LegacyOutcome.SUCCESS;
-            case "TMS_0001" -> LegacyOutcome.REJECTED;
+            // TMS_0001 may be synthesized by the legacy client when its
+            // provider response has the literal code "null"; not evidence
+            // that the provider definitively rejected the transaction.
+            case "TMS_0001" -> LegacyOutcome.UNKNOWN;
             default -> LegacyOutcome.UNKNOWN;
         };
     }

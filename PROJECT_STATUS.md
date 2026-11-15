@@ -33,3 +33,5 @@ Package/groupId: `com.fac.pos` (unchanged)
 ## Contract review refinement
 - PMS response errorCode values other than `SUCCESSFUL` now classify as `UNKNOWN`, not `REJECTED`. Legacy app checks only equality against `SUCCESSFUL` and the meanings of other codes have not been verified from provider contracts.
 - This prevents misleadingly definitive server outcomes in future adapters. Tests updated. CI rerun required before merge.
+
+- TMS fallback `TMS_0001` is now `UNKNOWN` because the legacy client may synthesize it; it is not verified proof of a provider-declined transaction. Contract unit tests adjusted.
