@@ -27,3 +27,4 @@ Every implementation PR updates PROJECT_STATUS.md with commit, exact run/test ev
 - [x] POS-OPS-004 (local): Atomic local terminal/key revocation and persistent remote cleanup intent merged PR #17 (main CI #43733058187 PASS). External provider revoker/ACK, retry and reconciliation OPEN.
 
 - [ ] POS-OPS-005: V7 activation model, fail-closed internal gate and sales evidence checks staged PR #18; feature CI #43756071556 PASS (97 Java25/PostgreSQL16 tests). Real certificate/credential receipt authority, activation transport, provider revocation and fiscal approval OPEN.
+- [ ] POS-BE-007B: Read-only operator case inventory and separate acquiring/TMS status probe ports staged in `feat/pos-be-007-operator-inquiry` (stacked on PR #20). Default adapters return UNKNOWN; no provider connection or resolution. CI pending.
