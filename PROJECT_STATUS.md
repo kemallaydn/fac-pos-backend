@@ -35,3 +35,10 @@ Package/groupId: `com.fac.pos` (unchanged)
 - This prevents misleadingly definitive server outcomes in future adapters. Tests updated. CI rerun required before merge.
 
 - TMS fallback `TMS_0001` is now `UNKNOWN` because the legacy client may synthesize it; it is not verified proof of a provider-declined transaction. Contract unit tests adjusted.
+
+## POS-BE-005: catalog response normalization (2026-11-15)
+- PR #9 source-grounded legacy protocol/status interpreter was successfully merged into main (merge commit `be0557dd5a27431fcf48750fe09550033f411291`; run #43722837887 PASS on PR head).
+- This feature branch adds pure `catalog/model` + `catalog/adapter/LegacyPmsCatalogMapper` and five unit tests.
+- Legacy synthetic not-found body can carry responseHeader.errorCode=SUCCESSFUL; mapper detects explicit null barcode + null stock card code.
+- Invalid, missing or unexplained shapes => UNKNOWN. No price/tax amount unit assumed and no live product API/DB mutation exposed.
+- New branch CI is NOT YET VERIFIED; implementation awaits Java 25 Maven verify before merge.
