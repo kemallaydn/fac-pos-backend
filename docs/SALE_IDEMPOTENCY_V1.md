@@ -68,9 +68,15 @@ and authorized provider connectivity must be verified separately.
   fresh reservation, identical replay, mismatched content, cross-terminal
   and cross-store replay, malformed digest, missing stored row.
 - `SaleIdempotencySchemaTest`: PostgreSQL16 Testcontainers + Flyway V1-V8,
-  duplicate suppression, tenant FK scope, immutable first digest and CHECK.
+  duplicate suppression, tenant FK scope, immutable first digest, CHECK and
+  a two-connection concurrent insert race.
+- `SaleIdempotencyRepositoryIntegrationTest`: Spring Data/Hibernate real
+  PostgreSQL `INSERT ... ON CONFLICT` query and entity round trip.
 
-CI/build status is NOT RUN until an actual workflow report confirms it.
+Verified feature commit `ebf0ee5852a8bf2cc70a0b64b94371d8bf0b13df`:
+[Actions #43761953330](https://github.com/kemallaydn/fac-pos-backend/actions/runs/43761953330),
+**109 tests / 0 failures / 0 errors / 0 skipped; BUILD SUCCESS**.
+No actual payment, POS device, provider calls, or production deployment tested.
 
 ## Contract status
 
