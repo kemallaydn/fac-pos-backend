@@ -31,7 +31,6 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
-          cache: maven
           server-id: github-identity-login
           server-username: GITHUB_ACTOR
           server-password: GITHUB_TOKEN
