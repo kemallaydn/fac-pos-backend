@@ -54,7 +54,10 @@ class SaleReconciliationInventoryServiceTest {
             eq(merchant), eq(store), eq(SaleReconciliationCase.Status.OPEN), page.capture());
         assertEquals(0, page.getValue().getPageNumber());
         assertEquals(2, page.getValue().getPageSize());
-        assertEquals("createdAt: DESC,id: DESC", page.getValue().getSort().toString());
+        assertEquals(org.springframework.data.domain.Sort.Direction.DESC,
+            page.getValue().getSort().getOrderFor("createdAt").getDirection());
+        assertEquals(org.springframework.data.domain.Sort.Direction.DESC,
+            page.getValue().getSort().getOrderFor("id").getDirection());
     }
 
     @Test
