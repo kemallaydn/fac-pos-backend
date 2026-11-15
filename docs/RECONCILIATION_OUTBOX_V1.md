@@ -75,7 +75,11 @@ Tests staged in this branch:
   PostgreSQL16/Testcontainers/Flyway V1-V9; unique case and event inserts,
   typed Hibernate round-trip, audit persistence and rollback of all 3 writes.
 
-**Do not mark verified until the feature PR's own CI is green.**
+Verified code commit `3b889d948f900b4a5ae447366fae1a5110d6a783`:
+[GitHub Actions #43763284016](https://github.com/kemallaydn/fac-pos-backend/actions/runs/43763284016).
+**121 tests, 0 failures/errors/skips, BUILD SUCCESS, Flyway V1-V9 PASS on PostgreSQL16**.
+This documentation evidence commit needs a fresh workflow run if considered as
+the final merge SHA. No real provider/payment/fiscal operation was exercised.
 
 ## Open blockers
 
