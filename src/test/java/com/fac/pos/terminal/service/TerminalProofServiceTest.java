@@ -183,6 +183,9 @@ class TerminalProofServiceTest {
 
     @Test
     void unauthorizedActorCannotIssueChallenge() {
+        when(auth.requireStorePermission("other-identity", merchantId, storeId,
+            PosPermission.MANAGE_TERMINALS)).thenThrow(
+                new AccessDeniedException("POS access denied"));
         assertThrows(AccessDeniedException.class, () ->
             service.issue("other-identity", merchantId, storeId, terminalId));
         verifyNoInteractions(terminals, challenges, audit);

@@ -14,6 +14,8 @@ import com.fac.pos.authorization.service.OwnerMembershipService;
 import com.fac.pos.authorization.service.PosAuthorizationService;
 import com.fac.pos.merchant.service.OwnerBootstrapService;
 import com.fac.pos.terminal.entity.TerminalStatus;
+import com.fac.pos.terminal.repository.TerminalEnrollmentChallengeRepository;
+import com.fac.pos.terminal.service.TerminalProofService;
 import com.fac.pos.terminal.repository.TerminalRepository;
 import com.fac.pos.terminal.service.TerminalLifecycleService;
 import java.time.Instant;
@@ -53,6 +55,8 @@ class OwnerTerminalLifecycleIntegrationTest {
     @Autowired private MerchantMembershipRepository memberships;
     @Autowired private TerminalLifecycleService terminals;
     @Autowired private TerminalRepository terminalRepository;
+    @Autowired private TerminalEnrollmentChallengeRepository challenges;
+    @Autowired private TerminalProofService deviceProof;
     @Autowired private PosAuditEventRepository audit;
     @Autowired private PosAuthorizationService authorization;
 
@@ -94,6 +98,35 @@ class OwnerTerminalLifecycleIntegrationTest {
         assertTrue(events.stream().anyMatch(e -> e.getAction().equals("TERMINAL_REVOKED")));
 
         assertThrows(IllegalStateException.class, () -> bootstrap.provision(command));
+    }
+
+    @Test
+    void v4ChallengePersistsNonceDigestAndCannotBeVerifiedWithoutTrustedHardwareKey() {
+        String identityId = "device-owner-" + UUID.randomUUID();
+        Instant now = Instant.now();
+        identities.save(new LoginIdentity(identityId, IdentityStatus.ACTIVE,
+            now, now, null, Map.of()));
+        var setup = bootstrap.provision(new OwnerBootstrapService.OwnerBootstrapCommand(
+            "DEV-" + UUID.randomUUID().toString().substring(0, 8),
+            "Device Merchant", "STORE-DEV", "Device Store",
+            identityId, "Owner", "OFFLINE-DEVICE-APPROVAL"));
+        UUID deviceId = terminals.registerPending(identityId, setup.merchantId(),
+            setup.storeId(), "POS-NEW");
+        var issued = deviceProof.issue(identityId, setup.merchantId(), setup.storeId(), deviceId);
+
+        var stored = challenges.findById(issued.id()).orElseThrow();
+        assertEquals(64, stored.getNonceSha256().length());
+        assertTrue(!stored.getNonceSha256().contains(issued.nonceBase64Url()));
+        assertEquals(com.fac.pos.terminal.service.Ed25519TerminalProof.sha256(
+            issued.nonceBase64Url()), stored.getNonceSha256());
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            () -> deviceProof.verify(setup.merchantId(), setup.storeId(), deviceId,
+                issued.id(), issued.nonceBase64Url(), "not-a-signature"));
+        assertEquals(null, challenges.findById(issued.id()).orElseThrow().getConsumedAt());
+        assertEquals(TerminalStatus.PENDING,
+            terminalRepository.findById(deviceId).orElseThrow().getStatus());
+        assertTrue(audit.findByMerchantIdOrderByCreatedAtDesc(setup.merchantId())
+            .stream().anyMatch(e -> e.getAction().equals("DEVICE_PROOF_ISSUED")));
     }
 
     @Test
