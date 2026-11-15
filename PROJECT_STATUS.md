@@ -12,6 +12,7 @@ Reference: mobile-sales-new main @ 6e58d67e28e2383cfb5152a43b7ae5d874d92718
 - POS-only `PosAuthorizationService`: requires active user, merchant, store, active merchant membership, role permission and (for cashier/auditor) store assignment.
 - `requireActiveTerminalForSale` requires active terminal belonging to the same merchant and store, in addition to sale permission.
 - Unit tests for role policy and tenant access; Testcontainers PostgreSQL schema FK test added.
+- Spring Boot 4 dependency alignment: spring-boot-starter-flyway and Testcontainers 2.x coordinates/imports (source-checked; build NOT RUN).
 - No changes to independent `kemallaydn/identity-login` shared library.
 
 ## Integration gate: identity-login
