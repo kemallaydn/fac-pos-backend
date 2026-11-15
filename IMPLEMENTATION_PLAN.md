@@ -9,7 +9,7 @@ Updated: 2026-11-15. Source of truth for actual runtime evidence is PROJECT_STAT
 - [x] POS-BE-004: Owner/bootstrap, last-owner protection, terminal pending/suspend/revoke, audit records. Merged PR #8; operational bootstrap and attested activation remain disabled/open.
 - [ ] POS-INT-001: Source-derived legacy HTTP contract inventory and sanitized fixtures. Observed call inventory and fail-closed status interpreter **merged in PR #9** (CI #43722837887 PASS); full real-provider fixtures and authority still OPEN.
 - [x] POS-INT-002: OpenAPI 3.1 contract for shipped GET routes merged PR #12, feature CI #43725815700 passed (50 tests). Structured 401/403 response format remains separate work.
-- [ ] POS-BE-005: Catalog mapper merged PR #10; HTTPS-only server-side PMS connector + source-aligned getItem body are staged in a new feature PR. Disabled by default; no real PMS connectivity or price/inventory authority verified.
+- [ ] POS-BE-005: Legacy catalog mapper merged PR #10, internal gated HTTPS PMS getItem adapter merged PR #13 (64 tests, CI #43727108213). Disabled by default. Authorized staging connectivity, contract, price/stock authority and hardware attestation OPEN.
 - [ ] POS-BE-006: Sales state machine, amount units and transactional idempotency.
 - [ ] POS-BE-007: Durable outbox receiver and synchronization/reconciliation.
 - [ ] POS-BE-008: Provider-specific payment/refund/cancel status adapters; no actual charges before hardware and compliance approval.
@@ -20,5 +20,4 @@ Updated: 2026-11-15. Source of truth for actual runtime evidence is PROJECT_STAT
 - [ ] POS-OPS-001: Secure release process, endpoint admission, terminal attestation, audit retention, threat model.
 
 Every implementation PR updates PROJECT_STATUS.md with commit, exact run/test evidence and remaining risks. All financial endpoints remain closed until verified.
-
-- [ ] POS-OPS-002: Signed one-time terminal proof foundation staged in PR branch. Requires V4 CI, trusted public key issuer, enrollment delivery and audited activation before COMPLETE.
+- [ ] POS-OPS-002: Signed one-time terminal proof foundation staged in PR #15. Requires V4 CI, trusted device key issuer, enrollment delivery and audited activation before COMPLETE.
