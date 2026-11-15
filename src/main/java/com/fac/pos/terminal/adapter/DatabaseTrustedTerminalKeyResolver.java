@@ -23,7 +23,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @ConditionalOnProperty(prefix = "fac.pos.terminal.device-trust",
-    name = "registry-enabled", havingValue = "true")
+    name = {"registry-enabled", "authority-enabled"}, havingValue = "true")
 public class DatabaseTrustedTerminalKeyResolver implements TrustedTerminalKeyResolver {
     private final TrustedTerminalDeviceKeyRepository keys;
     private final TerminalRepository terminals;
