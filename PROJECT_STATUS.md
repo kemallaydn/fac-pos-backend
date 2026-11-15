@@ -88,3 +88,15 @@ Baseline: Java 25, Spring Boot 4.1.2, PostgreSQL 16, Flyway.
   PostgreSQL16 Flyway V1-V5 PASS. No provider or manufacturer calls.
 - This documentation evidence commit requires its own successful Actions run
   before merging PR #16.
+
+## POS-OPS-004: persistent remote credential cleanup (2026-11-15)
+- Last merged main PR #16 at commit `c40039536cafa6fbf7e2806b33fd323304b20308`;
+  Actions #43731613031 PASS, 85 tests and Flyway V1–V5 success.
+- New V6 `pos_terminal_credential_revocations` with scoped FK,
+  terminal-level uniqueness, initial status PENDING and null ack.
+- `TerminalLifecycleService.revoke` now also revokes the local public key
+  and persists a remote credential revocation obligation atomically with audit.
+- Updated unit and real PostgreSQL integration tests. New branch CI NOT YET
+  VERIFIED. Shared identity-login and legacy mobile repository untouched.
+- External provider APIs, credentials, signed acknowledgment, retry worker,
+  reconciliation and terminal activation remain OPEN. PENDING is not ACK.
