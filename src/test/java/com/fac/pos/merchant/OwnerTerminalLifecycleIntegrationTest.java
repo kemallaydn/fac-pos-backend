@@ -195,6 +195,44 @@ class OwnerTerminalLifecycleIntegrationTest {
     }
 
     @Test
+    void v6TerminalRevokeAtomicallyRevokesDeviceKeyAndPersistsPendingRemoteCleanup() throws Exception {
+        String identity = "revoke-owner-" + UUID.randomUUID();
+        Instant now = Instant.now();
+        identities.save(new LoginIdentity(identity, IdentityStatus.ACTIVE,
+            now, now, null, Map.of()));
+        var created = bootstrap.provision(new OwnerBootstrapService.OwnerBootstrapCommand(
+            "REV-" + UUID.randomUUID().toString().substring(0, 8),
+            "Revocation Merchant", "STORE-REV", "Revocation Store",
+            identity, "First Owner", "OFFLINE-REVOCATION-TEST"));
+        UUID terminalId = terminals.registerPending(identity, created.merchantId(),
+            created.storeId(), "POS-REV");
+
+        var pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        UUID keyId = UUID.randomUUID();
+        trustedDeviceKeys.saveAndFlush(new TrustedTerminalDeviceKey(
+            keyId, created.merchantId(), created.storeId(), terminalId,
+            Base64.getEncoder().encodeToString(pair.getPublic().getEncoded()),
+            "a".repeat(64), "TEST_ISSUER", "b".repeat(64),
+            created.ownerUserId(), now.minusSeconds(30), now.plusSeconds(600),
+            now.minusSeconds(5)));
+
+        terminals.revoke(identity, created.merchantId(), created.storeId(), terminalId);
+
+        assertEquals(TerminalStatus.REVOKED,
+            terminalRepository.findById(terminalId).orElseThrow().getStatus());
+        assertTrue(trustedDeviceKeys.findById(keyId).orElseThrow().getRevokedAt() != null);
+        assertTrue(trustedDeviceKeys.findByMerchantIdAndStoreIdAndTerminalIdAndRevokedAtIsNull(
+            created.merchantId(), created.storeId(), terminalId).isEmpty());
+        var outbox = credentialRevocations.findByMerchantIdAndStoreIdAndTerminalId(
+            created.merchantId(), created.storeId(), terminalId).orElseThrow();
+        assertEquals(TerminalCredentialRevocation.Status.PENDING, outbox.getStatus());
+        assertEquals(created.ownerUserId(), outbox.getRequestedByUserId());
+        assertEquals(null, outbox.getAcknowledgedAt());
+        assertTrue(audit.findByMerchantIdOrderByCreatedAtDesc(created.merchantId())
+            .stream().anyMatch(e -> e.getAction().equals("DEVICE_KEY_REVOKED")));
+    }
+
+    @Test
     void bootstrapRejectsInactiveSharedIdentity() {
         String identityId = "inactive-" + UUID.randomUUID();
         Instant now = Instant.now();
