@@ -26,6 +26,7 @@ import com.fac.pos.merchant.repository.MerchantRepository;
 import com.fac.pos.user.repository.PosUserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
@@ -58,6 +59,7 @@ class IdentityLoginStarterContextTest {
     private MockMvc mvc;
 
     @Autowired
+    @Qualifier("requestMappingHandlerMapping")
     private RequestMappingHandlerMapping handlerMappings;
 
     @Autowired

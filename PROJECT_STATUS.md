@@ -43,3 +43,7 @@ Java package and group: `com.fac.pos` (DO NOT RENAME)
 - Versioned OpenAPI 3.1.0 contract at `src/main/resources/contracts/openapi/fac-pos-v1.yaml` covers ONLY currently shipped GET ping and GET current user.
 - Explicit PROPOSED schemas for future `ApiError`, `ExternalOutcome` and `FinancialOperationState`. No invented payment, store or catalog endpoint; no asserted standardized 401/403 JSON body.
 - Tests check YAML shape, declared read-only paths/security, and actual Spring MVC endpoint list. CI for this branch NOT RUN yet.
+
+## CI failure and fix: first POS-INT-002 run
+- #43724739665: compile and pure unit tests PASS, full suite had six test setup errors because two Spring MVC `RequestMappingHandlerMapping` beans exist (`requestMappingHandlerMapping` and actuator `controllerEndpointHandlerMapping`).
+- Fixed test-only injection using `@Qualifier("requestMappingHandlerMapping")`. No production security/HTTP behavior changed. New CI required before merging.
