@@ -41,7 +41,8 @@ public final class Ed25519TerminalProof {
     }
 
     public static boolean verify(PublicKey key, byte[] signedPayload, String signatureBase64Url) {
-        if (key == null || !"EdDSA".equalsIgnoreCase(key.getAlgorithm())
+        if (key == null || !("EdDSA".equalsIgnoreCase(key.getAlgorithm())
+                || "Ed25519".equalsIgnoreCase(key.getAlgorithm()))
                 || signedPayload == null || signatureBase64Url == null
                 || signatureBase64Url.length() > 100) {
             return false;

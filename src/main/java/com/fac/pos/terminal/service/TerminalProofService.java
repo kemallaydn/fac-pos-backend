@@ -8,7 +8,6 @@ import com.fac.pos.terminal.entity.TerminalStatus;
 import com.fac.pos.terminal.port.TrustedTerminalKeyResolver;
 import com.fac.pos.terminal.repository.TerminalEnrollmentChallengeRepository;
 import com.fac.pos.terminal.repository.TerminalRepository;
-import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Clock;
@@ -17,6 +16,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +37,7 @@ public class TerminalProofService {
     private final Clock clock;
     private final SecureRandom random;
 
+    @Autowired
     public TerminalProofService(PosAuthorizationService authorization,
             TerminalRepository terminals, TerminalEnrollmentChallengeRepository challenges,
             TrustedTerminalKeyResolver trustedKeys, PosAuditService audit) {
