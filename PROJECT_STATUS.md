@@ -1,50 +1,44 @@
-# FAC POS Backend | Project status
+# FAC POS Backend | Verified project status
 
-Date: 2026-11-15
-Current implementation branch: `feat/pos-be-003-identity-integration`
+Updated: 2026-11-15
+Working feature branch: `feat/pos-be-003-identity-integration`
+Java group/package: **`com.fac.pos`**, unchanged
 
-## PR stack
-1. [#1 Bootstrap](https://github.com/kemallaydn/fac-pos-backend/pull/1) -> main (Draft)
-2. [#4 Merchant/store/terminal foundation](https://github.com/kemallaydn/fac-pos-backend/pull/4) -> bootstrap branch (Draft)
-3. [#7 Identity Login integration](https://github.com/kemallaydn/fac-pos-backend/pull/7) -> foundation branch (Draft)
+## Dependency and repository boundaries
+- `kemallaydn/mobile-sales-new` is read-only.
+- `kemallaydn/identity-login` shared code is unchanged; v1.0.0 is a published GitHub Release, and Maven packages were successfully deployed to GitHub Packages in https://github.com/kemallaydn/identity-login/actions/runs/43597458980.
+- FAC POS consumes `identity-login-spring-boot-starter:1.0.0` from its private Maven registry, with a POS-specific `CurrentPosIdentity` adapter.
 
-Do not merge out of order. Review and pass CI first.
+## GitHub PR stack (do not merge out of order)
+- Bootstrap PR #1 -> main: https://github.com/kemallaydn/fac-pos-backend/pull/1
+- Tenant/terminal foundation PR #4 -> bootstrap: https://github.com/kemallaydn/fac-pos-backend/pull/4
+- Identity integration PR #7 -> tenant foundation: https://github.com/kemallaydn/fac-pos-backend/pull/7
 
-## Implemented in these branches
-- Java 25 / Spring Boot 4.1.2 skeleton; Maven group and package `com.fac.pos`.
-- Flyway V1, JPA for merchants/stores/terminals/users/memberships/assignments, composite FK merchant boundary.
-- `PosAuthorizationService` and fail-closed role policy, no anonymous business endpoints.
-- Identity Login 1.0.0 Maven dependency from private GitHub Packages (shared release's successful publish run #43597458980).
-- POS-only `CurrentPosIdentity`, `PosUserService`, protected `GET /api/v1/auth/me`, Spring Security filter inside security chain with duplicate servlet registration disabled.
-- Flyway V2: exact SQL from released shared identity-login v1.0.0 source tag. Shared library code unchanged.
-- Unit tests for access roles/identity and Testcontainers PostgreSQL context+schema tests.
-- Self-hosted workflow with label `fac-pos-backend` (GitHub run #43718496657 started on 2026-11-15).
+## What is implemented
+- Spring Boot 4.1.2, Java 25, PostgreSQL 16, Flyway + JPA.
+- Migration V1: 6 tenant-scoped POS tables and foreign keys, including users, memberships and store assignments.
+- Migration V2: exact released identity-login v1.0.0 schema for this POS deployment only.
+- POS `merchant`, `store`, `terminal`, `user`, `authorization`, `identity` modules.
+- POS `PosAuthorizationService` validates merchant/store/terminal and role+store assignment.
+- Identity JWT/session integration, stateless security filter, guarded `GET /api/v1/auth/me`, no open money movement API.
+- Tests cover forged identity header, missing bearer (401), revoked session (401), active shared identity without POS user (403), and active POS user (200).
+- macOS ARM64 self-hosted CI discovers Maven/Docker Desktop paths, installs Maven via Homebrew only when missing, compiles, runs unit and PostgreSQL integration tests.
 
-## Verification
-- Successfully completed upstream Maven **publish**: https://github.com/kemallaydn/identity-login/actions/runs/43597458980.
-- FAC POS GitHub workflow run: https://github.com/kemallaydn/fac-pos-backend/actions/runs/43718496657 (IN PROGRESS at initial review; check live result).
-- Maven compile/unit tests/Testcontainers application context and HTTP 401/403: **NOT VERIFIED** at time of this status update. No local Java25/Maven/Docker; use actual CI logs.
-- No production data, real payment, fiscal, e-invoice, POS hardware or mobile integration tested.
+## Evidence
+- Run #43719537472: 16 pure unit tests passed, PostgreSQL Docker was usable, migration V1+V2 passed, one intentionally generated test fixture exceeded 64-char identity_id and full suite failed (21/22 passed).
+- Run #43719741913: `Compile Java sources and tests` **PASS**, `Run pure unit tests` **PASS**, `Docker info` **PASS**, `Run complete Maven + PostgreSQL Testcontainers suite` **PASS**. Check entire job's final overall conclusion after action post-job cleanup: https://github.com/kemallaydn/fac-pos-backend/actions/runs/43719741913.
+- CI is on the feature branch. Every merge/rebase or new commit must have its own verified run.
 
-## Blocking review
-- Cross-repository private package read permissions; runner JDK/Maven/Docker.
-- Confirm Spring Boot context discovers both shared and POS JPA repositories with released schema.
-- HTTP integration test cases added for missing/forged token -> 401, valid identity without POS user -> 403, active POS user -> 200, revoked session -> 401. NOT RUN; exact expected behavior awaits CI.
-- Terminal identity and user identity are distinct; first OWNER bootstrap / security provisioning and audit await design approval.
-- RBAC default OWNER/MANAGER/CASHIER/AUDITOR is provisional, not customer-approved.
-- Do not open money-moving endpoints before idempotency, reconciled provider states and hardware tests.
+## Still open
+- Draft PR review and ordered merge.
+- Role policy OWNER/MANAGER/CASHIER/AUDITOR is provisional and needs product approval before management APIs are opened.
+- First OWNER setup, safe onboarding, last OWNER protection, terminal provisioning/revocation and audit.
+- Identity Login HTTP registration/login remains disabled until login/OTP and rate-limiting requirements are reviewed.
+- Legacy API fixture extraction and normalization, catalog, sale/payment/idempotency/outbox/reporting, financial reconciliation and POS hardware certification.
+- Production database deployment and payment provider integration NOT performed.
 
 ## Next
-1. Inspect FAC POS workflow #43718496657, repair all failures and re-run until green.
-2. Add 401/403 security integration tests; manage CI package access.
-3. Deliver first OWNER initialization + terminal enrollment with explicit audit gates.
-4. Extract source-derived legacy contracts (POS-INT-001), then catalog, sales and payment integrations.
-
-## CI environment failure (2026-11-15)
-- Run #43718496657: Java 25 setup succeeded; `docker` not found (exit 127), so tests were skipped.
-- Run #43719300061: Java 25 setup succeeded; `mvn` not found (exit 127), before Java compile.
-- Workflow now prepends macOS Homebrew and Docker Desktop CLI paths and installs Maven with Homebrew if it is missing; leaves explicit Docker Desktop engine gate after compile/unit tests. NOT VERIFIED until a new run executes.
-
-## Integration test feedback (2026-11-15)
-- GitHub Actions #43719537472: compile PASS, pure unit tests PASS (16/16), Docker engine PASS, PostgreSQL Flyway V1+V2 PASS.
-- Full suite: 22 tests, 21 PASS, 1 ERROR; failure was a synthetic `identityId` test value longer than schema `varchar(64)`. Corrected the fixture in this follow-up commit; new CI result pending.
+1. Verify last GitHub Actions conclusion for latest commit; fix any remaining failure.
+2. Complete PR review and merge stacked PRs in order when green.
+3. POS-BE-004: first OWNER and terminal lifecycle with audited, non-anonymous provisioning; preserve tenant authorization.
+4. POS-INT-001: full legacy API request/response fixture inventory.

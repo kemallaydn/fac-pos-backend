@@ -21,7 +21,7 @@
 - Flyway V1 creates FAC POS models; V2 creates identity_login_* tables. Hibernate validates both.
 - Future starter upgrades must compare release schema and add **additive** migrations; don't mutate existing release migration.
 - OTP outbox remains opt-in and is **not** enabled by this release.
-- We have not verified running migrations against PostgreSQL, since this environment has no Java 25/Maven/Docker.
+- Verified against PostgreSQL 16 using Testcontainers on the macOS ARM64 self-hosted runner. CI run #43719741913 completed the `mvn -B -ntp clean verify` step successfully after fixture correction; check final overall run result in GitHub Actions.
 
 ## CI
 The workflow requires a dedicated runner with labels:
@@ -32,6 +32,6 @@ Run `mvn -B -ntp clean verify`. The Testcontainers startup test checks shared st
 
 ## Gates still closed
 - First OWNER bootstrap, role assignment, cashier store assignment, terminal enrollment, revocation and audit workflows.
-- User registration/login endpoint exposure, password/OTP settings, auth rate limiting, security tests for 401/403 and provider integration.
+- User registration/login endpoint exposure, password/OTP settings, auth rate limiting, complete security review and real provider integration. HTTP 401/403/200 JWT+POS account tests were added and passed in CI.
 - Real POS payment devices, fiscal compliance, retries, reconciliation.
 - **Do not merge** before CI and full endpoint/security verification.
