@@ -17,6 +17,8 @@ import com.fac.pos.terminal.entity.TerminalStatus;
 import com.fac.pos.terminal.repository.TerminalEnrollmentChallengeRepository;
 import com.fac.pos.terminal.service.TerminalProofService;
 import com.fac.pos.terminal.repository.TerminalRepository;
+import com.fac.pos.terminal.repository.TerminalCredentialRevocationRepository;
+import com.fac.pos.terminal.entity.TerminalCredentialRevocation;
 import com.fac.pos.terminal.repository.TrustedTerminalDeviceKeyRepository;
 import com.fac.pos.terminal.entity.TrustedTerminalDeviceKey;
 import com.fac.pos.terminal.port.TrustedTerminalKeyResolver;
@@ -62,6 +64,7 @@ class OwnerTerminalLifecycleIntegrationTest {
     @Autowired private MerchantMembershipRepository memberships;
     @Autowired private TerminalLifecycleService terminals;
     @Autowired private TerminalRepository terminalRepository;
+    @Autowired private TerminalCredentialRevocationRepository credentialRevocations;
     @Autowired private TrustedTerminalDeviceKeyRepository trustedDeviceKeys;
     @Autowired private TrustedTerminalKeyResolver trustedKeyResolver;
     @Autowired private DeviceAttestationAuthority deviceAuthority;
@@ -100,6 +103,10 @@ class OwnerTerminalLifecycleIntegrationTest {
         terminals.revoke(identityId, created.merchantId(), created.storeId(), terminalId);
         assertEquals(TerminalStatus.REVOKED, terminalRepository.findById(terminalId)
             .orElseThrow().getStatus());
+        var pendingCleanup = credentialRevocations.findByMerchantIdAndStoreIdAndTerminalId(
+            created.merchantId(), created.storeId(), terminalId).orElseThrow();
+        assertEquals(TerminalCredentialRevocation.Status.PENDING, pendingCleanup.getStatus());
+        assertEquals(null, pendingCleanup.getAcknowledgedAt());
 
         var events = audit.findByMerchantIdOrderByCreatedAtDesc(created.merchantId());
         assertEquals(3, events.size());

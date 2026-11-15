@@ -4,7 +4,10 @@ import com.fac.pos.audit.service.PosAuditService;
 import com.fac.pos.authorization.service.PosAuthorizationService;
 import com.fac.pos.authorization.service.PosPermission;
 import com.fac.pos.terminal.entity.Terminal;
+import com.fac.pos.terminal.entity.TerminalCredentialRevocation;
 import com.fac.pos.terminal.repository.TerminalRepository;
+import com.fac.pos.terminal.repository.TrustedTerminalDeviceKeyRepository;
+import com.fac.pos.terminal.repository.TerminalCredentialRevocationRepository;
 import java.time.Clock;
 import java.util.UUID;
 import org.springframework.security.access.AccessDeniedException;
@@ -18,13 +21,19 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class TerminalLifecycleService {
     private final TerminalRepository terminals;
+    private final TrustedTerminalDeviceKeyRepository trustedKeys;
+    private final TerminalCredentialRevocationRepository revocations;
     private final PosAuthorizationService authorization;
     private final PosAuditService audit;
     private final Clock clock;
 
     public TerminalLifecycleService(TerminalRepository terminals,
+            TrustedTerminalDeviceKeyRepository trustedKeys,
+            TerminalCredentialRevocationRepository revocations,
             PosAuthorizationService authorization, PosAuditService audit) {
         this.terminals = terminals;
+        this.trustedKeys = trustedKeys;
+        this.revocations = revocations;
         this.authorization = authorization;
         this.audit = audit;
         this.clock = Clock.systemUTC();
@@ -59,7 +68,20 @@ public class TerminalLifecycleService {
         var scope = authorization.requireStorePermission(
             verifiedIdentityId, merchantId, storeId, PosPermission.MANAGE_TERMINALS);
         Terminal terminal = findScopedAndLocked(merchantId, storeId, terminalId);
-        terminal.revoke(clock.instant());
+        var now = clock.instant();
+        terminal.revoke(now);
+
+        // Same DB transaction, under a tenant-scoped terminal row lock:
+        // local terminal + trust key are denied immediately and the remote
+        // provider cleanup obligation survives a crash or network outage.
+        trustedKeys.findByMerchantIdAndStoreIdAndTerminalIdAndRevokedAtIsNull(
+            merchantId, storeId, terminalId).ifPresent(key -> {
+                key.revoke(now);
+                audit.record(merchantId, storeId, terminalId, scope.userId(),
+                    "DEVICE_KEY_REVOKED", terminalId, null);
+            });
+        revocations.saveAndFlush(new TerminalCredentialRevocation(
+            UUID.randomUUID(), merchantId, storeId, terminalId, scope.userId(), now));
         audit.record(merchantId, storeId, terminalId, scope.userId(),
             "TERMINAL_REVOKED", terminalId, null);
     }
