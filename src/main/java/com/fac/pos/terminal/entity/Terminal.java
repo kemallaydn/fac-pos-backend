@@ -50,6 +50,18 @@ public class Terminal {
         this.updatedAt = now;
     }
 
+    /**
+     * Internal state transition. The caller MUST be TerminalActivationService
+     * after verified proof + trusted key + provider receipt. Not an HTTP API.
+     */
+    public void activateAfterVerifiedEnrollment(Instant now) {
+        if (status != TerminalStatus.PENDING) {
+            throw new IllegalStateException("Only PENDING terminal may be activated");
+        }
+        this.status = TerminalStatus.ACTIVE;
+        this.updatedAt = Objects.requireNonNull(now);
+    }
+
     public void suspend(Instant now) {
         if (status != TerminalStatus.ACTIVE) {
             throw new IllegalStateException("Only active terminals can be suspended");
