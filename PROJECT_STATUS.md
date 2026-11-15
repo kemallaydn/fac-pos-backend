@@ -1,27 +1,34 @@
 # Project status
 
 Date: 2026-11-15
-Branch: chore/pos-001-bootstrap (draft PR #1)
-Phase: POS-BE-000 bootstrap and architecture clarification
-Source reference: mobile-sales-new main @ 6e58d67e28e2383cfb5152a43b7ae5d874d92718
+Active branch: feat/pos-be-001-tenant-foundation
+PR stack: bootstrap draft PR #1 -> tenant foundation feature PR (to bootstrap branch)
+Reference: mobile-sales-new main @ 6e58d67e28e2383cfb5152a43b7ae5d874d92718
 
-## Implemented
-- Initial Java 25 / Spring Boot 4.1.2 skeleton with `com.fac.pos` package and matching Maven groupId.
-- Health/ping example, secure default-deny for non-public endpoints.
-- PostgreSQL local Compose, Flyway placeholder, minimal unit test.
-- Legacy API inventory, architecture, business rules and migration plan.
-- Architecture clarification: original package **must stay `com.fac.pos`**; feature-first modules mirror FAC ERP/Porsuk.
-- Recorded boundary: `identity-login` stays an independent, unchanged shared repo; POS integrates via dependency and a local adapter after compatibility verification.
+## Implemented in branch
+- `com.fac.pos` preserved; feature-first package structure consistent with FAC ERP/Porsuk.
+- JPA models and repositories for merchants, stores, terminals, POS users, merchant memberships and store assignments.
+- Flyway `V1__pos_tenant_store_terminal.sql` with PostgreSQL constraints including tenant-scoped composite FKs, role/status checks, unique and lookup indexes.
+- POS-only `PosAuthorizationService`: requires active user, merchant, store, active merchant membership, role permission and (for cashier/auditor) store assignment.
+- `requireActiveTerminalForSale` requires active terminal belonging to the same merchant and store, in addition to sale permission.
+- Unit tests for role policy and tenant access; Testcontainers PostgreSQL schema FK test added.
+- Spring Boot 4 dependency alignment: spring-boot-starter-flyway and Testcontainers 2.x coordinates/imports (source-checked; build NOT RUN).
+- No changes to independent `kemallaydn/identity-login` shared library.
 
-## Not implemented / not verified
-- No feature modules yet beyond system/security bootstrap; directory tree in ARCHITECTURE.md is a target structure only.
-- No identity-login starter dependency in POS pom.xml; compatibility not tested.
-- Maven build, tests, CI have not executed.
-- No Flyway business migrations, production database or mobile/backend integration.
-- No real payment, native POS device, fiscal, e-invoice, legacy PMS/TMS integration.
+## Integration gate: identity-login
+- Shared repo main README explicitly states v1.0.0 has **not been published**; starter dependency is therefore NOT added to FAC POS pom yet.
+- Its `AccessTokenClaims.identityId` is String; POS `pos_users.identity_id` is varchar(64).
+- `PosAuthorizationService` takes authenticatedIdentityId from a trusted server-side source; no public financial API is exposed until a verified identity adapter exists.
+- Identity starter schema is independent, and its own migration is not bundled/copied into the POS V1 Flyway migration.
+
+## Not verified / not complete
+- Maven build, unit tests, SQL integration test and CI: NOT RUN. Current execution container has Java 21 and no Maven or Docker; project requires Java 25.
+- No live database migration. No native POS/device, authorization endpoints, banking, payment, or e-invoicing functionality.
+- Owner bootstrap/role changes/terminal enrollment and audit workflows still require design and tests.
+- Proposed roles OWNER/MANAGER/CASHIER/AUDITOR and permissions must be approved before exposing them to production.
 
 ## Next
-1. POS-INT-001: source-derived legacy API fixtures and documented unknowns.
-2. POS-BE-001: Flyway tenant/store/terminal baseline schema and integration tests.
-3. POS-BE-002: identity-login dependency compatibility review, POS-local identity/authorization adapter; shared repo left untouched.
-4. POS-MOB-001: coordinate real React Native CLI bootstrap in mobile repository.
+1. Build and run Java 25 `mvn -B -ntp verify` on a configured self-hosted runner with Docker/PostgreSQL support. Resolve failures before merging.
+2. POS-INT-001: complete sanitized legacy contracts and data transfer units.
+3. POS-BE-003: validate published identity-login release or local artifact, implement server-side principal adapter and protected management APIs without modifying library.
+4. Add audit, merchant ownership bootstrap, terminal lifecycle/enrollment and same-tenant concurrency tests.

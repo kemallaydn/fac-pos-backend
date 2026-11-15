@@ -1,19 +1,19 @@
 # Implementation plan (ordered)
 
-- [x] POS-BE-000 Repository bootstrap: README and architecture documents, minimal Spring Boot application skeleton.
-- [ ] POS-INT-001 Inventory every legacy request/response and produce sanitized fixtures with source lines.
-- [ ] POS-BE-001 Local PostgreSQL + Flyway schema, contract tests, Testcontainers.
-- [ ] POS-BE-002 Merchant/store/terminal data model and tenant isolation tests.
-- [ ] POS-BE-003 Authentication (identity integration decision), credential rotation, role policies, audit.
+- [x] POS-BE-000 Repository bootstrap: README, development rules and Spring Boot skeleton (draft PR #1; pending merge).
+- [ ] POS-INT-001 Complete every legacy API and sanitized fixture, with verified money/date semantics.
+- [ ] POS-BE-001 PostgreSQL + Flyway schema and Testcontainers: schema and tests committed in feature branch, **build NOT RUN**.
+- [ ] POS-BE-002 Merchant/store/terminal/user models and tenant isolation: entities and authorization service committed, **integration and acceptance NOT VERIFIED**.
+- [ ] POS-BE-003 Identity integration: use the published unchanged identity-login starter only after artifact+security compatibility verification. Then implement auth and secured CRUD APIs.
 - [ ] POS-BE-004 Catalog and product lookup compatibility adapter.
-- [ ] POS-INT-002 API schema: stable normalized v1 contracts, versioning, error model.
-- [ ] POS-BE-005 Sale aggregate and state machine, atomic persistence, payment intent invariants.
-- [ ] POS-BE-006 Idempotent sync receiver and outbox processing/reconciliation.
-- [ ] POS-BE-007 Provider abstraction and payment/refund integration contract harness (no real charges).
-- [ ] POS-BE-008 Promotions/pricing rule engine with verified fixture parity.
-- [ ] POS-BE-009 Reports, settlement and end-of-day domain.
-- [ ] POS-BE-010 Customer, tax/e-archive integration discovery and compliance gating.
-- [ ] POS-INT-003 Integrate new mobile against staged backend, parity tests with legacy behavior.
-- [ ] POS-OPS-001 Dedicated self-hosted runner, secure CI, threat model, release process.
+- [ ] POS-INT-002 OpenAPI schema: normalized v1 contracts, versioning and error model.
+- [ ] POS-BE-005 Sale aggregate/state machine, payment intent and audit.
+- [ ] POS-BE-006 Idempotent sync receiver and outbox processor/reconciliation.
+- [ ] POS-BE-007 Provider abstraction and contract harness for payment/refund; no real charges in CI.
+- [ ] POS-BE-008 Verified promotions/pricing.
+- [ ] POS-BE-009 Reports, settlement and end-of-day.
+- [ ] POS-BE-010 Customer, tax/e-archive integration + compliance review.
+- [ ] POS-INT-003 Integrate mobile against staging backend with parity tests.
+- [ ] POS-OPS-001 Self-hosted CI, threats, security scan, rollback.
 
-Task rules: One independently reviewable PR per task; tests plus documentation; update PROJECT_STATUS.md including actual evidence and pending blockers.
+Delivery: branch -> PR -> build/tests/review -> merge. Every feature PR updates PROJECT_STATUS.md. Do not mark tasks done merely because code was committed.
