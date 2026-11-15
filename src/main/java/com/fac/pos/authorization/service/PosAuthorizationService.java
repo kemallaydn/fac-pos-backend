@@ -10,6 +10,9 @@ import com.fac.pos.store.entity.StoreStatus;
 import com.fac.pos.store.repository.StoreRepository;
 import com.fac.pos.terminal.entity.TerminalStatus;
 import com.fac.pos.terminal.repository.TerminalRepository;
+import com.fac.pos.terminal.repository.TerminalActivationRepository;
+import com.fac.pos.terminal.repository.TrustedTerminalDeviceKeyRepository;
+import java.time.Instant;
 import com.fac.pos.user.entity.PosUser;
 import com.fac.pos.user.repository.PosUserRepository;
 import java.util.UUID;
@@ -30,6 +33,8 @@ public class PosAuthorizationService {
     private final TerminalRepository terminals;
     private final MerchantMembershipRepository memberships;
     private final StoreAssignmentRepository assignments;
+    private final TerminalActivationRepository activationRecords;
+    private final TrustedTerminalDeviceKeyRepository trustedKeys;
 
     public PosAuthorizationService(
             PosUserRepository users,
@@ -37,13 +42,17 @@ public class PosAuthorizationService {
             StoreRepository stores,
             TerminalRepository terminals,
             MerchantMembershipRepository memberships,
-            StoreAssignmentRepository assignments) {
+            StoreAssignmentRepository assignments,
+            TerminalActivationRepository activationRecords,
+            TrustedTerminalDeviceKeyRepository trustedKeys) {
         this.users = users;
         this.merchants = merchants;
         this.stores = stores;
         this.terminals = terminals;
         this.memberships = memberships;
         this.assignments = assignments;
+        this.activationRecords = activationRecords;
+        this.trustedKeys = trustedKeys;
     }
 
     @Transactional(readOnly = true)
@@ -88,6 +97,20 @@ public class PosAuthorizationService {
         terminals.findByIdAndMerchantIdAndStoreIdAndStatus(
                 terminalId, merchantId, storeId, TerminalStatus.ACTIVE)
             .orElseThrow(PosAuthorizationService::denied);
+
+        // Terminal ACTIVE alone is not sufficient. A tenant-bound activation
+        // record, the exact still-unrevoked key, and unexpired credentials
+        // must remain present on EVERY authorized financial operation.
+        var activation = activationRecords.findByMerchantIdAndStoreIdAndTerminalId(
+            merchantId, storeId, terminalId).orElseThrow(PosAuthorizationService::denied);
+        var key = trustedKeys.findByMerchantIdAndStoreIdAndTerminalIdAndRevokedAtIsNull(
+            merchantId, storeId, terminalId).orElseThrow(PosAuthorizationService::denied);
+        Instant now = Instant.now();
+        if (!activation.getTrustedKeyId().equals(key.getId())
+                || now.isBefore(activation.getActivatedAt())
+                || !now.isBefore(activation.getCredentialExpiresAt())
+                || now.isBefore(key.getAttestedAt())
+                || !now.isBefore(key.getExpiresAt())) throw denied();
         return scope;
     }
 
