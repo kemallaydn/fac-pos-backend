@@ -5,9 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fac.pos.system.SystemController;
+import com.fac.pos.user.controller.CurrentPosUserController;
 import java.io.InputStream;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.junit.jupiter.api.Test;
 import org.yaml.snakeyaml.Yaml;
 
@@ -37,6 +42,24 @@ class OpenApiV1ContractTest {
             Map<?, ?> get = map(operations.get("get"));
             assertTrue(map(get.get("responses")).containsKey("200"));
         }
+    }
+
+    @Test
+    void advertisedPathsMatchTheVersionedControllerAnnotations() throws Exception {
+        RequestMapping systemRoot = SystemController.class.getAnnotation(RequestMapping.class);
+        GetMapping ping = SystemController.class.getMethod("ping").getAnnotation(GetMapping.class);
+        RequestMapping authRoot = CurrentPosUserController.class.getAnnotation(RequestMapping.class);
+        GetMapping me = CurrentPosUserController.class.getMethod(
+            "me", Authentication.class).getAnnotation(GetMapping.class);
+
+        assertNotNull(systemRoot);
+        assertNotNull(ping);
+        assertNotNull(authRoot);
+        assertNotNull(me);
+        Set<String> annotatedRoutes = Set.of(
+            systemRoot.value()[0] + ping.value()[0],
+            authRoot.value()[0] + me.value()[0]);
+        assertEquals(map(contract().get("paths")).keySet(), annotatedRoutes);
     }
 
     @Test

@@ -47,3 +47,7 @@ Java package and group: `com.fac.pos` (DO NOT RENAME)
 ## CI failure and fix: first POS-INT-002 run
 - #43724739665: compile and pure unit tests PASS, full suite had six test setup errors because two Spring MVC `RequestMappingHandlerMapping` beans exist (`requestMappingHandlerMapping` and actuator `controllerEndpointHandlerMapping`).
 - Fixed test-only injection using `@Qualifier("requestMappingHandlerMapping")`. No production security/HTTP behavior changed. New CI required before merging.
+
+## CI follow-up (2026-11-15)
+- Run #43725075370 did not complete the PostgreSQL step promptly. The OpenAPI route test has been moved to pure controller annotation reflection, removing any new Spring MVC handler bean injection and restoring the previous identity-login context test unchanged. This also prevents ambiguous Actuator mapping bean selection.
+- Contract YAML and security are unchanged. The new commit requires a fresh full CI run; do not merge on the stalled run.

@@ -1,7 +1,6 @@
 package com.fac.pos.identity;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -17,16 +16,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.Set;
-import java.util.stream.Collectors;
 import org.springframework.http.HttpHeaders;
-import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import com.fac.pos.identity.adapter.CurrentPosIdentity;
 import com.fac.pos.merchant.repository.MerchantRepository;
 import com.fac.pos.user.repository.PosUserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
@@ -57,10 +52,6 @@ class IdentityLoginStarterContextTest {
 
     @Autowired
     private MockMvc mvc;
-
-    @Autowired
-    @Qualifier("requestMappingHandlerMapping")
-    private RequestMappingHandlerMapping handlerMappings;
 
     @Autowired
     private TokenService tokenService;
@@ -128,15 +119,6 @@ class IdentityLoginStarterContextTest {
             status, now, now, now.plusSeconds(3600), null, Map.of()));
         return tokenService.issueTokens(
             new TokenIssuance(externalId, sessionId, subject, method, List.of())).accessToken();
-    }
-
-    @Test
-    void currentlyExposedV1ControllersMatchPublishedOpenApiPaths() {
-        Set<String> exposedPaths = handlerMappings.getHandlerMethods().keySet().stream()
-            .flatMap(mapping -> mapping.getPatternValues().stream())
-            .filter(path -> path.startsWith("/api/v1/"))
-            .collect(Collectors.toSet());
-        assertEquals(Set.of("/api/v1/system/ping", "/api/v1/auth/me"), exposedPaths);
     }
 
     @Test

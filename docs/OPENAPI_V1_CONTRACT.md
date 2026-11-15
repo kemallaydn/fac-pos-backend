@@ -6,9 +6,7 @@ source for **implemented public HTTP routes**. The file intentionally only
 documents `GET /api/v1/system/ping` (anonymous) and `GET /api/v1/auth/me`
 (bearer token, POS account required).
 
-The endpoint contract is checked against the Spring MVC routes by
-`IdentityLoginStarterContextTest` and syntax/shape/forbidden writes are
-checked by `OpenApiV1ContractTest`. These tests run in Java 25 CI.
+Endpoint paths are compared with controller `@RequestMapping`/`@GetMapping` declarations and OpenAPI YAML syntax, security and future lifecycle assertions inside `OpenApiV1ContractTest`. Existing independent `IdentityLoginStarterContextTest` still verifies real authenticated HTTP behavior. These tests run in Java 25 CI.
 
 ## Proposed, not implemented
 Schemas `ApiError`, `ExternalOutcome` and `FinancialOperationState`
