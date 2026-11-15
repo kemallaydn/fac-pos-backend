@@ -1,18 +1,22 @@
 # Agent development rules — FAC POS Backend
 
-Before any implementation, read README.md, PROJECT_CONTEXT.md, BUSINESS_RULES.md, API_CONTRACTS.md, IMPLEMENTATION_PLAN.md, PROJECT_STATUS.md, and relevant sources in kemallaydn/mobile-sales-new.
+Before implementation, read README.md, PROJECT_CONTEXT.md, ARCHITECTURE.md, BUSINESS_RULES.md, API_CONTRACTS.md, IMPLEMENTATION_PLAN.md and PROJECT_STATUS.md. Verify live GitHub branch, PR and CI state.
 
-1. Keep the legacy repository read-only. Do not copy credentials, URLs containing secrets, compiled binaries or signing keys into this repository.
-2. Every implementation PR has a task ID (POS-BE-### or POS-INT-###), changes to tests, and updates PROJECT_STATUS.md.
-3. Do not claim a route, business rule, SDK integration, deployment, or test is functional without evidence. Record NOT_VERIFIED and blockers explicitly.
-4. Treat response examples and mocks as samples, never complete specifications. Unknowns go into API_CONTRACTS.md as OPEN.
-5. No payment-provider re-charge on network timeout. Use stable idempotency keys, a reconciliation state and provider-specific status checks.
-6. Enforce tenant/store/terminal scoping at the service and data access boundaries. Audit finance, permissions and refunds.
-7. Do not store cardholder sensitive authentication data, CVV, or complete PAN. Card processing remains in approved device/PSP flows.
-8. Prefer modular monolith packages: api, application, domain, infrastructure, integration. Do not create new microservices by default.
-9. Database changes use Flyway and additive migration; never alter a live DB without an approved migration path.
-10. Keep the backend contract versioned and coordinate breaking changes with fac-pos-mobile in a separate PR.
-11. Tests: unit for each rule, integration via Testcontainers for PostgreSQL, contract fixtures for legacy adapters, no real payment in CI.
-12. CI should eventually run on a dedicated, configured self-hosted runner. Do not state CI is green until it executes.
-13. Update PROJECT_STATUS.md after every meaningful change, including task state, SHA/PR, test evidence, blockers, and next task.
-14. Prefer explicit error types, structured redacted logging, short methods, constructor injection, immutability and least privilege.
+## Approved architecture and compatibility rules (2026-11-15)
+1. **Keep the current Java package and Maven groupId exactly `com.fac.pos`.** Do not rename to `com.aes.facpos` or change the initial Spring Boot entrypoint package.
+2. Follow the other Java applications' **feature-first modular monolith** pattern. Each feature may have `controller/`, `dto/request/`, `dto/response/`, `entity/`, `repository/`, `service/`, `mapper/` as needed. Use `port/` and `adapter/` for complex payment/third-party integration boundaries. Do not scaffold empty folders.
+3. **`kemallaydn/identity-login` is a shared, independent library. Do not modify, fork, retag, or publish new versions of that repository as part of FAC POS development.** Integrate its published `identity-login-spring-boot-starter` dependency in the FAC POS backend only after verifying API, security integration, credentials and Java 25 / Spring Boot 4.1.2 compatibility. Current POS pom.xml does not yet declare it.
+4. Implement POS-specific identity mapping, actor/store/terminal authorization and configuration in FAC POS `identity/` and `security/` adapters, **without changing the shared library**. If unsupported, document a separate proposal; do not silently change the library.
+5. Keep `kemallaydn/mobile-sales-new` read-only. Do not copy legacy secrets, signing keys, production binaries or sensitive sample records.
+
+## Financial and engineering rules
+6. Each implementation PR has a stable POS-BE-### or POS-INT-### task ID, relevant tests and an updated PROJECT_STATUS.md.
+7. Label external contract assumptions OBSERVED, MOCK, PROPOSED or OPEN. A mock is not a real production contract.
+8. Never recharge after uncertain payment status; reconcile provider state. Persist idempotency keys, state transitions and audits for all financial operations.
+9. Enforce merchant/store/terminal authorization in service/data boundaries; no controller to repository direct access. Never persist PAN/CVV or log credentials/PII.
+10. Service layer owns business rules and transaction boundaries. Controllers handle HTTP/validation only. Prefer immutable DTOs and constructor injection.
+11. No microservices, Kafka, Redis or shared-library changes by default. Use established `com.aes` common libraries as dependencies only when compatibility is verified and needed.
+12. Database migrations currently follow the FAC POS bootstrap decision: Flyway and Hibernate `ddl-auto=validate`. Changing DB migration strategy requires an explicit decision; other projects differ.
+13. Coordinate contract changes with fac-pos-mobile. Maintain compatibility adapters until new endpoints are verified.
+14. Run tests/CI before claiming success; record NOT RUN truthfully. No real payment in CI; production deployment and destructive migrations require approval.
+15. After each meaningful PR update PROJECT_STATUS.md, including commit, test evidence, blockers and next task.

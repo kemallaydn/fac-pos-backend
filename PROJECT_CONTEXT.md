@@ -1,21 +1,27 @@
 # Project context
 
 ## Goal
-Build an independently operated, multi-merchant FAC POS platform: a Java backend paired with a React Native CLI POS application, using the existing Mobile Sales application only as an evidence source and migration baseline.
+Independently operated FAC POS platform with a Java backend and React Native CLI app. Existing Mobile Sales code is evidence and a migration baseline, not an upstream to rewrite.
 
 Repositories:
-- Legacy, READ ONLY: kemallaydn/mobile-sales-new; inspected main at 6e58d67e28e2383cfb5152a43b7ae5d874d92718.
+- Legacy READ ONLY: kemallaydn/mobile-sales-new, inspected main @ 6e58d67e28e2383cfb5152a43b7ae5d874d92718.
 - Backend: kemallaydn/fac-pos-backend.
 - Mobile: kemallaydn/fac-pos-mobile.
+- Shared library, UNMODIFIED: kemallaydn/identity-login.
 
-## Confirmed from legacy code
-React Native 0.67.5 app with Android native POS bridges and SDKs. Network modules include Login, Auth, NetworkProxy, ProductsApi, OffersApi, Logging, PosPayApi, TransactionService, EArchiveService and EasyboService. Different APIs use different response conventions. Transaction flow calls beginTransaction and may use offline vendor libraries. This is source observation, not proof of production behavior.
+## Approved decisions (2026-11-15)
+- **Do not change `com.fac.pos` package or Maven groupId.** The proposed `com.aes.facpos` package was rejected.
+- Keep Java 25, Spring Boot 4.1.2, PostgreSQL 16, Maven, Spring Security, one deployable modular monolith.
+- Prefer FAC ERP / Porsuk feature-first modules: controller, dto request/response, entity, repository, service, mapper as useful. For payment/integration boundaries, add ports/adapters when needed.
+- `identity-login-spring-boot-starter` is a shared published dependency, **never a repository to be modified as part of POS**. Check compatibility first, add to POS dependencies and use POS-local identity/terminal adapter.
+- Bootstrap uses Flyway; do not quietly switch migration strategies. `application.yml` is currently present; configuration format can be decided separately.
+- Contract-first migration to normalized `/api/v1` while preserving existing legacy provider contracts via adapters. Native bank/payment SDKs stay within authorized device/PSP pathways.
 
-## Target decisions
-Java 25, Spring Boot 4.1.2, PostgreSQL 16, Flyway, Maven, Spring Security; modular monolith. Contract-first migration with a legacy compatibility layer, then normalized versioned REST API. Device-based payment processing stays within authorized native SDKs/PSPs.
+## Observed in legacy code
+React Native 0.67.5 with Android vendor POS SDK bridges. Network code includes Login, Auth, NetworkProxy, ProductsApi, OffersApi, Logging, PosPayApi, TransactionService, EArchiveService and EasyboService. Service response shapes differ and some paths use offline vendor libraries. Source observations do not establish complete backend or legal requirements.
 
-## Explicit exclusions until confirmed
-No real bank, fiscal, e-invoice, or merchant credentials; no test payments; no assumption that legacy examples define all business rules; no claim that new frontend can run on a POS device before vendor SDK compatibility tests.
+## Not implemented
+No integrated identity-login dependency, backend authentication, domain feature modules, payment provider, certified terminal or fiscal/e-document flow. Build/CI have not been verified. No secrets or live external credentials copied.
 
-## Assumptions to validate
-Tenancy/store hierarchy, legal fiscal obligations per supported terminal, provider statuses, inventory ownership, offline business rules, number formatting, amount units, idempotency keys, refund policy and settlement/reconciliation protocols.
+## Open decisions
+Identity starter exact integration and version compatibility, tenancy rules, amount/currency units, provider settlement and reconciliation, offline stock truth, fiscal compliance, device vendor support and configuration file format.

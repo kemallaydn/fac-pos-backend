@@ -1,21 +1,27 @@
 # Project status
 
 Date: 2026-11-15
-Branch: chore/pos-001-bootstrap
-Phase: POS-BE-000 bootstrap
+Branch: chore/pos-001-bootstrap (draft PR #1)
+Phase: POS-BE-000 bootstrap and architecture clarification
 Source reference: mobile-sales-new main @ 6e58d67e28e2383cfb5152a43b7ae5d874d92718
 
-## Implemented in this branch
-- Scope, contract inventory, evidence-based business rules, architecture, implementation and migration plan.
-- Minimal Java 25 / Spring Boot 4.1.2 skeleton with health and secure default deny for non-health endpoints.
-- Local dev PostgreSQL Compose definition and environment template.
-- Small no-database unit test for health response.
+## Implemented
+- Initial Java 25 / Spring Boot 4.1.2 skeleton with `com.fac.pos` package and matching Maven groupId.
+- Health/ping example, secure default-deny for non-public endpoints.
+- PostgreSQL local Compose, Flyway placeholder, minimal unit test.
+- Legacy API inventory, architecture, business rules and migration plan.
+- Architecture clarification: original package **must stay `com.fac.pos`**; feature-first modules mirror FAC ERP/Porsuk.
+- Recorded boundary: `identity-login` stays an independent, unchanged shared repo; POS integrates via dependency and a local adapter after compatibility verification.
 
-## NOT VERIFIED / not complete
-- Maven build and tests have not executed; CI runner not configured.
-- No production database, Flyway business migrations, auth implementation or mobile/backend integration.
-- No payment, fiscal, e-invoice, legacy PMS/TMS or POS device integration.
-- Legacy schema is incomplete and contains hardcoded insecure credentials; not copied here.
+## Not implemented / not verified
+- No feature modules yet beyond system/security bootstrap; directory tree in ARCHITECTURE.md is a target structure only.
+- No identity-login starter dependency in POS pom.xml; compatibility not tested.
+- Maven build, tests, CI have not executed.
+- No Flyway business migrations, production database or mobile/backend integration.
+- No real payment, native POS device, fiscal, e-invoice, legacy PMS/TMS integration.
 
 ## Next
-POS-INT-001: enumerate legacy APIs and record safe request/response fixtures. POS-BE-001: DB schema and integration test runtime.
+1. POS-INT-001: source-derived legacy API fixtures and documented unknowns.
+2. POS-BE-001: Flyway tenant/store/terminal baseline schema and integration tests.
+3. POS-BE-002: identity-login dependency compatibility review, POS-local identity/authorization adapter; shared repo left untouched.
+4. POS-MOB-001: coordinate real React Native CLI bootstrap in mobile repository.
