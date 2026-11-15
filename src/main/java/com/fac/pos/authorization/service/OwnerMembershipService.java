@@ -75,6 +75,8 @@ public class OwnerMembershipService {
 
     private UUID requireOwnerWithMerchantLock(String actorIdentityId, UUID merchantId) {
         if (actorIdentityId == null || actorIdentityId.isBlank() || merchantId == null) throw denied();
+        identities.findById(actorIdentityId).filter(LoginIdentity::isActive)
+            .orElseThrow(OwnerMembershipService::denied);
         merchants.lockByIdAndStatus(merchantId, MerchantStatus.ACTIVE)
             .orElseThrow(OwnerMembershipService::denied);
         PosUser actor = users.findByIdentityIdAndActiveTrue(actorIdentityId)

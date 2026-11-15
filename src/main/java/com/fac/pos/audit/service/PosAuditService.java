@@ -12,12 +12,8 @@ public class PosAuditService {
     private final Clock clock;
 
     public PosAuditService(PosAuditEventRepository events) {
-        this(events, Clock.systemUTC());
-    }
-
-    PosAuditService(PosAuditEventRepository events, Clock clock) {
         this.events = events;
-        this.clock = clock;
+        this.clock = Clock.systemUTC();
     }
 
     /** Call from the same transaction as the business mutation; failures roll it back. */

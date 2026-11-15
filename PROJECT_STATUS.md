@@ -31,3 +31,9 @@ Active PR stack:
 1. Open stacked Draft PR for POS-BE-004, run self-hosted CI and fix failures.
 2. Review role permissions, auditable operator onboarding and safe terminal attestation.
 3. Extract sanitized source-derived mobile-sales-new contracts (POS-INT-001).
+
+## PR #8 first CI feedback
+- Initial run #43721077466: Java compilation and pure unit tests PASS; PostgreSQL Flyway V1-V3 executed, but ApplicationContext failed because PosAuditService had two unannotated constructors, causing Spring to expect a no-arg constructor. Fixed by leaving one public constructor.
+- Removed unused public Terminal activation primitive: PENDING remains unable to become ACTIVE until a verified hardware-enrollment flow is implemented.
+- OWNER membership checks now require ACTIVE identity-login identity as well as a POS OWNER membership.
+- New CI result REQUIRED before merge.

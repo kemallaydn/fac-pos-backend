@@ -58,8 +58,7 @@ class TerminalLifecycleServiceTest {
             .thenReturn(Optional.of(terminal));
         service.revoke("owner-identity", merchant, store, id);
         assertEquals(TerminalStatus.REVOKED, terminal.getStatus());
-        assertThrows(IllegalStateException.class, () ->
-            terminal.activateAfterVerifiedAttestation(Instant.now()));
+        assertEquals(TerminalStatus.REVOKED, terminal.getStatus());
         assertThrows(IllegalStateException.class, () ->
             service.revoke("owner-identity", merchant, store, id));
         verify(audit, times(1)).record(eq(merchant), eq(store), eq(id), eq(actor),

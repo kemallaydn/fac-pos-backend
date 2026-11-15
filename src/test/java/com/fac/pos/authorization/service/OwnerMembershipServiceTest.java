@@ -1,6 +1,6 @@
 package com.fac.pos.authorization.service;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -37,6 +37,9 @@ class OwnerMembershipServiceTest {
         merchants, users, memberships, identities, audit);
 
     private MerchantMembership allowOwner(MerchantRole actorRole) {
+        when(identities.findById("owner-identity")).thenReturn(Optional.of(
+            new LoginIdentity("owner-identity", IdentityStatus.ACTIVE,
+                Instant.now(), Instant.now(), null, Map.of())));
         when(merchants.lockByIdAndStatus(merchantId, MerchantStatus.ACTIVE))
             .thenReturn(Optional.of(mock(Merchant.class)));
         PosUser actor = mock(PosUser.class);
@@ -64,7 +67,7 @@ class OwnerMembershipServiceTest {
             () -> service.deactivate("owner-identity", merchantId, targetId));
         assertThrows(IllegalStateException.class,
             () -> service.changeRole("owner-identity", merchantId, targetId, MerchantRole.MANAGER));
-        assertFalse(!target.isActive());
+        assertTrue(target.isActive());
         verifyNoInteractions(audit);
     }
 

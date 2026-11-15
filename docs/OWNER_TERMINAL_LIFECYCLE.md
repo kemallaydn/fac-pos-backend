@@ -17,7 +17,7 @@ ACTIVE -> SUSPENDED -> REVOKED
 SUSPENDED -> REVOKED
 ```
 - Initial status is always PENDING, never ACTIVE. A registered terminal cannot run sales.
-- No production terminal activation endpoint exists. `activateAfterVerifiedAttestation` is a domain transition primitive; it must only be called by a future signed hardware-enrollment flow with provider credential issuance.
+- No terminal activation endpoint OR activation method exists. The ACTIVE transition must be designed only alongside a signed hardware-enrollment flow with provider credential issuance.
 - Revoke is irreversible and tenant-scoped; terminal row locks stop concurrent status changes.
 - Suspend/revoke/register require a trusted authenticated identity and `MANAGE_TERMINALS` authorization (currently only OWNER/MANAGER per provisional role policy).
 - Revoke currently updates POS database status only. Remote credential, certificates and keys must also be revoked before this is considered production device revocation.

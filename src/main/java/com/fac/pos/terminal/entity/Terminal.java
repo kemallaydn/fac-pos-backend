@@ -50,15 +50,6 @@ public class Terminal {
         this.updatedAt = now;
     }
 
-    /** Only a verified hardware attestation process may ever activate a terminal. */
-    public void activateAfterVerifiedAttestation(Instant now) {
-        if (status != TerminalStatus.PENDING && status != TerminalStatus.SUSPENDED) {
-            throw new IllegalStateException("Terminal cannot be activated from " + status);
-        }
-        this.status = TerminalStatus.ACTIVE;
-        this.updatedAt = Objects.requireNonNull(now);
-    }
-
     public void suspend(Instant now) {
         if (status != TerminalStatus.ACTIVE) {
             throw new IllegalStateException("Only active terminals can be suspended");
