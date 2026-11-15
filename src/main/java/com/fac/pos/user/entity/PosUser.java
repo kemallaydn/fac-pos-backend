@@ -45,5 +45,6 @@ public class PosUser {
 
     public UUID getId() { return id; }
     public String getIdentityId() { return identityId; }
+    public String getDisplayName() { return displayName; }
     public boolean isActive() { return active; }
 }

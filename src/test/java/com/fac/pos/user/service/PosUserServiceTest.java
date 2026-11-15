@@ -1,0 +1,42 @@
+package com.fac.pos.user.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.fac.pos.user.entity.PosUser;
+import com.fac.pos.user.repository.PosUserRepository;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.security.access.AccessDeniedException;
+
+class PosUserServiceTest {
+    private final PosUserRepository users = mock(PosUserRepository.class);
+    private final PosUserService service = new PosUserService(users);
+
+    @Test
+    void authenticatedButNotProvisionedIsDenied() {
+        assertThrows(AccessDeniedException.class,
+            () -> service.requireActiveUser("identity-no-pos-membership"));
+    }
+
+    @Test
+    void activePosUserCanReadSelf() {
+        UUID id = UUID.randomUUID();
+        PosUser user = mock(PosUser.class);
+        when(user.getId()).thenReturn(id);
+        when(user.getDisplayName()).thenReturn("POS User");
+        when(users.findByIdentityIdAndActiveTrue("identity-1")).thenReturn(Optional.of(user));
+        var result = service.requireActiveUser("identity-1");
+        assertEquals(id, result.id());
+        assertEquals("POS User", result.displayName());
+    }
+
+    @Test
+    void rejectsMissingVerifiedIdentity() {
+        assertThrows(AccessDeniedException.class,
+            () -> service.requireActiveUser(""));
+    }
+}
