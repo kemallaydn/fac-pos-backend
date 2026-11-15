@@ -1,0 +1,40 @@
+# POS-INT-002: OpenAPI v1 contract and lifecycle
+
+## Authoritative contract
+`src/main/resources/contracts/openapi/fac-pos-v1.yaml` is the OpenAPI 3.1.0
+source for **implemented public HTTP routes**. The file intentionally only
+documents `GET /api/v1/system/ping` (anonymous) and `GET /api/v1/auth/me`
+(bearer token, POS account required).
+
+The endpoint contract is checked against the Spring MVC routes by
+`IdentityLoginStarterContextTest` and syntax/shape/forbidden writes are
+checked by `OpenApiV1ContractTest`. These tests run in Java 25 CI.
+
+## Proposed, not implemented
+Schemas `ApiError`, `ExternalOutcome` and `FinancialOperationState`
+have `x-fac-lifecycle: PROPOSED`; no endpoint consumes or produces them yet.
+In particular current HTTP 401/403 responses do **not** promise a structured
+JSON body. No financial, refund, terminal or PMS HTTP paths are declared.
+
+The `UNKNOWN` provider outcome is not a decline and must never be used to
+authorize repeating a charge. `RECONCILIATION_REQUIRED` is a future workflow
+state, not an HTTP endpoint that exists today.
+
+## Versioning policy
+- Public API paths use `/api/v1`; compatibility-breaking response/parameter
+  changes require `/api/v2` or formal compatible migration.
+- Do not silently add `x-fac-lifecycle: PROPOSED` paths to deployed OpenAPI
+  client builds. Proposed future schemas exist for planning only.
+- Generate mobile types only from shipped paths and implemented schemas; do not
+  infer price, currency scale, tax ownership, terminal privileges or payment
+  retries from legacy JSON examples.
+- Any new endpoint needs service-level tenant/terminal authorization,
+  idempotency/reconciliation (for financial flows), executable contract tests
+  and CI passing before inclusion in this contract.
+- The contract is kept in source control, not served anonymously by a new HTTP
+  endpoint. A documentation portal can be considered after security review.
+
+## Next
+Safe explicit error response format with RFC7807/structured code and verified
+401/403 tests, then a read-only catalog endpoint only after trusted PMS
+connection, amount/stock authority and store entitlement are established.

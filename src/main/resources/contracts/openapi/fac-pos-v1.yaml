@@ -1,0 +1,132 @@
+openapi: 3.1.0
+info:
+  title: FAC POS Backend API
+  version: 1.0.0
+  description: |
+    Versioned public contract of **currently implemented** FAC POS HTTP routes.
+    This is intentionally not a specification of the legacy PMS/TMS/PSP endpoints.
+    Financial, admin-provisioning, catalog and terminal APIs remain CLOSED until
+    authorization, provider and financial invariants are verified.
+  x-fac-lifecycle: IMPLEMENTED_FOR_LISTED_PATHS
+tags:
+  - name: System
+    description: Stateless connectivity check. Not financial or merchant readiness.
+  - name: Identity
+    description: Existing authenticated POS user, mapped from identity-login.
+paths:
+  /api/v1/system/ping:
+    get:
+      tags: [System]
+      summary: Basic application ping
+      operationId: getSystemPingV1
+      security: []
+      responses:
+        '200':
+          description: Basic process ping, not a readiness or downstream-provider check.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemPing'
+  /api/v1/auth/me:
+    get:
+      tags: [Identity]
+      summary: Get the current provisioned POS user
+      operationId: getCurrentPosUserV1
+      description: |
+        Requires a server-verified identity-login bearer session and a provisioned,
+        active POS user. Caller-supplied identity, merchant and store IDs are ignored
+        as authentication proof. A valid token does not guarantee merchant permissions.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: An active, provisioned POS user was found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentPosUser'
+        '401':
+          description: No valid identity-login session. Response body is not yet standardized.
+        '403':
+          description: Valid identity but no active POS user. Response body is not yet standardized.
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: identity-login 1.0.0 access token; token and session are validated server-side.
+  schemas:
+    SystemPing:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          const: UP
+          example: UP
+    CurrentPosUser:
+      type: object
+      additionalProperties: false
+      required: [id, displayName]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: POS-local user UUID, not the external identity-login string ID.
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 160
+    ApiError:
+      x-fac-lifecycle: PROPOSED
+      description: |
+        Proposed future error envelope ONLY. Currently implemented 401/403
+        responses do not promise this JSON shape. Do not generate production
+        expectations for this schema until a separate implementation PR passes.
+      type: object
+      additionalProperties: false
+      required: [code, message, retryable]
+      properties:
+        code:
+          type: string
+          enum:
+            - AUTHENTICATION_REQUIRED
+            - ACCESS_DENIED
+            - VALIDATION_FAILED
+            - RESOURCE_NOT_FOUND
+            - CONFLICT
+            - EXTERNAL_OUTCOME_UNKNOWN
+            - RECONCILIATION_REQUIRED
+            - INTERNAL_ERROR
+        message:
+          type: string
+        retryable:
+          type: boolean
+          description: Advisory only; never authorizes repeating a money-moving operation.
+        requestId:
+          type: string
+          description: Correlation identifier, not a credential or financial transaction ID.
+    ExternalOutcome:
+      x-fac-lifecycle: PROPOSED
+      description: |
+        Conceptual normalized external-provider response. UNKNOWN must not
+        imply the provider declined or it is safe to charge again.
+      type: string
+      enum: [SUCCESS, REJECTED, PENDING, UNKNOWN]
+    FinancialOperationState:
+      x-fac-lifecycle: PROPOSED
+      description: |
+        Planned internal ledger state for future sales/payment use cases;
+        no money-moving endpoint or state machine is implemented by this API.
+      type: string
+      enum:
+        - CREATED
+        - PAYMENT_PENDING
+        - PAYMENT_CONFIRMED
+        - RECORD_PENDING
+        - RECORDED
+        - RECEIPT_PENDING
+        - COMPLETE
+        - RECONCILIATION_REQUIRED

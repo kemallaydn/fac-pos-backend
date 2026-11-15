@@ -37,3 +37,9 @@ Java package and group: `com.fac.pos` (DO NOT RENAME)
 3. POS-BE-005 remaining: real authorized PMS connector and catalog storage/price contracts, without enabling financial activity.
 4. POS-OPS-001: secure first-owner operator tool, device attestation and audit retention policy.
 5. POS-BE-006+: sale state machine with idempotency, outbox and provider-specific reconciliation before payment/return API.
+
+## POS-INT-002 staged branch (2026-11-15)
+- Last main CI #43723941966 PASS at SHA 0d582594 after PR #11 merge.
+- Versioned OpenAPI 3.1.0 contract at `src/main/resources/contracts/openapi/fac-pos-v1.yaml` covers ONLY currently shipped GET ping and GET current user.
+- Explicit PROPOSED schemas for future `ApiError`, `ExternalOutcome` and `FinancialOperationState`. No invented payment, store or catalog endpoint; no asserted standardized 401/403 JSON body.
+- Tests check YAML shape, declared read-only paths/security, and actual Spring MVC endpoint list. CI for this branch NOT RUN yet.
