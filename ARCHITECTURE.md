@@ -40,7 +40,7 @@ src/main/resources/db/migration/V1__pos_tenant_store_terminal.sql
 
 Only directories with implemented files exist. Controllers do not call JPA repositories directly. Domain services own authorization and transactions. Payment providers use narrow ports/adapters as needed. Do not automatically scaffold universal api/application/domain/infrastructure folders.
 
-## Implemented v1 data boundaries (NOT verified by running tests)
+## Implemented v1 data boundaries (verified in CI #43721325523 and subsequent runs)
 - `pos_merchants` is the merchant/tenant root.
 - `pos_stores` belongs to merchant via FK. Unique (merchant_id,id) exists for composite FK references.
 - `pos_terminals` has a tenant-scoped composite FK (merchant_id,store_id) -> pos_stores(merchant_id,id).
@@ -50,7 +50,7 @@ Only directories with implemented files exist. Controllers do not call JPA repos
 - `PosAuthorizationService` combines active user/merchant/store and role/assignment checks, with `requireActiveTerminalForSale` for sale operations. No public endpoints added yet.
 
 ## Identity-login integration
-- Shared identity-login v1.0.0 was released 2026-11-07 and successfully deployed to private GitHub Packages 2026-11-14 (workflow run #43597458980). FAC POS now declares the starter dependency, but consumer resolution and application startup are NOT verified.
+- Shared identity-login v1.0.0 was released 2026-11-07 and successfully deployed to private GitHub Packages 2026-11-14 (workflow run #43597458980). FAC POS declares the starter dependency; consumer Maven resolution, real bearer validation and PostgreSQL application startup have been verified on self-hosted CI (e.g. #43720122780, #43721325523).
 - Verify the starter artifact is obtainable and its Java 25 / Spring Boot 4.1.2 auth filter, entity scan and security chain coexist with this application. The access-token claims contain String identityId.
 - Provide a POS-only current identity adapter. **Do not accept caller-supplied identity IDs as authorization evidence**.
 - Protect future management endpoints with explicit actor/merchant/terminal permissions; no anonymous provisioning.
@@ -66,4 +66,9 @@ HTTPS, redacted logging, deny-by-default, no raw PAN/CVV, Testcontainers, securi
 The bootstrap currently uses application.yml; config file format remains a separate decision.
 
 ## POS-BE-003 staged integration
-The starter remains unchanged. A POS-local CurrentPosIdentity adapter accepts only LoginAuthenticationPrincipal from the shared security filter. Identity endpoints are disabled by default. GET /api/v1/auth/me requires authentication and a provisioned active POS user. Flyway V2 creates released v1.0.0 identity schema. See docs/IDENTITY_LOGIN_INTEGRATION.md. Integration status: NOT VERIFIED until Maven and PostgreSQL tests run.
+The starter remains unchanged. A POS-local CurrentPosIdentity adapter accepts only LoginAuthenticationPrincipal from the shared security filter. Identity endpoints are disabled by default. GET /api/v1/auth/me requires authentication and a provisioned active POS user. Flyway V2 creates released v1.0.0 identity schema. See docs/IDENTITY_LOGIN_INTEGRATION.md. Integration status: verified in Java 25 / PostgreSQL16 CI. First-owner operator workflow and terminal attestation remain closed.
+
+## Legacy API migration status (merged 2026-11-15)
+- PR #9: fail-closed response status interpretation for LOGIN/PMS/TMS/PAYMENT_START/PAYMENT_STATUS with explicit UNKNOWN for unrecognized codes and synthesized TMS fallback.
+- PR #10: `catalog.adapter.LegacyPmsCatalogMapper` distinguishes FOUND, synthetic NOT_FOUND and UNKNOWN, because the old client can generate a SUCCESSFUL response with null item barcode/code.
+- Only observed product identifiers and description are normalized. Currency, VAT, inventory and pricing units remain unverified; no provider request or public catalog API was implemented.

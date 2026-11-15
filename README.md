@@ -28,8 +28,10 @@ The self-hosted GitHub Actions verification workflow uses `self-hosted, macOS, A
 - [ARCHITECTURE.md](ARCHITECTURE.md): modules and finance/security boundaries
 - [API_CONTRACTS.md](API_CONTRACTS.md): legacy endpoint inventory and unknowns
 - [docs/IDENTITY_LOGIN_INTEGRATION.md](docs/IDENTITY_LOGIN_INTEGRATION.md): starter, principal, schema and CI integration
+- [contracts/legacy/OBSERVED_ENDPOINTS.md](contracts/legacy/OBSERVED_ENDPOINTS.md): source-checked legacy API inventory
+- [docs/CATALOG_LEGACY_MAPPING.md](docs/CATALOG_LEGACY_MAPPING.md): safe barcode response mapping
 - [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md): ordered tasks
 - [PROJECT_STATUS.md](PROJECT_STATUS.md): actual implementation and verification status
 
 ## Current scope
-The database, auth and tenancy code is staged in draft PRs; production payments, native terminals, reports, fiscal/e-document workflows and production deployment are **not complete**.
+The database, guarded auth, tenant/terminal lifecycle and evidence-based legacy PMS/TMS/payment-status and catalog-response mappers are **merged into main** (PRs #1, #4, #7, #8, #9, #10). The current successful feature CI includes 46 tests. These are interpretation adapters only: there is no live provider connection, product pricing service, sale/payment API, fiscal/receipt integration or production deployment.
