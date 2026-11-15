@@ -30,8 +30,10 @@ The self-hosted GitHub Actions verification workflow uses `self-hosted, macOS, A
 - [docs/IDENTITY_LOGIN_INTEGRATION.md](docs/IDENTITY_LOGIN_INTEGRATION.md): starter, principal, schema and CI integration
 - [contracts/legacy/OBSERVED_ENDPOINTS.md](contracts/legacy/OBSERVED_ENDPOINTS.md): source-checked legacy API inventory
 - [docs/CATALOG_LEGACY_MAPPING.md](docs/CATALOG_LEGACY_MAPPING.md): safe barcode response mapping
+- [docs/PMS_CATALOG_CONNECTOR.md](docs/PMS_CATALOG_CONNECTOR.md): optional HTTPS-only PMS getItem adapter and admission requirements
+- [docs/OPENAPI_V1_CONTRACT.md](docs/OPENAPI_V1_CONTRACT.md): currently implemented HTTP API contract
 - [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md): ordered tasks
 - [PROJECT_STATUS.md](PROJECT_STATUS.md): actual implementation and verification status
 
 ## Current scope
-The database, guarded auth, tenant/terminal lifecycle and evidence-based legacy PMS/TMS/payment-status and catalog-response mappers are **merged into main** (PRs #1, #4, #7, #8, #9, #10). The current successful feature CI includes 46 tests. These are interpretation adapters only: there is no live provider connection, product pricing service, sale/payment API, fiscal/receipt integration or production deployment.
+The database, guarded auth, tenant/terminal lifecycle, legacy status/catalog response mappers, OpenAPI v1 and gated internal PMS getItem connector are **merged into main** (PRs #1, #4, #7, #8, #9, #10, #12, #13). Latest PMS feature CI passed **64 tests**. PMS network access is OFF by default; there is no verified live provider connection, product pricing service, sale/payment API, fiscal/receipt integration or production deployment.
