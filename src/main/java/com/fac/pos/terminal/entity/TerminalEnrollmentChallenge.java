@@ -40,6 +40,11 @@ public class TerminalEnrollmentChallenge {
     @Column(name = "consumed_at")
     private Instant consumedAt;
 
+    // Populated only AFTER verified Ed25519 proof. Legacy consumed
+    // challenges have null fingerprint and can never activate a terminal.
+    @Column(name = "verified_key_fingerprint_sha256", length = 64)
+    private String verifiedKeyFingerprintSha256;
+
     protected TerminalEnrollmentChallenge() {}
 
     public TerminalEnrollmentChallenge(UUID id, UUID merchantId, UUID storeId, UUID terminalId,
@@ -58,12 +63,17 @@ public class TerminalEnrollmentChallenge {
         if (!expiresAt.isAfter(issuedAt)) throw new IllegalArgumentException("Expiry must be after issue");
     }
 
-    public void consume(Instant now) {
+    public void consume(Instant now, String verifiedKeyFingerprintSha256) {
         Objects.requireNonNull(now);
         if (consumedAt != null || now.isBefore(issuedAt) || !now.isBefore(expiresAt)) {
             throw new IllegalStateException("Challenge already used or expired");
         }
-        consumedAt = now;
+        if (verifiedKeyFingerprintSha256 == null
+                || !verifiedKeyFingerprintSha256.matches("[0-9a-f]{64}")) {
+            throw new IllegalArgumentException("Invalid verified key fingerprint");
+        }
+        this.verifiedKeyFingerprintSha256 = verifiedKeyFingerprintSha256;
+        this.consumedAt = now;
     }
 
     public UUID getId() { return id; }
@@ -75,4 +85,7 @@ public class TerminalEnrollmentChallenge {
     public Instant getIssuedAt() { return issuedAt; }
     public Instant getExpiresAt() { return expiresAt; }
     public Instant getConsumedAt() { return consumedAt; }
+    public String getVerifiedKeyFingerprintSha256() {
+        return verifiedKeyFingerprintSha256;
+    }
 }

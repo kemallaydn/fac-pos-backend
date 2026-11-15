@@ -90,10 +90,12 @@ public class TerminalProofService {
         if (merchantId == null || storeId == null || terminalId == null || challengeId == null) {
             throw denied();
         }
-        // Pessimistic challenge lock serializes consumption and blocks concurrent replay.
+        // Lock order MUST match activation: terminal first, challenge second.
+        // This avoids a terminal/challenge deadlock under concurrent proofs
+        // and activation calls.
+        requirePendingTerminal(merchantId, storeId, terminalId);
         TerminalEnrollmentChallenge challenge = challenges.lockScoped(
             challengeId, merchantId, storeId, terminalId).orElseThrow(TerminalProofService::denied);
-        requirePendingTerminal(merchantId, storeId, terminalId);
         Instant now = clock.instant();
         if (challenge.getConsumedAt() != null || now.isBefore(challenge.getIssuedAt())
                 || !now.isBefore(challenge.getExpiresAt())) {
@@ -116,10 +118,23 @@ public class TerminalProofService {
             merchantId, storeId, terminalId, challengeId, nonce, challenge.getExpiresAt());
         if (!Ed25519TerminalProof.verify(trusted, payload, signatureBase64Url)) throw denied();
 
-        challenge.consume(now);
+        // Bind challenge to the exact public key that successfully verified
+        // the proof, preventing activation after an intervening key rotation.
+        byte[] encoded = trusted.getEncoded();
+        if (encoded == null) throw denied();
+        challenge.consume(now, sha256(encoded));
         audit.record(merchantId, storeId, terminalId, null,
             "DEVICE_PROOF_VERIFIED", terminalId, null);
         return new VerifiedProof(terminalId, challengeId, now);
+    }
+
+    private static String sha256(byte[] bytes) {
+        try {
+            return HexFormat.of().formatHex(
+                MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (java.security.NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 not available", ex);
+        }
     }
 
     private void requirePendingTerminal(UUID merchantId, UUID storeId, UUID terminalId) {

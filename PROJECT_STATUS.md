@@ -103,3 +103,12 @@ Baseline: Java 25, Spring Boot 4.1.2, PostgreSQL 16, Flyway.
   This documentation-only evidence commit requires a fresh CI before merge. Shared identity-login and legacy mobile repository untouched.
 - External provider APIs, credentials, signed acknowledgment, retry worker,
   reconciliation and terminal activation remain OPEN. PENDING is not ACK.
+
+## POS-OPS-005: terminal activation evidence (staged, 2026-11-15)
+- PR #17 V6 durable credential-revocation intent merged into main at `e52b32d0`; main CI #43733058187 PASSED.
+- Branch `feat/pos-ops-005-terminal-activation-gate` adds V7 scoped activation records with provider receipt DIGEST only, proof-key fingerprint binding, owner and terminal-state checks.
+- `TerminalActivationService` has no endpoint; flag `FAC_POS_TERMINAL_ACTIVATION_ENABLED=false` and `DisabledProviderCredentialAuthority` deny every real activation.
+- `PosAuthorizationService.requireActiveTerminalForSale` now needs matching activation record, nonrevoked key and unexpired credential. No public sale/payment API.
+- Unit, Flyway V7 PostgreSQL and Spring default-deny integration tests PASSED on feature CI #43756071556 (commit `deeeab0ba0526c5867104da65350b23e4588830d`): **97 tests, 0 failures/errors/skips, Java25 BUILD SUCCESS, PostgreSQL16 Flyway V1–V7**. Real manufacturer/provider connection and certificate-chain/receipt verification remain unavailable.
+- Initial feature CI #43755366710 exposed a malformed V7 DDL; subsequent #43755736557 correctly applied V7 and exposed a duplicate-vs-FK test assertion. Both errors were repaired before #43756071556 succeeded.
+- This documentation-only commit requires its own successful CI before PR #18 merge.

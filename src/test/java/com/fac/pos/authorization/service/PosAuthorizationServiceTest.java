@@ -18,6 +18,11 @@ import com.fac.pos.store.repository.StoreRepository;
 import com.fac.pos.terminal.entity.Terminal;
 import com.fac.pos.terminal.entity.TerminalStatus;
 import com.fac.pos.terminal.repository.TerminalRepository;
+import com.fac.pos.terminal.repository.TerminalActivationRepository;
+import com.fac.pos.terminal.repository.TrustedTerminalDeviceKeyRepository;
+import com.fac.pos.terminal.entity.TerminalActivationRecord;
+import com.fac.pos.terminal.entity.TrustedTerminalDeviceKey;
+import java.time.Instant;
 import com.fac.pos.user.entity.PosUser;
 import com.fac.pos.user.repository.PosUserRepository;
 import java.util.Optional;
@@ -39,11 +44,15 @@ class PosAuthorizationServiceTest {
     private final TerminalRepository terminals = mock(TerminalRepository.class);
     private final MerchantMembershipRepository memberships = mock(MerchantMembershipRepository.class);
     private final StoreAssignmentRepository assignments = mock(StoreAssignmentRepository.class);
+    private final TerminalActivationRepository activations = mock(TerminalActivationRepository.class);
+    private final TrustedTerminalDeviceKeyRepository trustedKeys =
+        mock(TrustedTerminalDeviceKeyRepository.class);
     private PosAuthorizationService auth;
 
     @BeforeEach
     void setup() {
-        auth = new PosAuthorizationService(users, merchants, stores, terminals, memberships, assignments);
+        auth = new PosAuthorizationService(users, merchants, stores, terminals, memberships,
+            assignments, activations, trustedKeys);
     }
 
     @Test
@@ -94,8 +103,32 @@ class PosAuthorizationServiceTest {
         when(terminals.findByIdAndMerchantIdAndStoreIdAndStatus(
             terminalId, merchantId, storeId, TerminalStatus.ACTIVE))
             .thenReturn(Optional.of(mock(Terminal.class)));
+        // Database status ACTIVE alone is no longer trusted.
+        assertThrows(AccessDeniedException.class, () ->
+            auth.requireActiveTerminalForSale(IDENTITY_ID, merchantId, storeId, terminalId));
+
+        Instant now = Instant.now();
+        UUID keyId = UUID.randomUUID();
+        TerminalActivationRecord record = mock(TerminalActivationRecord.class);
+        when(record.getTrustedKeyId()).thenReturn(keyId);
+        when(record.getActivatedAt()).thenReturn(now.minusSeconds(10));
+        when(record.getCredentialExpiresAt()).thenReturn(now.plusSeconds(1000));
+        when(activations.findByMerchantIdAndStoreIdAndTerminalId(
+            merchantId, storeId, terminalId)).thenReturn(Optional.of(record));
+        // Activation record alone is insufficient without matching nonrevoked key.
+        assertThrows(AccessDeniedException.class, () ->
+            auth.requireActiveTerminalForSale(IDENTITY_ID, merchantId, storeId, terminalId));
+        TrustedTerminalDeviceKey key = mock(TrustedTerminalDeviceKey.class);
+        when(key.getId()).thenReturn(keyId);
+        when(key.getAttestedAt()).thenReturn(now.minusSeconds(60));
+        when(key.getExpiresAt()).thenReturn(now.plusSeconds(1000));
+        when(trustedKeys.findByMerchantIdAndStoreIdAndTerminalIdAndRevokedAtIsNull(
+            merchantId, storeId, terminalId)).thenReturn(Optional.of(key));
         assertEquals(merchantId, auth.requireActiveTerminalForSale(
             IDENTITY_ID, merchantId, storeId, terminalId).merchantId());
+        when(key.getExpiresAt()).thenReturn(now.minusSeconds(1));
+        assertThrows(AccessDeniedException.class, () ->
+            auth.requireActiveTerminalForSale(IDENTITY_ID, merchantId, storeId, terminalId));
     }
 
     private void mockIdentity() {

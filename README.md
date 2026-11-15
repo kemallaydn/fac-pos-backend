@@ -32,7 +32,8 @@ The self-hosted GitHub Actions verification workflow uses `self-hosted, macOS, A
 - [docs/CATALOG_LEGACY_MAPPING.md](docs/CATALOG_LEGACY_MAPPING.md): safe barcode response mapping
 - [docs/PMS_CATALOG_CONNECTOR.md](docs/PMS_CATALOG_CONNECTOR.md): optional HTTPS-only PMS getItem adapter and admission requirements
 - [docs/OPENAPI_V1_CONTRACT.md](docs/OPENAPI_V1_CONTRACT.md): currently implemented HTTP API contract
-- [docs/TERMINAL_PROOF_PROTOCOL_V1.md](docs/TERMINAL_PROOF_PROTOCOL_V1.md): staged Ed25519 proof-of-possession protocol; terminal activation still closed
+- [docs/TERMINAL_PROOF_PROTOCOL_V1.md](docs/TERMINAL_PROOF_PROTOCOL_V1.md): Ed25519 device proof and one-time challenge
+- [docs/TERMINAL_ACTIVATION_V1.md](docs/TERMINAL_ACTIVATION_V1.md): fail-closed V7 activation gates and sales eligibility
 - [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md): ordered tasks
 - [PROJECT_STATUS.md](PROJECT_STATUS.md): actual implementation and verification status
 
@@ -40,10 +41,13 @@ The self-hosted GitHub Actions verification workflow uses `self-hosted, macOS, A
 The database, guarded auth, tenant/terminal lifecycle, legacy status/catalog response mappers, OpenAPI v1 and gated internal PMS getItem connector are **merged into main** (PRs #1, #4, #7, #8, #9, #10, #12, #13). Latest PMS feature CI passed **64 tests**. PMS network access is OFF by default; there is no verified live provider connection, product pricing service, sale/payment API, fiscal/receipt integration or production deployment.
 
 ## Device trust (staged)
-Flyway V5 stores only independently approved public key bindings; default authority and registry are OFF. No hardware attestation issuer or terminal activation exists. See [device key trust v1](docs/DEVICE_KEY_TRUST_V1.md).
+Flyway V5 stores public key trust bindings; manufacturer issuer and registry are OFF by default. V7 adds an internal activation service, but it is disabled and cannot authenticate a real vendor receipt. See [device key trust v1](docs/DEVICE_KEY_TRUST_V1.md).
 
-## Terminal revocation (V6 staged)
+## Terminal revocation (V6 merged)
 Terminal revocation also revokes its locally trusted public key and records
 a durable, tenant-scoped **PENDING** external credential-cleanup obligation.
 No external provider call or acknowledgment is implemented yet. See
 [remote terminal revocation](docs/TERMINAL_REMOTE_REVOCATION.md).
+
+## Terminal activation (V7 feature)
+The internal activation gate and sale authorization checks were verified by 97 Java25/PostgreSQL16 tests in Actions #43756071556. No activation HTTP route or live provider authority exists. Activation defaults OFF and no real terminals can be approved through current wiring.
