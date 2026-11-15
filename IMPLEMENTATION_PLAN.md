@@ -17,3 +17,8 @@
 - [ ] POS-OPS-001 Self-hosted CI, threats, security scan, rollback.
 
 Delivery: branch -> PR -> build/tests/review -> merge. Every feature PR updates PROJECT_STATUS.md. Do not mark tasks done merely because code was committed.
+
+## POS-BE-003 implementation note
+- Code, Flyway v1 schema snapshot, test and CI configuration are present in a stacked Draft PR, **NOT tested**.
+- Shared library v1.0.0 is published in private GitHub Packages (upstream run #43597458980); consuming repository still needs a successful Maven resolution and context test.
+- Do not mark POS-BE-003 complete until protected endpoint and real bearer validation pass.

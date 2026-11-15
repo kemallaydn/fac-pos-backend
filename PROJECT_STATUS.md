@@ -32,3 +32,12 @@ Reference: mobile-sales-new main @ 6e58d67e28e2383cfb5152a43b7ae5d874d92718
 2. POS-INT-001: complete sanitized legacy contracts and data transfer units.
 3. POS-BE-003: validate published identity-login release or local artifact, implement server-side principal adapter and protected management APIs without modifying library.
 4. Add audit, merchant ownership bootstrap, terminal lifecycle/enrollment and same-tenant concurrency tests.
+
+## POS-BE-003 on feat/pos-be-003-identity-integration (2026-11-15)
+
+- Confirmed identity-login v1.0.0 is released and all Maven reactor modules deployed to **private** GitHub Packages in a completed successful workflow run #43597458980.
+- Added starter 1.0.0 as dependency, FAC POS-only POS identity adapter, stateless SecurityFilterChain, protected GET /api/v1/auth/me; login/registration endpoints explicitly disabled.
+- Added Flyway V2 with the released identity-login v1.0.0 schema (no edits to shared repo); context test checks identity and POS repository discovery.
+- Configured Java 25 Docker/Testcontainers self-hosted workflow. Runner labels and private package access have NOT been verified.
+- Build / Maven dependency resolution / Spring context startup / authorization HTTP behavior: NOT RUN, NOT VERIFIED.
+- Next: run Java 25 Maven verify on self-hosted runner, fix any failures and confirm 401/403 responses, then review first-owner + terminal provisioning.
