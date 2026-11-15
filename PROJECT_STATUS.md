@@ -1,44 +1,39 @@
-# FAC POS Backend | Current project status
+# FAC POS Backend | Project status
 
 Updated: 2026-11-15
-Current development branch: `feat/pos-int-001-legacy-response-contracts`
-Package/groupId: `com.fac.pos` (unchanged)
+Repository: kemallaydn/fac-pos-backend
+Default branch: main
+Java package and group: `com.fac.pos` (DO NOT RENAME)
 
-## Merged to main
-- PR #1: architecture, Maven/Spring Boot bootstrap.
-- PR #4: tenant-scoped merchant, store, terminal and user/membership model.
-- PR #7: identity-login published starter 1.0.0 and authenticated /api/v1/auth/me.
-- PR #8: guarded first-owner, last-owner, terminal pending/revoke and Flyway V3 audit.
-- Integration CI [#43721325523](https://github.com/kemallaydn/fac-pos-backend/actions/runs/43721325523) PASS: 36 tests, PostgreSQL16 Flyway V1-V3, real bearer session checks. The full CI on main, [#43721728289](https://github.com/kemallaydn/fac-pos-backend/actions/runs/43721728289), was queued at initial status check; confirm before declaring main green.
+## Merged and implemented
+- PR #1: Spring Boot 4.1.2, Java 25, Maven, architecture and initial security.
+- PR #4: merchant/store/terminal/POS user, memberships and tenant-scoped JPA + Flyway.
+- PR #7: published `identity-login-spring-boot-starter:1.0.0` dependency, verified principal, session auth and guarded `GET /api/v1/auth/me`.
+- PR #8: first OWNER service disabled by default, merchant/store bootstrap, last OWNER protection, terminal PENDING/suspend/revoke, transactional audit and Flyway V3.
+- PR #9: source-line-checked legacy service inventory, `LegacyStatusInterpreter`, fail-closed UNKNOWN outcomes for unrecognized PMS codes and synthesized TMS fallback.
+- PR #10: `LegacyPmsCatalogMapper`, `CatalogLookupResult`, FOUND/NOT_FOUND/UNKNOWN, specifically the legacy synthetic-not-found signature that carries a SUCCESSFUL header.
+- No changes to shared identity-login implementation or legacy mobile-sales-new source.
 
-## Staged in current PR (POS-INT-001)
-- Source-line-grounded inventory of login, PMS, TMS, offers, payment and end-of-day paths (see `contracts/legacy/OBSERVED_ENDPOINTS.md`).
-- Strict provider-status interpreter for observed envelope shapes, with unit tests.
-- Missing, malformed and unknown provider outcomes fail closed as `UNKNOWN`. The interpreter is not a payment system and never retries/charges.
-- CI for this branch has not yet completed; DO NOT claim successful implementation until it runs.
+## Verified tests and CI
+- `#43720122780`: FAC POS identity integration Java25 CI success.
+- `#43721325523`: 36 tests, PostgreSQL 16, Flyway V1-V3 and identity/OWNER/terminal integration success.
+- `#43721728289`: merged foundation main CI success.
+- `#43722837887`: legacy status mapper feature CI success.
+- `#43723131545`: PR #9 merge main CI success.
+- `#43723318524`: catalog mapper feature CI **46 tests passed; 0 failures/0 errors/0 skipped**, PostgreSQL16 Flyway V1-V3, BUILD SUCCESS.
+- `#43723559479`: latest main CI after PR #10 merge; **check live status before asserting full green**. This documentation branch also requires its own CI.
 
-## Verified constraints and safety
-- Legacy `mobile-sales-new` repository read-only; no production URL secrets or signing keys copied.
-- Shared `identity-login` code unchanged (documentation was separately corrected previously).
-- Owner bootstrap disabled by default, with no public endpoint. Operator approval is not yet an implemented signed workflow.
-- Terminal enrollment remains PENDING. No production activation without real device attestation and credential issuance.
-- No sale, charge, refund, e-archive, settlement, production DB, or fiscal certification is implemented.
+## Remaining security gates
+- No public administrative provisioning: bootstrap requires external trusted operator approval and is disabled by default; approval string is not cryptographic authorization.
+- No active device enrollment until hardware attestation and provider credential issuance. Registered terminals remain PENDING.
+- No money-moving, payment, refund, sales, receipt printing, fiscal, e-invoice or settlement endpoints have been activated.
+- Roles remain provisional; update only after review. Keep last-owner and tenant protections.
+- Identity HTTP registration/login remain disabled pending policy and rate-limit review.
+- Legacy provider DTO semantics require sanitized real success/error responses and formal vendor entitlement; no production host/credentials were copied.
 
-## Next
-1. Verify `main` and POS-INT-001 PR CI.
-2. Finish sanitized real provider fixture discovery without exposing customer/terminal secrets.
-3. Implement normalized API v1 contracts and catalog lookup adapter.
-4. Design authenticated operator onboarding, device attestation, idempotent sales and reconciliation before opening money-moving endpoints.
-
-## Contract review refinement
-- PMS response errorCode values other than `SUCCESSFUL` now classify as `UNKNOWN`, not `REJECTED`. Legacy app checks only equality against `SUCCESSFUL` and the meanings of other codes have not been verified from provider contracts.
-- This prevents misleadingly definitive server outcomes in future adapters. Tests updated. CI rerun required before merge.
-
-- TMS fallback `TMS_0001` is now `UNKNOWN` because the legacy client may synthesize it; it is not verified proof of a provider-declined transaction. Contract unit tests adjusted.
-
-## POS-BE-005: catalog response normalization (2026-11-15)
-- PR #9 source-grounded legacy protocol/status interpreter was successfully merged into main (merge commit `be0557dd5a27431fcf48750fe09550033f411291`; run #43722837887 PASS on PR head).
-- This feature branch adds pure `catalog/model` + `catalog/adapter/LegacyPmsCatalogMapper` and five unit tests.
-- Legacy synthetic not-found body can carry responseHeader.errorCode=SUCCESSFUL; mapper detects explicit null barcode + null stock card code.
-- Invalid, missing or unexplained shapes => UNKNOWN. No price/tax amount unit assumed and no live product API/DB mutation exposed.
-- New branch CI is NOT YET VERIFIED; implementation awaits Java 25 Maven verify before merge.
+## Next development tasks
+1. POS-INT-001: finish sanitized provider response fixture catalog with evidence and money-unit validation.
+2. POS-INT-002: normalized API v1 OpenAPI schema, versioning and explicit UNKNOWN/RECONCILIATION error model.
+3. POS-BE-005 remaining: real authorized PMS connector and catalog storage/price contracts, without enabling financial activity.
+4. POS-OPS-001: secure first-owner operator tool, device attestation and audit retention policy.
+5. POS-BE-006+: sale state machine with idempotency, outbox and provider-specific reconciliation before payment/return API.
