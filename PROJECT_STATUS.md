@@ -39,3 +39,8 @@ Do not merge out of order. Review and pass CI first.
 2. Add 401/403 security integration tests; manage CI package access.
 3. Deliver first OWNER initialization + terminal enrollment with explicit audit gates.
 4. Extract source-derived legacy contracts (POS-INT-001), then catalog, sales and payment integrations.
+
+## CI environment failure (2026-11-15)
+- Run #43718496657: Java 25 setup succeeded; `docker` not found (exit 127), so tests were skipped.
+- Run #43719300061: Java 25 setup succeeded; `mvn` not found (exit 127), before Java compile.
+- Workflow now prepends macOS Homebrew and Docker Desktop CLI paths and installs Maven with Homebrew if it is missing; leaves explicit Docker Desktop engine gate after compile/unit tests. NOT VERIFIED until a new run executes.

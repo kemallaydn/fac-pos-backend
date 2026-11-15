@@ -10,6 +10,10 @@ permissions:
   contents: read
   packages: read
 
+concurrency:
+  group: fac-pos-backend-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     # Register a dedicated self-hosted runner with these exact labels.
@@ -31,16 +35,26 @@ jobs:
           server-id: github-identity-login
           server-username: GITHUB_ACTOR
           server-password: GITHUB_TOKEN
+      - name: Discover Maven and Docker CLI paths on macOS
+        shell: bash
+        run: |
+          export PATH="/opt/homebrew/bin:/usr/local/bin:/Applications/Docker.app/Contents/Resources/bin:$PATH"
+          for dir in /opt/homebrew/bin /usr/local/bin /Applications/Docker.app/Contents/Resources/bin; do
+            if [ -d "$dir" ]; then echo "$dir" >> "$GITHUB_PATH"; fi
+          done
+          if ! command -v mvn >/dev/null 2>&1; then
+            if ! command -v brew >/dev/null 2>&1; then
+              echo "::error::Neither Maven nor Homebrew is available on the self-hosted runner."
+              exit 1
+            fi
+            brew install maven
+          fi
+          mvn --version
+          if command -v docker >/dev/null 2>&1; then docker --version; fi
       - name: Compile Java sources and tests before Docker gate
         run: mvn -B -ntp -DskipTests package
       - name: Run pure unit tests even when Docker is unavailable
         run: mvn -B -ntp -Dtest=SystemControllerTest,RolePermissionPolicyTest,PosAuthorizationServiceTest,CurrentPosIdentityTest,PosUserServiceTest test
-      - name: Expose Docker Desktop CLI on macOS self-hosted runners
-        shell: bash
-        run: |
-          for dir in /opt/homebrew/bin /usr/local/bin /Applications/Docker.app/Contents/Resources/bin; do
-            if [ -d "$dir" ]; then echo "$dir" >> "$GITHUB_PATH"; fi
-          done
       - name: Confirm Docker Desktop engine and CLI for integration tests
         shell: bash
         run: |
