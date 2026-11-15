@@ -50,6 +50,19 @@ public class MerchantMembership {
         this.updatedAt = now;
     }
 
+    public void changeRole(MerchantRole newRole, Instant now) {
+        if (!active) throw new IllegalStateException("Cannot change an inactive membership");
+        this.role = Objects.requireNonNull(newRole);
+        this.updatedAt = Objects.requireNonNull(now);
+    }
+
+    public void deactivate(Instant now) {
+        if (!active) throw new IllegalStateException("Membership already inactive");
+        this.active = false;
+        this.updatedAt = Objects.requireNonNull(now);
+    }
+
+    public UUID getId() { return id; }
     public MerchantRole getRole() { return role; }
     public UUID getMerchantId() { return merchantId; }
     public UUID getUserId() { return userId; }

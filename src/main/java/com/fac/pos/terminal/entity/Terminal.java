@@ -50,6 +50,22 @@ public class Terminal {
         this.updatedAt = now;
     }
 
+    public void suspend(Instant now) {
+        if (status != TerminalStatus.ACTIVE) {
+            throw new IllegalStateException("Only active terminals can be suspended");
+        }
+        this.status = TerminalStatus.SUSPENDED;
+        this.updatedAt = Objects.requireNonNull(now);
+    }
+
+    public void revoke(Instant now) {
+        if (status == TerminalStatus.REVOKED) {
+            throw new IllegalStateException("Terminal already revoked");
+        }
+        this.status = TerminalStatus.REVOKED;
+        this.updatedAt = Objects.requireNonNull(now);
+    }
+
     public UUID getId() { return id; }
     public UUID getMerchantId() { return merchantId; }
     public UUID getStoreId() { return storeId; }
