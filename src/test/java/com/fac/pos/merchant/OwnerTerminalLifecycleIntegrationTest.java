@@ -1,0 +1,110 @@
+package com.fac.pos.merchant;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.aes.identitylogin.core.model.IdentityStatus;
+import com.aes.identitylogin.core.model.LoginIdentity;
+import com.aes.identitylogin.core.port.IdentityStore;
+import com.fac.pos.audit.repository.PosAuditEventRepository;
+import com.fac.pos.authorization.entity.MerchantRole;
+import com.fac.pos.authorization.repository.MerchantMembershipRepository;
+import com.fac.pos.authorization.service.OwnerMembershipService;
+import com.fac.pos.authorization.service.PosAuthorizationService;
+import com.fac.pos.merchant.service.OwnerBootstrapService;
+import com.fac.pos.terminal.entity.TerminalStatus;
+import com.fac.pos.terminal.repository.TerminalRepository;
+import com.fac.pos.terminal.service.TerminalLifecycleService;
+import java.time.Instant;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+/** Real PostgreSQL 16 integration, including Flyway V3 audit constraints. */
+@Testcontainers
+@SpringBootTest(properties = {
+    "identity.login.jwt.secret=integration-test-secret-longer-than-32-characters",
+    "identity.login.web.enabled=false",
+    "identity.login.security.filter-enabled=false",
+    "fac.pos.provisioning.owner-bootstrap-enabled=true"
+})
+class OwnerTerminalLifecycleIntegrationTest {
+    @Container
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    @DynamicPropertySource
+    static void postgres(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+    }
+
+    @Autowired private IdentityStore identities;
+    @Autowired private OwnerBootstrapService bootstrap;
+    @Autowired private OwnerMembershipService membershipService;
+    @Autowired private MerchantMembershipRepository memberships;
+    @Autowired private TerminalLifecycleService terminals;
+    @Autowired private TerminalRepository terminalRepository;
+    @Autowired private PosAuditEventRepository audit;
+    @Autowired private PosAuthorizationService authorization;
+
+    @Test
+    void createsFirstOwnerAndStoreButNeverActivatesUnverifiedTerminal() {
+        String identityId = "owner-" + UUID.randomUUID();
+        Instant now = Instant.now();
+        identities.save(new LoginIdentity(identityId, IdentityStatus.ACTIVE,
+            now, now, null, Map.of()));
+        String merchantCode = "MER-" + UUID.randomUUID().toString().substring(0, 8);
+        var command = new OwnerBootstrapService.OwnerBootstrapCommand(
+            merchantCode, "Test Merchant", "STORE-1", "Main Store",
+            identityId, "First Owner", "OFFLINE-CHANGE-001");
+        var created = bootstrap.provision(command);
+        assertEquals(MerchantRole.OWNER, memberships
+            .findByMerchantIdAndUserIdAndActiveTrue(created.merchantId(), created.ownerUserId())
+            .orElseThrow().getRole());
+
+        assertThrows(IllegalStateException.class, () -> membershipService
+            .deactivate(identityId, created.merchantId(), created.ownerUserId()));
+
+        UUID terminalId = terminals.registerPending(identityId,
+            created.merchantId(), created.storeId(), "POS-01");
+        assertEquals(TerminalStatus.PENDING, terminalRepository.findById(terminalId)
+            .orElseThrow().getStatus());
+
+        assertThrows(org.springframework.security.access.AccessDeniedException.class, () ->
+            authorization.requireActiveTerminalForSale(identityId,
+                created.merchantId(), created.storeId(), terminalId));
+
+        terminals.revoke(identityId, created.merchantId(), created.storeId(), terminalId);
+        assertEquals(TerminalStatus.REVOKED, terminalRepository.findById(terminalId)
+            .orElseThrow().getStatus());
+
+        var events = audit.findByMerchantIdOrderByCreatedAtDesc(created.merchantId());
+        assertEquals(3, events.size());
+        assertTrue(events.stream().anyMatch(e -> e.getAction().equals("OWNER_BOOTSTRAPPED")));
+        assertTrue(events.stream().anyMatch(e -> e.getAction().equals("TERMINAL_REGISTERED")));
+        assertTrue(events.stream().anyMatch(e -> e.getAction().equals("TERMINAL_REVOKED")));
+
+        assertThrows(IllegalStateException.class, () -> bootstrap.provision(command));
+    }
+
+    @Test
+    void bootstrapRejectsInactiveSharedIdentity() {
+        String identityId = "inactive-" + UUID.randomUUID();
+        Instant now = Instant.now();
+        identities.save(new LoginIdentity(identityId, IdentityStatus.PENDING,
+            now, null, null, Map.of()));
+        var command = new OwnerBootstrapService.OwnerBootstrapCommand(
+            "NOPE-1", "Test Merchant", "STORE-1", "Main Store",
+            identityId, "Not Verified", "APPROVAL-NOT-ACCEPTED");
+        assertThrows(IllegalStateException.class, () -> bootstrap.provision(command));
+    }
+}
