@@ -8,7 +8,7 @@ Updated: 2026-11-15. Source of truth for actual runtime evidence is PROJECT_STAT
 - [x] POS-BE-003: Identity Login published starter 1.0.0 integration and protected GET /api/v1/auth/me. Merged PR #7; full registration/login remains disabled.
 - [x] POS-BE-004: Owner/bootstrap, last-owner protection, terminal pending/suspend/revoke, audit records. Merged PR #8; operational bootstrap and attested activation remain disabled/open.
 - [ ] POS-INT-001: Source-derived legacy HTTP contract inventory and sanitized fixtures. Observed call inventory and fail-closed status interpreter **merged in PR #9** (CI #43722837887 PASS); full real-provider fixtures and authority still OPEN.
-- [ ] POS-INT-002: Versioned OpenAPI v1 request/response/error contract and mobile shared schema.
+- [ ] POS-INT-002: OpenAPI 3.1 contract for shipped routes + PROPOSED future error/financial schemas staged in feature PR; implementation/CI/merge pending. Actual structured 401/403 response format remains separate work.
 - [ ] POS-BE-005: Catalog and barcode lookup: synthetic-not-found-aware local mapper merged in PR #10 (46 tests passed in CI #43723318524); live PMS client, verified price units and inventory ownership remain OPEN.
 - [ ] POS-BE-006: Sales state machine, amount units and transactional idempotency.
 - [ ] POS-BE-007: Durable outbox receiver and synchronization/reconciliation.

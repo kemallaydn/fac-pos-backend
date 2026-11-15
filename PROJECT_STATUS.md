@@ -37,3 +37,17 @@ Java package and group: `com.fac.pos` (DO NOT RENAME)
 3. POS-BE-005 remaining: real authorized PMS connector and catalog storage/price contracts, without enabling financial activity.
 4. POS-OPS-001: secure first-owner operator tool, device attestation and audit retention policy.
 5. POS-BE-006+: sale state machine with idempotency, outbox and provider-specific reconciliation before payment/return API.
+
+## POS-INT-002 staged branch (2026-11-15)
+- Last main CI #43723941966 PASS at SHA 0d582594 after PR #11 merge.
+- Versioned OpenAPI 3.1.0 contract at `src/main/resources/contracts/openapi/fac-pos-v1.yaml` covers ONLY currently shipped GET ping and GET current user.
+- Explicit PROPOSED schemas for future `ApiError`, `ExternalOutcome` and `FinancialOperationState`. No invented payment, store or catalog endpoint; no asserted standardized 401/403 JSON body.
+- Tests check YAML shape, declared read-only paths/security, and actual Spring MVC endpoint list. CI for this branch NOT RUN yet.
+
+## CI failure and fix: first POS-INT-002 run
+- #43724739665: compile and pure unit tests PASS, full suite had six test setup errors because two Spring MVC `RequestMappingHandlerMapping` beans exist (`requestMappingHandlerMapping` and actuator `controllerEndpointHandlerMapping`).
+- Fixed test-only injection using `@Qualifier("requestMappingHandlerMapping")`. No production security/HTTP behavior changed. New CI required before merging.
+
+## CI follow-up (2026-11-15)
+- Run #43725075370 did not complete the PostgreSQL step promptly. The OpenAPI route test has been moved to pure controller annotation reflection, removing any new Spring MVC handler bean injection and restoring the previous identity-login context test unchanged. This also prevents ambiguous Actuator mapping bean selection.
+- Contract YAML and security are unchanged. The new commit requires a fresh full CI run; do not merge on the stalled run.
