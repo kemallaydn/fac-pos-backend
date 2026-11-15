@@ -35,7 +35,10 @@ public final class LegacyStatusInterpreter {
 
     private static LegacyOutcome pmsStatus(Object value) {
         if (!(value instanceof String code) || code.isBlank()) return LegacyOutcome.UNKNOWN;
-        return "SUCCESSFUL".equals(code) ? LegacyOutcome.SUCCESS : LegacyOutcome.REJECTED;
+        // The legacy client rejects any non-SUCCESSFUL errorCode, but the
+        // domain meaning of other provider codes is undocumented.
+        // We cannot assert whether an operation actually failed.
+        return "SUCCESSFUL".equals(code) ? LegacyOutcome.SUCCESS : LegacyOutcome.UNKNOWN;
     }
 
     private static LegacyOutcome tmsStatus(Object value) {

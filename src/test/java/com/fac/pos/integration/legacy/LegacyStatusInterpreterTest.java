@@ -22,8 +22,10 @@ class LegacyStatusInterpreterTest {
     void understandsPmsSuccessfulCodeButNotMissingHeader() {
         assertEquals(LegacyOutcome.SUCCESS, interpreter.interpret(LegacyProtocol.PMS,
             Map.of("responseHeader", Map.of("errorCode", "SUCCESSFUL"))));
-        assertEquals(LegacyOutcome.REJECTED, interpreter.interpret(LegacyProtocol.PMS,
+        assertEquals(LegacyOutcome.UNKNOWN, interpreter.interpret(LegacyProtocol.PMS,
             Map.of("responseHeader", Map.of("errorCode", "ITEM_NOT_FOUND"))));
+        assertEquals(LegacyOutcome.UNKNOWN, interpreter.interpret(LegacyProtocol.PMS,
+            Map.of("responseHeader", Map.of("errorCode", "SOME_NEW_VENDOR_CODE"))));
         assertEquals(LegacyOutcome.UNKNOWN, interpreter.interpret(LegacyProtocol.PMS, Map.of()));
     }
 

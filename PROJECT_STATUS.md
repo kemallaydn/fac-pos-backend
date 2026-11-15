@@ -29,3 +29,7 @@ Package/groupId: `com.fac.pos` (unchanged)
 2. Finish sanitized real provider fixture discovery without exposing customer/terminal secrets.
 3. Implement normalized API v1 contracts and catalog lookup adapter.
 4. Design authenticated operator onboarding, device attestation, idempotent sales and reconciliation before opening money-moving endpoints.
+
+## Contract review refinement
+- PMS response errorCode values other than `SUCCESSFUL` now classify as `UNKNOWN`, not `REJECTED`. Legacy app checks only equality against `SUCCESSFUL` and the meanings of other codes have not been verified from provider contracts.
+- This prevents misleadingly definitive server outcomes in future adapters. Tests updated. CI rerun required before merge.

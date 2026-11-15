@@ -21,7 +21,7 @@
 ## Status interpretation
 `com.fac.pos.integration.legacy.LegacyStatusInterpreter` can extract *observed* envelope outcomes:
 - `LOGIN`: boolean `responseHeader.status.successful`
-- `PMS`: `responseHeader.errorCode='SUCCESSFUL'`
+- `PMS`: `responseHeader.errorCode='SUCCESSFUL'` -> SUCCESS; any other code -> UNKNOWN until exact provider codes are verified. The legacy client's generic non-success branch does not prove a transaction was rejected.
 - `TMS`: `responseHeader.status.code='TMS_0000'` or `TMS-0000`; `TMS_0001` treated as explicit non-success
 - `PAYMENT_START`: boolean `responseHeader.responseStatus.successful`
 - `PAYMENT_STATUS`: `processStatus` SUCCESSFUL/FAILED, or explicit PENDING
