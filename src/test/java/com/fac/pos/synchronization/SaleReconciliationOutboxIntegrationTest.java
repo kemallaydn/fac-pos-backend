@@ -7,6 +7,10 @@ import com.fac.pos.audit.service.PosAuditService;
 import com.fac.pos.sales.repository.SaleIdempotencyKeyRepository;
 import com.fac.pos.synchronization.entity.SaleReconciliationCase;
 import com.fac.pos.synchronization.entity.SaleSyncOutbox;
+import com.fac.pos.synchronization.port.AcquirerStatusProbe;
+import com.fac.pos.synchronization.port.TmsStatusProbe;
+import com.fac.pos.synchronization.port.ReconciliationProbeContext;
+import com.fac.pos.synchronization.service.SaleStatusInquiryService;
 import com.fac.pos.synchronization.repository.SaleReconciliationCaseRepository;
 import com.fac.pos.synchronization.repository.SaleSyncOutboxRepository;
 import java.sql.Timestamp;
@@ -51,6 +55,10 @@ class SaleReconciliationOutboxIntegrationTest {
     @Autowired PosAuditService audit;
     @Autowired PosAuditEventRepository audits;
     @Autowired PlatformTransactionManager transactionManager;
+    @Autowired AcquirerStatusProbe acquiringProbe;
+    @Autowired TmsStatusProbe tmsProbe;
+    @Autowired SaleStatusInquiryService statusInquiry;
+
 
     private record Scope(UUID merchant, UUID store, UUID terminal, UUID actor,
                          UUID clientTransaction, UUID saleKey, Instant createdAt) {}
@@ -73,6 +81,17 @@ class SaleReconciliationOutboxIntegrationTest {
         assertEquals(1, keys.insertIfAbsent(key, merchant, store, terminal,
             clientTransaction, "a".repeat(64), actor, instant));
         return new Scope(merchant, store, terminal, actor, clientTransaction, key, instant);
+    }
+
+    @Test
+    void springWiresFailClosedProviderProbesAndDefaultDeniedInquiry() {
+        var scope = new ReconciliationProbeContext(
+            UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+            UUID.randomUUID(), UUID.randomUUID());
+        assertEquals(AcquirerStatusProbe.Observation.UNKNOWN, acquiringProbe.lookup(scope));
+        assertEquals(TmsStatusProbe.Observation.UNKNOWN, tmsProbe.lookup(scope));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class, () ->
+            statusInquiry.inquire("unverified", scope.merchantId(), scope.storeId(), UUID.randomUUID()));
     }
 
     @Test
