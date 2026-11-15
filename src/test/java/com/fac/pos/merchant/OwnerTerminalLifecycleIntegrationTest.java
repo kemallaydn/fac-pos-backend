@@ -16,6 +16,8 @@ import com.fac.pos.merchant.service.OwnerBootstrapService;
 import com.fac.pos.terminal.entity.TerminalStatus;
 import com.fac.pos.terminal.repository.TerminalEnrollmentChallengeRepository;
 import com.fac.pos.terminal.service.TerminalProofService;
+import com.fac.pos.terminal.service.TerminalActivationService;
+import com.fac.pos.terminal.repository.TerminalActivationRepository;
 import com.fac.pos.terminal.repository.TerminalRepository;
 import com.fac.pos.terminal.repository.TerminalCredentialRevocationRepository;
 import com.fac.pos.terminal.entity.TerminalCredentialRevocation;
@@ -70,6 +72,8 @@ class OwnerTerminalLifecycleIntegrationTest {
     @Autowired private DeviceAttestationAuthority deviceAuthority;
     @Autowired private TerminalEnrollmentChallengeRepository challenges;
     @Autowired private TerminalProofService deviceProof;
+    @Autowired private TerminalActivationService deviceActivation;
+    @Autowired private TerminalActivationRepository terminalActivations;
     @Autowired private PosAuditEventRepository audit;
     @Autowired private PosAuthorizationService authorization;
 
@@ -230,6 +234,28 @@ class OwnerTerminalLifecycleIntegrationTest {
         assertEquals(null, outbox.getAcknowledgedAt());
         assertTrue(audit.findByMerchantIdOrderByCreatedAtDesc(created.merchantId())
             .stream().anyMatch(e -> e.getAction().equals("DEVICE_KEY_REVOKED")));
+    }
+
+    @Test
+    void v7ActivationIsNotAvailableWithDefaultSpringConfiguration() {
+        String identityId = "activation-owner-" + UUID.randomUUID();
+        Instant now = Instant.now();
+        identities.save(new LoginIdentity(identityId, IdentityStatus.ACTIVE,
+            now, now, null, Map.of()));
+        var setup = bootstrap.provision(new OwnerBootstrapService.OwnerBootstrapCommand(
+            "ACT-" + UUID.randomUUID().toString().substring(0, 8),
+            "Activation Test Merchant", "STORE-ACT", "Activation Test Store",
+            identityId, "Test Owner", "OFFLINE-ACTIVATION-TEST"));
+        UUID terminalId = terminals.registerPending(identityId, setup.merchantId(),
+            setup.storeId(), "POS-ACT");
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            () -> deviceActivation.activate(identityId, setup.merchantId(), setup.storeId(),
+                terminalId, UUID.randomUUID(),
+                Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[64])));
+        assertEquals(TerminalStatus.PENDING, terminalRepository.findById(terminalId)
+            .orElseThrow().getStatus());
+        assertTrue(terminalActivations.findByMerchantIdAndStoreIdAndTerminalId(
+            setup.merchantId(), setup.storeId(), terminalId).isEmpty());
     }
 
     @Test

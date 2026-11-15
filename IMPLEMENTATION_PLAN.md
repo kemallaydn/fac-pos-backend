@@ -28,3 +28,5 @@ Every implementation PR updates PROJECT_STATUS.md with commit, exact run/test ev
   credential-cleanup intent staged in PR. External provider revoker/ACK,
   retry and reconciliation remain OPEN. Java25/PostgreSQL16 V6 feature CI
   #43732664403 PASS (87 tests); final docs-head CI required before merge.
+
+- [ ] POS-OPS-005: Controlled terminal activation and provider issuance evidence. V7 model, fail-closed internal service and sale authorization evidence checks staged. Await CI. Real certificate/receipt authority, provider revocation and fiscal approval OPEN.
