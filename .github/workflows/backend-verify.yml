@@ -31,7 +31,20 @@ jobs:
           server-id: github-identity-login
           server-username: GITHUB_ACTOR
           server-password: GITHUB_TOKEN
-      - name: Confirm Docker is available for PostgreSQL integration tests
-        run: docker info
-      - name: Verify Maven dependencies, unit tests and Testcontainers
+      - name: Compile Java sources and tests before Docker gate
+        run: mvn -B -ntp -DskipTests package
+      - name: Run pure unit tests even when Docker is unavailable
+        run: mvn -B -ntp -Dtest=SystemControllerTest,RolePermissionPolicyTest,PosAuthorizationServiceTest,CurrentPosIdentityTest,PosUserServiceTest test
+      - name: Expose Docker Desktop CLI on macOS self-hosted runners
+        shell: bash
+        run: |
+          for dir in /opt/homebrew/bin /usr/local/bin /Applications/Docker.app/Contents/Resources/bin; do
+            if [ -d "$dir" ]; then echo "$dir" >> "$GITHUB_PATH"; fi
+          done
+      - name: Confirm Docker Desktop engine and CLI for integration tests
+        shell: bash
+        run: |
+          command -v docker || { echo "::error::Docker CLI missing. Install Docker Desktop and expose its CLI to the runner user."; exit 1; }
+          docker info || { echo "::error::Start Docker Desktop before running integration tests."; exit 1; }
+      - name: Run complete Maven + PostgreSQL Testcontainers suite
         run: mvn -B -ntp clean verify
