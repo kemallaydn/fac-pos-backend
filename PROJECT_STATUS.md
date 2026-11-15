@@ -53,6 +53,10 @@ Baseline: Java 25, Spring Boot 4.1.2, PostgreSQL 16, Flyway.
   signatures cannot unlock a production terminal**. No activation method or
   HTTP endpoint added, no device keys/credentials or real provider calls.
 - Unit tests for valid proof/replay/scope/expiry/revoked/unauthorized and
-  Testcontainers PostgreSQL V4 persistence test added; branch CI NOT YET RUN.
+  Testcontainers PostgreSQL V4 persistence test **PASSED** in CI #43729165256:
+  **73 tests, 0 failures/errors/skips, BUILD SUCCESS**.
 - Actual hardware issuer, device key registration, signed enrollment transport,
   activation, rate-limiting, credential revocation remain OPEN.
+
+### CI verification for POS-OPS-002
+- Feature commit `7c622408835b6b6fb5d5fffaec703fb41d89b926` verified on [Actions #43729165256](https://github.com/kemallaydn/fac-pos-backend/actions/runs/43729165256): Java25 Maven clean verify PASS, 73 tests, 0 failures/errors/skips, Flyway V1-V4 PASS on PostgreSQL16. This documentation update requires a new CI result before merging PR #15.
