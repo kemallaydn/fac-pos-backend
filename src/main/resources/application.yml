@@ -36,6 +36,9 @@ identity:
 # allowlisted HTTPS host, private credentials and terminal enrollment are verified.
 fac:
   pos:
+    sales:
+      # Internal reservation only: no checkout/payment API or financial side effects.
+      reservation-enabled: ${FAC_POS_SALE_RESERVATION_ENABLED:false}
     pms:
       enabled: ${FAC_POS_PMS_ENABLED:false}
       base-url: ${FAC_POS_PMS_BASE_URL:}
