@@ -1,39 +1,37 @@
-# FAC POS Backend | Project status
+# FAC POS Backend | Current project status
 
-Updated 2026-11-15
-Active PR stack:
-- #1 bootstrap -> main
-- #4 tenant/store/terminal foundational model -> bootstrap
-- #7 identity-login v1.0.0 integration -> foundation
-- POS-BE-004 Owner + terminal lifecycle -> identity integration branch (new PR)
+Updated: 2026-11-15
+Current development branch: `feat/pos-int-001-legacy-response-contracts`
+Package/groupId: `com.fac.pos` (unchanged)
 
-## Foundation already verified
-- Java 25 / Spring Boot 4.1.2 / PostgreSQL 16 / Flyway, `com.fac.pos` package.
-- Identity Login v1.0.0 from published private GitHub Packages, shared code **unchanged**.
-- Tenant-scoped merchant/store/terminal/user/membership/assignment entities.
-- Real JWT / session and provisioned POS user checks on `GET /api/v1/auth/me`; no publicly available sales endpoints.
-- Previous run #43719741913: Maven `clean verify` step PASS; GitHub Actions post-step cache hung. CI cache subsequently removed; complete run state must be inspected again.
+## Merged to main
+- PR #1: architecture, Maven/Spring Boot bootstrap.
+- PR #4: tenant-scoped merchant, store, terminal and user/membership model.
+- PR #7: identity-login published starter 1.0.0 and authenticated /api/v1/auth/me.
+- PR #8: guarded first-owner, last-owner, terminal pending/revoke and Flyway V3 audit.
+- Integration CI [#43721325523](https://github.com/kemallaydn/fac-pos-backend/actions/runs/43721325523) PASS: 36 tests, PostgreSQL16 Flyway V1-V3, real bearer session checks. The full CI on main, [#43721728289](https://github.com/kemallaydn/fac-pos-backend/actions/runs/43721728289), was queued at initial status check; confirm before declaring main green.
 
-## POS-BE-004 implementation in new branch
-- V3 `pos_audit_events` table and persistence.
-- Initial OWNER bootstrap service DISABLED BY DEFAULT. Requires existing ACTIVE shared identity; creates merchant/store/user/OWNER and audit transactionally. No public bootstrap route.
-- Owner membership service: OWNER-only grant/role/deactivation, merchant row lock and final-OWNER protection.
-- Terminal pending registration, suspension and permanent revocation with tenant-scoped row locks and transactional audit. Activation stays closed until hardware attestation/credentials are built.
-- Unit and PostgreSQL integration tests added.
+## Staged in current PR (POS-INT-001)
+- Source-line-grounded inventory of login, PMS, TMS, offers, payment and end-of-day paths (see `contracts/legacy/OBSERVED_ENDPOINTS.md`).
+- Strict provider-status interpreter for observed envelope shapes, with unit tests.
+- Missing, malformed and unknown provider outcomes fail closed as `UNKNOWN`. The interpreter is not a payment system and never retries/charges.
+- CI for this branch has not yet completed; DO NOT claim successful implementation until it runs.
 
-## Verification gates
-- POS-BE-004 source has been committed; `mvn clean verify` for this branch **NOT YET VERIFIED**.
-- Out-of-band approval validation/provisioning CLI, hardware identity attestation, remote device credentials and true production provisioning remain unimplemented.
-- Auth UI registration/login is disabled; no payment, fiscal or receipt endpoint available.
-- Provisional RBAC policy awaits owner approval.
+## Verified constraints and safety
+- Legacy `mobile-sales-new` repository read-only; no production URL secrets or signing keys copied.
+- Shared `identity-login` code unchanged (documentation was separately corrected previously).
+- Owner bootstrap disabled by default, with no public endpoint. Operator approval is not yet an implemented signed workflow.
+- Terminal enrollment remains PENDING. No production activation without real device attestation and credential issuance.
+- No sale, charge, refund, e-archive, settlement, production DB, or fiscal certification is implemented.
 
 ## Next
-1. Open stacked Draft PR for POS-BE-004, run self-hosted CI and fix failures.
-2. Review role permissions, auditable operator onboarding and safe terminal attestation.
-3. Extract sanitized source-derived mobile-sales-new contracts (POS-INT-001).
+1. Verify `main` and POS-INT-001 PR CI.
+2. Finish sanitized real provider fixture discovery without exposing customer/terminal secrets.
+3. Implement normalized API v1 contracts and catalog lookup adapter.
+4. Design authenticated operator onboarding, device attestation, idempotent sales and reconciliation before opening money-moving endpoints.
 
-## PR #8 first CI feedback
-- Initial run #43721077466: Java compilation and pure unit tests PASS; PostgreSQL Flyway V1-V3 executed, but ApplicationContext failed because PosAuditService had two unannotated constructors, causing Spring to expect a no-arg constructor. Fixed by leaving one public constructor.
-- Removed unused public Terminal activation primitive: PENDING remains unable to become ACTIVE until a verified hardware-enrollment flow is implemented.
-- OWNER membership checks now require ACTIVE identity-login identity as well as a POS OWNER membership.
-- New CI result REQUIRED before merge.
+## Contract review refinement
+- PMS response errorCode values other than `SUCCESSFUL` now classify as `UNKNOWN`, not `REJECTED`. Legacy app checks only equality against `SUCCESSFUL` and the meanings of other codes have not been verified from provider contracts.
+- This prevents misleadingly definitive server outcomes in future adapters. Tests updated. CI rerun required before merge.
+
+- TMS fallback `TMS_0001` is now `UNKNOWN` because the legacy client may synthesize it; it is not verified proof of a provider-declined transaction. Contract unit tests adjusted.

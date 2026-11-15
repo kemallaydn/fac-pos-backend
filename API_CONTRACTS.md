@@ -1,6 +1,6 @@
 # Legacy API contract inventory (source-derived draft)
 
-Source: kemallaydn/mobile-sales-new main @ 6e58d67. Treat endpoint names and field checks as OBSERVED, not a complete or authorized server-side specification. Base URLs and embedded secrets intentionally excluded.
+Source: kemallaydn/mobile-sales-new main @ 6e58d67e28e2383cfb5152a43b7ae5d874d92718. See [line-grounded inventory](contracts/legacy/OBSERVED_ENDPOINTS.md) and `com.fac.pos.integration.legacy.LegacyStatusInterpreter` for strict response status interpretation. Treat endpoint names and field checks as OBSERVED, not a complete or authorized server-side specification. Base URLs and embedded secrets intentionally excluded.
 
 | Client file | Method/path observed | Selected request data | Selected response check |
 |---|---|---|---|
@@ -34,3 +34,10 @@ Implement `integration.legacy` adapters for external contracts. New internal API
 3. Identify provider-controlled fields vs server-owned fields; never trust client-controlled totals.
 4. Identify third-party permissions and SDK requirements.
 5. Capture timeout/duplicate/pending cases; an HTTP timeout is not proof of failure.
+
+## POS-INT-001 source-checked findings (2026-11-15)
+- `getPaymentStatus` in `PosPayApi.js:91-130` uses recursive retry up to 100 times with 3000ms sleep; no server charge retry should ever be inferred from transport-level ambiguity.
+- `cancelPayment` in `PosPayApi.js:134-147` converts `items.amount / 100`; currency and amount unit must be verified per endpoint before backend implementation.
+- Legacy success envelopes differ: `responseHeader.status.successful`, `responseHeader.errorCode`, `responseHeader.status.code`, `responseHeader.responseStatus.successful`, `processStatus`. Never normalize by simple truthiness.
+- `LegacyOutcome.UNKNOWN` is the safe result for missing/unrecognized fields and must never authorize an automatic new charge.
+- This is **partial** contract discovery; real successful provider payloads and authority for backend emulation are still OPEN.
