@@ -50,6 +50,31 @@ public class Terminal {
         this.updatedAt = now;
     }
 
+    /** Only a verified hardware attestation process may ever activate a terminal. */
+    public void activateAfterVerifiedAttestation(Instant now) {
+        if (status != TerminalStatus.PENDING && status != TerminalStatus.SUSPENDED) {
+            throw new IllegalStateException("Terminal cannot be activated from " + status);
+        }
+        this.status = TerminalStatus.ACTIVE;
+        this.updatedAt = Objects.requireNonNull(now);
+    }
+
+    public void suspend(Instant now) {
+        if (status != TerminalStatus.ACTIVE) {
+            throw new IllegalStateException("Only active terminals can be suspended");
+        }
+        this.status = TerminalStatus.SUSPENDED;
+        this.updatedAt = Objects.requireNonNull(now);
+    }
+
+    public void revoke(Instant now) {
+        if (status == TerminalStatus.REVOKED) {
+            throw new IllegalStateException("Terminal already revoked");
+        }
+        this.status = TerminalStatus.REVOKED;
+        this.updatedAt = Objects.requireNonNull(now);
+    }
+
     public UUID getId() { return id; }
     public UUID getMerchantId() { return merchantId; }
     public UUID getStoreId() { return storeId; }
