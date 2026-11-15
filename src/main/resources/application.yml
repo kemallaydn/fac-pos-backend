@@ -20,3 +20,14 @@ management:
   endpoint:
     health:
       show-details: never
+
+# Identity Login v1.0.0 is integrated without changing its source repository.
+# Authentication endpoints remain disabled until onboarding/OTP policy is reviewed.
+identity:
+  login:
+    web:
+      enabled: false
+    security:
+      filter-enabled: false
+    jwt:
+      secret: ${IDENTITY_LOGIN_JWT_SECRET:}
