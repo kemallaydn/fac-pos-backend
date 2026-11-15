@@ -7,83 +7,60 @@
 - `kemallaydn/mobile-sales-new`: read-only contract/device/reference application.
 - `kemallaydn/identity-login`: separate reusable shared starter repository, **never changed by POS work**.
 
-## Package architecture: consistent with FAC ERP / Porsuk
-
+## Feature-first package pattern (FAC ERP / Porsuk consistent)
 ```text
 src/main/java/com/fac/pos/
   FacPosApplication.java
   config/
   security/
   common/
-  identity/
-    adapter/              # POS-specific bridge to published identity-login library
+  identity/adapter/           # Auth principal bridge, NOT YET INTEGRATED
   authorization/
-  merchant/
-  store/
-  terminal/
-  user/
+    entity/                   # MerchantMembership, StoreAssignment, MerchantRole
+    repository/
+    service/                  # PosAuthorizationService, PosPermission
+  merchant/{entity,repository}/
+  store/{entity,repository}/
+  terminal/{entity,repository}/
+  user/{entity,repository}/
   catalog/
   inventory/
   pricing/
   customer/
-  sales/
-    controller/
-    dto/
-      request/
-      response/
-    entity/
-    repository/
-    service/
-    mapper/
-  payment/
-    controller/
-    dto/
-    entity/
-    repository/
-    service/
-    port/                 # Provider-independent contracts when needed
-    adapter/              # Provider-specific implementation when needed
+  sales/{controller,dto,entity,repository,service,mapper}/
+  payment/{controller,dto,entity,repository,service,port,adapter}/
   refund/
   campaign/
   reporting/
   synchronization/
   audit/
-  integration/
-    legacy/
-    pos/
-    provider/
+  integration/{legacy,pos,provider}/
+src/main/resources/db/migration/V1__pos_tenant_store_terminal.sql
 ```
 
-Not every directory exists yet. Create a module/package only when its first feature is implemented; no empty boilerplate.
+Only directories with implemented files exist. Controllers do not call JPA repositories directly. Domain services own authorization and transactions. Payment providers use narrow ports/adapters as needed. Do not automatically scaffold universal api/application/domain/infrastructure folders.
 
-## Class and dependency rules
-HTTP controller -> application/business service -> repository, with DTO boundary and mapper if helpful. Services enforce tenant authorization. Domain logic must be unit-testable. Financial/provider integration uses narrow ports/adapters, no calls to another module's repository from controllers. The older universal `api/application/domain/infrastructure` package template is **not the default**.
+## Implemented v1 data boundaries (NOT verified by running tests)
+- `pos_merchants` is the merchant/tenant root.
+- `pos_stores` belongs to merchant via FK. Unique (merchant_id,id) exists for composite FK references.
+- `pos_terminals` has a tenant-scoped composite FK (merchant_id,store_id) -> pos_stores(merchant_id,id).
+- `pos_users.identity_id` stores external identity-login string ID; no copy of shared library's auth tables.
+- `pos_merchant_memberships` binds active role to (merchant,user). `pos_store_assignments` uses composite FK to merchant membership and store of same merchant, preventing crossed assignments in database.
+- Role policy (OWNER, MANAGER, CASHIER, AUDITOR): PROPOSED only; CASHIER can sell and read catalog, AUDITOR may view reports; store-scoped roles require assignment; needs product-owner confirmation.
+- `PosAuthorizationService` combines active user/merchant/store and role/assignment checks, with `requireActiveTerminalForSale` for sale operations. No public endpoints added yet.
 
-## Shared identity-login integration (proposed, not installed yet)
-- Publish/consume the already-existing `identity-login-spring-boot-starter` dependency as-is after compatibility and contract tests.
-- Build `com.fac.pos.identity.adapter` to resolve authenticated actor and `com.fac.pos.security` for tenant/store/terminal authorization.
-- Do not change shared library code, package, release version, authorization logic or interfaces solely for POS.
-- Model hardware terminal authorization independently of employee login as needed. If the starter lacks a required contract, write a POS-local adapter or an explicit separate cross-project proposal.
-- No authentication endpoint is functional yet.
+## Identity-login integration
+- Shared identity-login README on main explicitly states v1.0.0 not yet published. Do not claim the library is available in the configured remote Maven repository.
+- Verify the starter artifact is obtainable and its Java 25 / Spring Boot 4.1.2 auth filter, entity scan and security chain coexist with this application. The access-token claims contain String identityId.
+- Provide a POS-only current identity adapter. **Do not accept caller-supplied identity IDs as authorization evidence**.
+- Protect future management endpoints with explicit actor/merchant/terminal permissions; no anonymous provisioning.
+- Do not modify or fork shared identity-login.
 
-## Topology
-fac-pos-mobile (React Native CLI + SQLite journal/outbox + vendor-native SDK adapter)
-  -> HTTPS / scoped authentication / idempotency-key
-fac-pos-backend (modular monolith)
-  -> PostgreSQL (transactional records and audit)
-  -> external PMS/TMS/payment/e-invoice services via isolated adapters where permitted
-
-## Sales and payment states — PROPOSED
+## Financial design (proposed)
 CREATED -> PAYMENT_PENDING -> PAYMENT_CONFIRMED -> RECORD_PENDING -> RECORDED -> RECEIPT_PENDING -> COMPLETE
-Uncertain provider result -> RECONCILIATION_REQUIRED; do not treat a network timeout as a confirmed failure.
-A payment may be approved while a sale record is still pending. Never recharge because printing or TMS posting failed.
+Uncertain provider -> RECONCILIATION_REQUIRED; do not recharge after a timeout. TMS posting and receipt printing are separate states.
 
-## Sync and idempotency
-Client outbox is durable and transactionally written. Server deduplicates tenantId + terminalId + idempotencyKey, stores original response, and supports safe retries/backoff/manual reconciliation. No exactly-once network guarantee.
-
-## Security and operations
-Least privilege; HTTPS for remote API; redact logs; never persist PAN/CVV, credentials or signing secrets.
-PostgreSQL 16, Flyway migrations and Hibernate `ddl-auto=validate` (currently existing bootstrap policy), health/metrics, Testcontainers and CI, gated release. No certification or hardware claims without actual tests.
-
-## Open decisions
-Application .properties versus .yml conventions, precise role model, auth-starter version/API compatibility, amount units and provider contracts. Existing bootstrap uses application.yml; do not silently switch configuration format when only reorganizing packages.
+## Operations
+PostgreSQL 16 and Flyway, Hibernate `ddl-auto=validate`, tenant constraints and audits. At-least-once outbox plus idempotent server receipt. No exactly-once network guarantee.
+HTTPS, redacted logging, deny-by-default, no raw PAN/CVV, Testcontainers, security and device tests before production.
+The bootstrap currently uses application.yml; config file format remains a separate decision.

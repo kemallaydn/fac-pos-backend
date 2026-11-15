@@ -1,21 +1,23 @@
 # POS business rules — evidence-driven
 
-Legend: OBSERVED = code reads/writes or checks this; DESIGN = rule for new system not shown in legacy; OPEN = requires tests or domain owner approval.
+Legend: OBSERVED = legacy app source evidence, DESIGN = POS proposal, OPEN = unapproved.
 
 | ID | State | Rule / evidence |
 |---|---|---|
-| BR-001 | OBSERVED | Login uses requestHeader with storeNo, posNo, channelType=MOBILE, code and password; it checks responseHeader.status.successful (src/network/Login.js). |
-| BR-002 | OBSERVED | Product scan calls getItem; legacy supports a native DB lookup path and configurable service/library mode (src/network/NetworkProxy.js). |
-| BR-003 | OBSERVED | Campaign and payment-offer calls may adjust totals; response examples expose updatedTransactionInfo, rowInfo, totalCampaigns (src/network/OffersApi.js; FakeResponses.js). |
-| BR-004 | OBSERVED | End-of-payment code compares paid amount and payable amount, handles change, may request e-archive data, then calls sendTransactionLog (src/screens/Payment/utils.js). |
-| BR-005 | OBSERVED | TMS success checks responseHeader.status.code = TMS_0000; payment status checks processStatus=SUCCESSFUL or FAILED (src/network/Logging.js; PosPayApi.js). |
-| BR-006 | DESIGN | Distinguish paid by provider from sale recorded by backend, receipt printed and synced; do not silently convert uncertain outcomes to failure. |
-| BR-007 | DESIGN | Each attempted sale has globally unique transactionId and idempotencyKey; multiple POSTs must not generate duplicate sale charges. |
-| BR-008 | DESIGN | Offline outbox records are persisted before transmission, retried with bounded backoff and reconciled after ambiguous results. |
-| BR-009 | DESIGN | Cross-merchant/store access is forbidden. Every mutation gets actor, terminal and audit context. |
-| BR-010 | DESIGN | Monetary values use exact decimal/lowest currency unit with explicit contract; never binary floating point for server accounting. |
-| BR-011 | OPEN | Campaign selection priority, stacking and voucher limits; screenshots or mock responses are insufficient evidence. |
-| BR-012 | OPEN | Refunding partially paid, split tender, offline payment, failed/ambiguous provider statuses. |
-| BR-013 | OPEN | Fiscal/e-archive sequencing and legally valid device/receipt requirements. |
+| BR-001 | OBSERVED | Login sends storeNo/posNo, code and password; checks responseHeader.status.successful (mobile-sales-new/src/network/Login.js). |
+| BR-002 | OBSERVED | Product scan calls getItem and may use native DB lookup (NetworkProxy.js). |
+| BR-003 | OBSERVED | Campaigns can alter basket totals; fixture shape updatedTransactionInfo/rowInfo (OffersApi.js). |
+| BR-004 | OBSERVED | Payment completion compares paid/due, computes change and may issue e-archive and transaction log (Payment/utils.js). |
+| BR-005 | OBSERVED | TMS reports success via status.code=TMS_0000; payment status may be SUCCESSFUL/FAILED (Logging.js, PosPayApi.js). |
+| BR-006 | DESIGN | Provider-approved payment != sale recorded != receipt printed != synced. Ambiguous result requires reconciliation. |
+| BR-007 | DESIGN | Stable idempotency key per sale; safe retries may never duplicate a charge. |
+| BR-008 | DESIGN | Offline journal/outbox persisted, retryable, audited and reconciled. |
+| BR-009 | DESIGN | POS merchant is tenant root; store and terminal must belong to same merchant. |
+| BR-010 | DESIGN | Active POS user and active membership are required for store access. Store-scoped cashier/auditor additionally need active store assignment. |
+| BR-011 | DESIGN, OPEN | OWNER/MANAGER have all preliminary POS permissions; CASHIER catalog+sell; AUDITOR catalog+reports. Final RBAC requires approval. |
+| BR-012 | DESIGN | POS access must derive identity from server-side verified identity-login token/session; never trust an `identityId` from request body/header. |
+| BR-013 | DESIGN | Store membership+terminal status required for sale. Terminal enrollment must be reviewed separately; new terminal defaults to PENDING. |
+| BR-014 | OPEN | Campaign prioritization, stacking, quantity and voucher caps. |
+| BR-015 | OPEN | Refund/split tender, taxes, e-archive, reconciliation and fiscal device regulations. |
 
-Required test matrix: completed card/cash/split sale, denied payment, timeout after authorization, duplicate sync, crash before TMS response, refund, cancellation, restart with pending outbox, same request across tenants.
+Required tests: cashier access denied to unassigned store; tenant cross-store FK; terminal ACTIVE only; user/membership deactivation; duplicate sync; provider uncertain result; unauthorized refund; audit and owner lifecycle.
