@@ -50,7 +50,7 @@ Only directories with implemented files exist. Controllers do not call JPA repos
 - `PosAuthorizationService` combines active user/merchant/store and role/assignment checks, with `requireActiveTerminalForSale` for sale operations. No public endpoints added yet.
 
 ## Identity-login integration
-- Shared identity-login README on main explicitly states v1.0.0 not yet published. Do not claim the library is available in the configured remote Maven repository.
+- Shared identity-login v1.0.0 was released 2026-11-07 and successfully deployed to private GitHub Packages 2026-11-14 (workflow run #43597458980). FAC POS now declares the starter dependency, but consumer resolution and application startup are NOT verified.
 - Verify the starter artifact is obtainable and its Java 25 / Spring Boot 4.1.2 auth filter, entity scan and security chain coexist with this application. The access-token claims contain String identityId.
 - Provide a POS-only current identity adapter. **Do not accept caller-supplied identity IDs as authorization evidence**.
 - Protect future management endpoints with explicit actor/merchant/terminal permissions; no anonymous provisioning.
@@ -64,3 +64,6 @@ Uncertain provider -> RECONCILIATION_REQUIRED; do not recharge after a timeout. 
 PostgreSQL 16 and Flyway, Hibernate `ddl-auto=validate`, tenant constraints and audits. At-least-once outbox plus idempotent server receipt. No exactly-once network guarantee.
 HTTPS, redacted logging, deny-by-default, no raw PAN/CVV, Testcontainers, security and device tests before production.
 The bootstrap currently uses application.yml; config file format remains a separate decision.
+
+## POS-BE-003 staged integration
+The starter remains unchanged. A POS-local CurrentPosIdentity adapter accepts only LoginAuthenticationPrincipal from the shared security filter. Identity endpoints are disabled by default. GET /api/v1/auth/me requires authentication and a provisioned active POS user. Flyway V2 creates released v1.0.0 identity schema. See docs/IDENTITY_LOGIN_INTEGRATION.md. Integration status: NOT VERIFIED until Maven and PostgreSQL tests run.

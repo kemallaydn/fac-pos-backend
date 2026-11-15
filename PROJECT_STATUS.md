@@ -1,34 +1,44 @@
-# Project status
+# FAC POS Backend | Verified project status
 
-Date: 2026-11-15
-Active branch: feat/pos-be-001-tenant-foundation
-PR stack: bootstrap draft PR #1 -> tenant foundation feature PR (to bootstrap branch)
-Reference: mobile-sales-new main @ 6e58d67e28e2383cfb5152a43b7ae5d874d92718
+Updated: 2026-11-15
+Working feature branch: `feat/pos-be-003-identity-integration`
+Java group/package: **`com.fac.pos`**, unchanged
 
-## Implemented in branch
-- `com.fac.pos` preserved; feature-first package structure consistent with FAC ERP/Porsuk.
-- JPA models and repositories for merchants, stores, terminals, POS users, merchant memberships and store assignments.
-- Flyway `V1__pos_tenant_store_terminal.sql` with PostgreSQL constraints including tenant-scoped composite FKs, role/status checks, unique and lookup indexes.
-- POS-only `PosAuthorizationService`: requires active user, merchant, store, active merchant membership, role permission and (for cashier/auditor) store assignment.
-- `requireActiveTerminalForSale` requires active terminal belonging to the same merchant and store, in addition to sale permission.
-- Unit tests for role policy and tenant access; Testcontainers PostgreSQL schema FK test added.
-- Spring Boot 4 dependency alignment: spring-boot-starter-flyway and Testcontainers 2.x coordinates/imports (source-checked; build NOT RUN).
-- No changes to independent `kemallaydn/identity-login` shared library.
+## Dependency and repository boundaries
+- `kemallaydn/mobile-sales-new` is read-only.
+- `kemallaydn/identity-login` shared code is unchanged; v1.0.0 is a published GitHub Release, and Maven packages were successfully deployed to GitHub Packages in https://github.com/kemallaydn/identity-login/actions/runs/43597458980.
+- FAC POS consumes `identity-login-spring-boot-starter:1.0.0` from its private Maven registry, with a POS-specific `CurrentPosIdentity` adapter.
 
-## Integration gate: identity-login
-- Shared repo main README explicitly states v1.0.0 has **not been published**; starter dependency is therefore NOT added to FAC POS pom yet.
-- Its `AccessTokenClaims.identityId` is String; POS `pos_users.identity_id` is varchar(64).
-- `PosAuthorizationService` takes authenticatedIdentityId from a trusted server-side source; no public financial API is exposed until a verified identity adapter exists.
-- Identity starter schema is independent, and its own migration is not bundled/copied into the POS V1 Flyway migration.
+## GitHub PR stack (do not merge out of order)
+- Bootstrap PR #1 -> main: https://github.com/kemallaydn/fac-pos-backend/pull/1
+- Tenant/terminal foundation PR #4 -> bootstrap: https://github.com/kemallaydn/fac-pos-backend/pull/4
+- Identity integration PR #7 -> tenant foundation: https://github.com/kemallaydn/fac-pos-backend/pull/7
 
-## Not verified / not complete
-- Maven build, unit tests, SQL integration test and CI: NOT RUN. Current execution container has Java 21 and no Maven or Docker; project requires Java 25.
-- No live database migration. No native POS/device, authorization endpoints, banking, payment, or e-invoicing functionality.
-- Owner bootstrap/role changes/terminal enrollment and audit workflows still require design and tests.
-- Proposed roles OWNER/MANAGER/CASHIER/AUDITOR and permissions must be approved before exposing them to production.
+## What is implemented
+- Spring Boot 4.1.2, Java 25, PostgreSQL 16, Flyway + JPA.
+- Migration V1: 6 tenant-scoped POS tables and foreign keys, including users, memberships and store assignments.
+- Migration V2: exact released identity-login v1.0.0 schema for this POS deployment only.
+- POS `merchant`, `store`, `terminal`, `user`, `authorization`, `identity` modules.
+- POS `PosAuthorizationService` validates merchant/store/terminal and role+store assignment.
+- Identity JWT/session integration, stateless security filter, guarded `GET /api/v1/auth/me`, no open money movement API.
+- Tests cover forged identity header, missing bearer (401), revoked session (401), active shared identity without POS user (403), and active POS user (200).
+- macOS ARM64 self-hosted CI discovers Maven/Docker Desktop paths, installs Maven via Homebrew only when missing, compiles, runs unit and PostgreSQL integration tests.
+
+## Evidence
+- Run #43719537472: 16 pure unit tests passed, PostgreSQL Docker was usable, migration V1+V2 passed, one intentionally generated test fixture exceeded 64-char identity_id and full suite failed (21/22 passed).
+- Run #43719741913: `Compile Java sources and tests` **PASS**, `Run pure unit tests` **PASS**, `Docker info` **PASS**, `Run complete Maven + PostgreSQL Testcontainers suite` **PASS**. Check entire job's final overall conclusion after action post-job cleanup: https://github.com/kemallaydn/fac-pos-backend/actions/runs/43719741913.
+- CI is on the feature branch. Every merge/rebase or new commit must have its own verified run.
+
+## Still open
+- Draft PR review and ordered merge.
+- Role policy OWNER/MANAGER/CASHIER/AUDITOR is provisional and needs product approval before management APIs are opened.
+- First OWNER setup, safe onboarding, last OWNER protection, terminal provisioning/revocation and audit.
+- Identity Login HTTP registration/login remains disabled until login/OTP and rate-limiting requirements are reviewed.
+- Legacy API fixture extraction and normalization, catalog, sale/payment/idempotency/outbox/reporting, financial reconciliation and POS hardware certification.
+- Production database deployment and payment provider integration NOT performed.
 
 ## Next
-1. Build and run Java 25 `mvn -B -ntp verify` on a configured self-hosted runner with Docker/PostgreSQL support. Resolve failures before merging.
-2. POS-INT-001: complete sanitized legacy contracts and data transfer units.
-3. POS-BE-003: validate published identity-login release or local artifact, implement server-side principal adapter and protected management APIs without modifying library.
-4. Add audit, merchant ownership bootstrap, terminal lifecycle/enrollment and same-tenant concurrency tests.
+1. Verify last GitHub Actions conclusion for latest commit; fix any remaining failure.
+2. Complete PR review and merge stacked PRs in order when green.
+3. POS-BE-004: first OWNER and terminal lifecycle with audited, non-anonymous provisioning; preserve tenant authorization.
+4. POS-INT-001: full legacy API request/response fixture inventory.

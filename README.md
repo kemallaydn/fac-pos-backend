@@ -1,23 +1,35 @@
 # FAC POS Backend
 
-FAC POS platformunun backend uygulamasi.
+Java 25 / Spring Boot 4.1.2, PostgreSQL 16 and Flyway based modular-monolith POS backend.
 
-## Scope
-- Multi-tenant merchant/store/terminal, identity and access control
-- Product, pricing, inventory, sales, payment orchestration, returns and reporting
-- Reliable offline POS synchronization, idempotency and reconciliation
-- Legacy mobile-sales-new service compatibility without copying credentials
+## Architecture
+Java package and Maven groupId are **`com.fac.pos`**. Feature-first module packages follow FAC ERP and Porsuk conventions (controller, service, repository, entity and DTO as needed). Legacy reference app `kemallaydn/mobile-sales-new` is read-only.
 
-## Target stack
-- Java 25, Spring Boot 4.x (select a verified available patch)
-- PostgreSQL 16, Flyway, Spring Security, OpenAPI
-- JUnit 5, Testcontainers, Maven
+## Shared authentication
+The existing, independently released `identity-login-spring-boot-starter:1.0.0` is consumed **as a dependency**. Shared library source and interfaces are not changed for POS. Private GitHub Packages publication was successful: [run #43597458980](https://github.com/kemallaydn/identity-login/actions/runs/43597458980).
 
-## References
-- Source of current mobile contracts: [mobile-sales-new](https://github.com/kemallaydn/mobile-sales-new)
-- New mobile client: [fac-pos-mobile](https://github.com/kemallaydn/fac-pos-mobile)
+The local `CurrentPosIdentity` adapter requires the library's verified principal. `GET /api/v1/auth/me` needs an active, explicitly provisioned POS user; additional business endpoints remain denied until reviewed. Self-service login/registration are currently disabled.
 
-## Status
-Bootstrap and contract discovery. Not production-ready. No live payment or tax/fiscal integrations yet.
+## Development prerequisites
+- Java 25, Maven, Docker and PostgreSQL 16 for integration tests
+- Private GitHub Package **read** access for `kemallaydn/identity-login` (Maven repository id `github-identity-login`)
+- `IDENTITY_LOGIN_JWT_SECRET` set to a random secret of at least 32 characters before app startup, not committed to source
+- `DB_URL`, `DB_USER`, `DB_PASSWORD` with a disposable local database
 
-Read AGENTS.md, PROJECT_CONTEXT.md and PROJECT_STATUS.md before making changes.
+```sh
+docker compose up -d postgres
+mvn -B -ntp clean verify
+```
+
+The self-hosted GitHub Actions verification workflow uses `self-hosted, macOS, ARM64, fac-pos-backend`, a `packages: read` token and Docker for Testcontainers. Check actual CI results rather than assuming the environment works.
+
+## Documentation
+- [AGENTS.md](AGENTS.md): mandatory development rules
+- [ARCHITECTURE.md](ARCHITECTURE.md): modules and finance/security boundaries
+- [API_CONTRACTS.md](API_CONTRACTS.md): legacy endpoint inventory and unknowns
+- [docs/IDENTITY_LOGIN_INTEGRATION.md](docs/IDENTITY_LOGIN_INTEGRATION.md): starter, principal, schema and CI integration
+- [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md): ordered tasks
+- [PROJECT_STATUS.md](PROJECT_STATUS.md): actual implementation and verification status
+
+## Current scope
+The database, auth and tenancy code is staged in draft PRs; production payments, native terminals, reports, fiscal/e-document workflows and production deployment are **not complete**.
