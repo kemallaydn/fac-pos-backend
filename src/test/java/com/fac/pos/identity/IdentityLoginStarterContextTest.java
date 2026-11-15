@@ -1,10 +1,22 @@
 package com.fac.pos.identity;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.aes.identitylogin.security.IdentityLoginAuthenticationFilter;
+import com.aes.identitylogin.core.model.LoginSession;
+import com.aes.identitylogin.core.model.SessionStatus;
+import com.aes.identitylogin.core.model.TokenIssuance;
+import com.aes.identitylogin.core.port.LoginSessionStore;
+import com.aes.identitylogin.core.port.TokenService;
+import com.fac.pos.user.entity.PosUser;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.http.HttpHeaders;
 import com.fac.pos.identity.adapter.CurrentPosIdentity;
 import com.fac.pos.merchant.repository.MerchantRepository;
 import com.fac.pos.user.repository.PosUserRepository;
@@ -42,6 +54,12 @@ class IdentityLoginStarterContextTest {
     private MockMvc mvc;
 
     @Autowired
+    private TokenService tokenService;
+
+    @Autowired
+    private LoginSessionStore sessions;
+
+    @Autowired
     private IdentityLoginAuthenticationFilter filter;
 
     @Autowired
@@ -59,6 +77,48 @@ class IdentityLoginStarterContextTest {
             .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/auth/me").header("X-Identity-Id", "owner"))
             .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void authenticatedIdentityWithoutPosUserGetsForbidden() throws Exception {
+        String jwt = activeToken("external-identity-unprovisioned-" + UUID.randomUUID());
+        mvc.perform(get("/api/v1/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void activatedPosUserCanReadOnlyOwnIdentity() throws Exception {
+        String externalId = "identity-" + UUID.randomUUID();
+        PosUser user = users.saveAndFlush(new PosUser(UUID.randomUUID(), externalId, "Test Cashier", Instant.now()));
+        String jwt = activeToken(externalId);
+        mvc.perform(get("/api/v1/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt)
+                .header("X-Identity-Id", "forged-owner"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(user.getId().toString()))
+            .andExpect(jsonPath("$.displayName").value("Test Cashier"));
+    }
+
+    @Test
+    void inactiveSessionCannotAccessPosEndpoints() throws Exception {
+        String jwt = tokenFor("identity-revoked-" + UUID.randomUUID(), SessionStatus.REVOKED);
+        mvc.perform(get("/api/v1/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt))
+            .andExpect(status().isUnauthorized());
+    }
+
+    private String activeToken(String externalId) {
+        return tokenFor(externalId, SessionStatus.ACTIVE);
+    }
+
+    private String tokenFor(String externalId, SessionStatus status) {
+        Instant now = Instant.now();
+        String sessionId = UUID.randomUUID().toString();
+        String subject = "integration-test-user";
+        String method = "PASSWORD";
+        sessions.save(new LoginSession(
+            sessionId, externalId, subject, method, List.of(), "ANDROID", "JUnit", "127.0.0.1",
+            status, now, now, now.plusSeconds(3600), null, Map.of()));
+        return tokenService.issueTokens(
+            new TokenIssuance(externalId, sessionId, subject, method, List.of())).accessToken();
     }
 
     @Test

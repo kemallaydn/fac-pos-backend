@@ -29,7 +29,7 @@ Do not merge out of order. Review and pass CI first.
 ## Blocking review
 - Cross-repository private package read permissions; runner JDK/Maven/Docker.
 - Confirm Spring Boot context discovers both shared and POS JPA repositories with released schema.
-- Verify missing token -> 401, valid identity without POS user -> 403, valid provisioned user -> scoped access.
+- HTTP integration test cases added for missing/forged token -> 401, valid identity without POS user -> 403, active POS user -> 200, revoked session -> 401. NOT RUN; exact expected behavior awaits CI.
 - Terminal identity and user identity are distinct; first OWNER bootstrap / security provisioning and audit await design approval.
 - RBAC default OWNER/MANAGER/CASHIER/AUDITOR is provisional, not customer-approved.
 - Do not open money-moving endpoints before idempotency, reconciled provider states and hardware tests.
