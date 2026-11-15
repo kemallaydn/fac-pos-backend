@@ -77,3 +77,10 @@
   rotation and global revocation with provider acknowledgment.
 - Audited activation (PENDING -> ACTIVE) after policy approval,
   terminal transaction authorization and fiscal compliance.
+
+## POS-OPS-003 key trust registry
+- Flyway V5 adds a tenant-bound, independently verified Ed25519 public-key
+  registry, evidence digests, expiry and revocation.
+- Production `DeviceAttestationAuthority` is default-deny; the registry
+  resolver is gated and no terminal activation is exposed.
+- See `docs/DEVICE_KEY_TRUST_V1.md` for operational safeguards.

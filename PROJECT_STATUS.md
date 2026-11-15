@@ -60,3 +60,23 @@ Baseline: Java 25, Spring Boot 4.1.2, PostgreSQL 16, Flyway.
 
 ### CI verification for POS-OPS-002
 - Feature commit `7c622408835b6b6fb5d5fffaec703fb41d89b926` verified on [Actions #43729165256](https://github.com/kemallaydn/fac-pos-backend/actions/runs/43729165256): Java25 Maven clean verify PASS, 73 tests, 0 failures/errors/skips, Flyway V1-V4 PASS on PostgreSQL16. This documentation update requires a new CI result before merging PR #15.
+
+## POS-OPS-003 (2026-11-15): trust binding and revocation
+- Last main run #43730101692 success after PR #15 merge.
+- New `feat/pos-ops-003-device-key-trust` branch: Flyway V5
+  `pos_terminal_trusted_device_keys` with tenant composite FK and UNIQUE
+  partial index for a single unrevoked key per terminal.
+- `DeviceAttestationAuthority` independent verification port and
+  **DisabledDeviceAttestationAuthority**. Operator-submitted keys are never
+  accepted as trust roots.
+- `TerminalDeviceKeyService`: OWNER-only scoped internal approval with
+  externally verified evidence, SHA-256 fingerprints, expiry, transactional
+  audit, key revocation. No public HTTP method.
+- `DatabaseTrustedTerminalKeyResolver` reads only valid, nonrevoked keys on
+  PENDING terminals when BOTH `FAC_POS_DEVICE_TRUST_REGISTRY_ENABLED=true`
+  and `FAC_POS_DEVICE_TRUST_AUTHORITY_ENABLED=true`. Both remain FALSE
+  by default. Production test fixtures do not create a trusted issuer.
+- Unit and Testcontainers PostgreSQL V5 tests committed, but this branch
+  has not yet passed CI.
+- Hardware certificate issuer/CA, validated device provenance, provider
+  credential provisioning and terminal PENDING -> ACTIVE remain OPEN.
