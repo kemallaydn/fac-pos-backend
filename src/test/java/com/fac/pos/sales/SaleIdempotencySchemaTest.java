@@ -6,8 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.DriverManager;
 import java.sql.SQLException;
-import java.time.Instant;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.junit.jupiter.Container;
@@ -86,6 +89,71 @@ class SaleIdempotencySchemaTest {
                 statement.executeUpdate(insert(UUID.randomUUID(), merchantA, storeA,
                     terminalA, UUID.randomUUID(), actor, "BAD", stamp, false)));
             assertEquals("23514", invalidDigest.getSQLState());
+        }
+    }
+
+    @Test
+    void concurrentReservationsForSameMerchantTransactionResultInOneRow() throws Exception {
+        Flyway.configure()
+            .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+            .locations("classpath:db/migration")
+            .load().migrate();
+
+        UUID merchant = UUID.randomUUID();
+        UUID store = UUID.randomUUID();
+        UUID terminal = UUID.randomUUID();
+        UUID user = UUID.randomUUID();
+        UUID transaction = UUID.randomUUID();
+        String timestamp = "2026-11-15T00:00:00Z";
+        try (var connection = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+             var statement = connection.createStatement()) {
+            statement.execute(("INSERT INTO pos_merchants (id, code, name, status, created_at, updated_at) " +
+                "VALUES ('%s','CC','Concurrent','ACTIVE','%s','%s')").formatted(merchant, timestamp, timestamp));
+            statement.execute(("INSERT INTO pos_stores (id, merchant_id, code, name, status, created_at, updated_at) " +
+                "VALUES ('%s','%s','C1','Concurrent Store','ACTIVE','%s','%s')").formatted(
+                    store, merchant, timestamp, timestamp));
+            statement.execute(("INSERT INTO pos_terminals (id, merchant_id, store_id, code, status, created_at, updated_at) " +
+                "VALUES ('%s','%s','%s','C1','PENDING','%s','%s')").formatted(
+                    terminal, merchant, store, timestamp, timestamp));
+            statement.execute(("INSERT INTO pos_users (id, identity_id, display_name, active, created_at, updated_at) " +
+                "VALUES ('%s','identity-concurrent','User',true,'%s','%s')").formatted(user, timestamp, timestamp));
+        }
+
+        CountDownLatch start = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            Callable<Integer> reservationA = () -> concurrentInsert(start, insert(UUID.randomUUID(),
+                merchant, store, terminal, transaction, user, "a".repeat(64), timestamp, true));
+            Callable<Integer> reservationB = () -> concurrentInsert(start, insert(UUID.randomUUID(),
+                merchant, store, terminal, transaction, user, "b".repeat(64), timestamp, true));
+            var a = executor.submit(reservationA);
+            var b = executor.submit(reservationB);
+            start.countDown();
+            assertEquals(1, a.get(30, TimeUnit.SECONDS) + b.get(30, TimeUnit.SECONDS));
+
+            try (var connection = DriverManager.getConnection(
+                    POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                 var statement = connection.createStatement();
+                 var found = statement.executeQuery("SELECT count(*) FROM pos_sale_idempotency_keys " +
+                         "WHERE merchant_id='" + merchant + "' AND client_transaction_id='" + transaction + "'")) {
+                assertTrue(found.next());
+                assertEquals(1, found.getInt(1));
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private static int concurrentInsert(CountDownLatch start, String sql) throws Exception {
+        try (var connection = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+             var statement = connection.createStatement()) {
+            connection.setAutoCommit(false);
+            if (!start.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Workers did not start");
+            int inserted = statement.executeUpdate(sql);
+            connection.commit();
+            return inserted;
         }
     }
 
