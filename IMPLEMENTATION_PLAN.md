@@ -22,4 +22,4 @@ Updated: 2026-11-15. Source of truth for actual runtime evidence is PROJECT_STAT
 Every implementation PR updates PROJECT_STATUS.md with commit, exact run/test evidence and remaining risks. All financial endpoints remain closed until verified.
 - [ ] POS-OPS-002: Signed one-time terminal proof foundation staged in PR #15; V4 + PostgreSQL16 tests PASS in CI #43729165256 (73 tests). Trusted device key issuer, safe enrollment delivery and audited activation remain OPEN.
 
-- [ ] POS-OPS-003: V5 trusted-key registry, independent attestation port and audited key revocation staged in feature PR. No vendor issuer/root, remote credential, device activation or fiscal certification. Await Java 25/PostgreSQL CI before merge.
+- [ ] POS-OPS-003: V5 trusted-key registry, independent attestation port and audited key revocation staged in PR #16; Java25/PostgreSQL16/Flyway V5 CI #43730977223 PASS (85 tests). Real issuer/root CA, remote credential, activation and fiscal certification remain OPEN.

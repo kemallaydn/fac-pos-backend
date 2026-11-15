@@ -76,7 +76,15 @@ Baseline: Java 25, Spring Boot 4.1.2, PostgreSQL 16, Flyway.
   PENDING terminals when BOTH `FAC_POS_DEVICE_TRUST_REGISTRY_ENABLED=true`
   and `FAC_POS_DEVICE_TRUST_AUTHORITY_ENABLED=true`. Both remain FALSE
   by default. Production test fixtures do not create a trusted issuer.
-- Unit and Testcontainers PostgreSQL V5 tests committed, but this branch
-  has not yet passed CI.
+- Unit and Testcontainers PostgreSQL V5 tests **PASSED** on CI #43730977223:
+  85 tests, 0 failures, 0 errors, 0 skipped; BUILD SUCCESS; Flyway V1–V5.
 - Hardware certificate issuer/CA, validated device provenance, provider
   credential provisioning and terminal PENDING -> ACTIVE remain OPEN.
+
+### Verified POS-OPS-003 CI
+- Feature commit `af3a36c826bb53e3909cca1f9be9c6504639a705`,
+  [Actions #43730977223](https://github.com/kemallaydn/fac-pos-backend/actions/runs/43730977223):
+  Java 25 Maven `clean verify` PASS; 85 tests, 0 failures/errors/skips,
+  PostgreSQL16 Flyway V1-V5 PASS. No provider or manufacturer calls.
+- This documentation evidence commit requires its own successful Actions run
+  before merging PR #16.

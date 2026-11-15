@@ -38,3 +38,6 @@ The self-hosted GitHub Actions verification workflow uses `self-hosted, macOS, A
 
 ## Current scope
 The database, guarded auth, tenant/terminal lifecycle, legacy status/catalog response mappers, OpenAPI v1 and gated internal PMS getItem connector are **merged into main** (PRs #1, #4, #7, #8, #9, #10, #12, #13). Latest PMS feature CI passed **64 tests**. PMS network access is OFF by default; there is no verified live provider connection, product pricing service, sale/payment API, fiscal/receipt integration or production deployment.
+
+## Device trust (staged)
+Flyway V5 stores only independently approved public key bindings; default authority and registry are OFF. No hardware attestation issuer or terminal activation exists. See [device key trust v1](docs/DEVICE_KEY_TRUST_V1.md).
