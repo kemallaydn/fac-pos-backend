@@ -60,3 +60,20 @@ Java package and group: `com.fac.pos` (DO NOT RENAME)
 - Timeout, malformed payload, unknown PMS codes, non-200 => UNKNOWN. Synthetic not found remains NOT_FOUND only with exact legacy null signature. No price, money or inventory inferred.
 - Source implementation and unit tests added; **Java 25 CI for this branch not yet verified**.
 - Prior POS-INT-002 PR #12 merged successfully (feature run #43725815700, 50/50 tests). Main run #43726271049 was in progress at initial review.
+
+## POS-OPS-002 terminal proof foundation (2026-11-15)
+- PR #14 PMS documentation was merged at commit `5f6c810ddbfa5f58b8b94946353d0ea4a85fb6ce`; doc-head CI #43727811123 PASS.
+- Working branch `feat/pos-ops-002-terminal-proof` adds Flyway V4
+  `pos_terminal_enrollment_challenges` with tenant/store/terminal composite
+  FK, expiring nonce SHA-256 digest and one-time consumed_at.
+- Pure `Ed25519TerminalProof` signs canonical v1 scope; internal
+  `TerminalProofService` issues 120-second challenges only for PENDING
+  authorized terminal, requires independently trusted Ed25519 key to
+  redeem proof and writes audit records.
+- Default `DisabledTrustedTerminalKeyResolver` returns no key. **Even valid
+  signatures cannot unlock a production terminal**. No activation method or
+  HTTP endpoint added, no device keys/credentials or real provider calls.
+- Unit tests for valid proof/replay/scope/expiry/revoked/unauthorized and
+  Testcontainers PostgreSQL V4 persistence test added; branch CI NOT YET RUN.
+- Actual hardware issuer, device key registration, signed enrollment transport,
+  activation, rate-limiting, credential revocation remain OPEN.

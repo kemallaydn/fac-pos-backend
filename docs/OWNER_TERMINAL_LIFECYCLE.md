@@ -33,3 +33,13 @@ SUSPENDED -> REVOKED
 - Integration test: PostgreSQL 16 + Flyway V1/V2/V3, first owner+store, last owner guard, pending terminal cannot sell, terminal revocation, event recording.
 - All new tests/flows require a successful Java25 Maven CI run before merge.
 - No `identity-login` code changes, legacy repo untouched, `com.fac.pos` preserved.
+
+## POS-OPS-002: signed proof-of-possession foundation (staged)
+- Flyway V4 creates scoped, one-time two-minute device challenges.
+- Internal `TerminalProofService` issues challenges after merchant/store and
+  `MANAGE_TERMINALS` authorization, verifies Ed25519 signatures from
+  independently trusted public keys and logs the outcome.
+- Default trust resolver denies every key. No device activation, no HTTP
+  endpoint, no approved vendor/hardware chain has been integrated.
+- This is NOT evidence of hardware attestation or fiscal certification.
+- See `docs/TERMINAL_PROOF_PROTOCOL_V1.md` and new tests.
