@@ -1,43 +1,41 @@
-# Project status
+# FAC POS Backend | Project status
 
 Date: 2026-11-15
-Active branch: feat/pos-be-001-tenant-foundation
-PR stack: bootstrap draft PR #1 -> tenant foundation feature PR (to bootstrap branch)
-Reference: mobile-sales-new main @ 6e58d67e28e2383cfb5152a43b7ae5d874d92718
+Current implementation branch: `feat/pos-be-003-identity-integration`
 
-## Implemented in branch
-- `com.fac.pos` preserved; feature-first package structure consistent with FAC ERP/Porsuk.
-- JPA models and repositories for merchants, stores, terminals, POS users, merchant memberships and store assignments.
-- Flyway `V1__pos_tenant_store_terminal.sql` with PostgreSQL constraints including tenant-scoped composite FKs, role/status checks, unique and lookup indexes.
-- POS-only `PosAuthorizationService`: requires active user, merchant, store, active merchant membership, role permission and (for cashier/auditor) store assignment.
-- `requireActiveTerminalForSale` requires active terminal belonging to the same merchant and store, in addition to sale permission.
-- Unit tests for role policy and tenant access; Testcontainers PostgreSQL schema FK test added.
-- Spring Boot 4 dependency alignment: spring-boot-starter-flyway and Testcontainers 2.x coordinates/imports (source-checked; build NOT RUN).
-- No changes to independent `kemallaydn/identity-login` shared library.
+## PR stack
+1. [#1 Bootstrap](https://github.com/kemallaydn/fac-pos-backend/pull/1) -> main (Draft)
+2. [#4 Merchant/store/terminal foundation](https://github.com/kemallaydn/fac-pos-backend/pull/4) -> bootstrap branch (Draft)
+3. [#7 Identity Login integration](https://github.com/kemallaydn/fac-pos-backend/pull/7) -> foundation branch (Draft)
 
-## Integration gate: identity-login
-- Shared repo main README explicitly states v1.0.0 has **not been published**; starter dependency is therefore NOT added to FAC POS pom yet.
-- Its `AccessTokenClaims.identityId` is String; POS `pos_users.identity_id` is varchar(64).
-- `PosAuthorizationService` takes authenticatedIdentityId from a trusted server-side source; no public financial API is exposed until a verified identity adapter exists.
-- Identity starter schema is independent, and its own migration is not bundled/copied into the POS V1 Flyway migration.
+Do not merge out of order. Review and pass CI first.
 
-## Not verified / not complete
-- Maven build, unit tests, SQL integration test and CI: NOT RUN. Current execution container has Java 21 and no Maven or Docker; project requires Java 25.
-- No live database migration. No native POS/device, authorization endpoints, banking, payment, or e-invoicing functionality.
-- Owner bootstrap/role changes/terminal enrollment and audit workflows still require design and tests.
-- Proposed roles OWNER/MANAGER/CASHIER/AUDITOR and permissions must be approved before exposing them to production.
+## Implemented in these branches
+- Java 25 / Spring Boot 4.1.2 skeleton; Maven group and package `com.fac.pos`.
+- Flyway V1, JPA for merchants/stores/terminals/users/memberships/assignments, composite FK merchant boundary.
+- `PosAuthorizationService` and fail-closed role policy, no anonymous business endpoints.
+- Identity Login 1.0.0 Maven dependency from private GitHub Packages (shared release's successful publish run #43597458980).
+- POS-only `CurrentPosIdentity`, `PosUserService`, protected `GET /api/v1/auth/me`, Spring Security filter inside security chain with duplicate servlet registration disabled.
+- Flyway V2: exact SQL from released shared identity-login v1.0.0 source tag. Shared library code unchanged.
+- Unit tests for access roles/identity and Testcontainers PostgreSQL context+schema tests.
+- Self-hosted workflow with label `fac-pos-backend` (GitHub run #43718496657 started on 2026-11-15).
+
+## Verification
+- Successfully completed upstream Maven **publish**: https://github.com/kemallaydn/identity-login/actions/runs/43597458980.
+- FAC POS GitHub workflow run: https://github.com/kemallaydn/fac-pos-backend/actions/runs/43718496657 (IN PROGRESS at initial review; check live result).
+- Maven compile/unit tests/Testcontainers application context and HTTP 401/403: **NOT VERIFIED** at time of this status update. No local Java25/Maven/Docker; use actual CI logs.
+- No production data, real payment, fiscal, e-invoice, POS hardware or mobile integration tested.
+
+## Blocking review
+- Cross-repository private package read permissions; runner JDK/Maven/Docker.
+- Confirm Spring Boot context discovers both shared and POS JPA repositories with released schema.
+- Verify missing token -> 401, valid identity without POS user -> 403, valid provisioned user -> scoped access.
+- Terminal identity and user identity are distinct; first OWNER bootstrap / security provisioning and audit await design approval.
+- RBAC default OWNER/MANAGER/CASHIER/AUDITOR is provisional, not customer-approved.
+- Do not open money-moving endpoints before idempotency, reconciled provider states and hardware tests.
 
 ## Next
-1. Build and run Java 25 `mvn -B -ntp verify` on a configured self-hosted runner with Docker/PostgreSQL support. Resolve failures before merging.
-2. POS-INT-001: complete sanitized legacy contracts and data transfer units.
-3. POS-BE-003: validate published identity-login release or local artifact, implement server-side principal adapter and protected management APIs without modifying library.
-4. Add audit, merchant ownership bootstrap, terminal lifecycle/enrollment and same-tenant concurrency tests.
-
-## POS-BE-003 on feat/pos-be-003-identity-integration (2026-11-15)
-
-- Confirmed identity-login v1.0.0 is released and all Maven reactor modules deployed to **private** GitHub Packages in a completed successful workflow run #43597458980.
-- Added starter 1.0.0 as dependency, FAC POS-only POS identity adapter, stateless SecurityFilterChain, protected GET /api/v1/auth/me; login/registration endpoints explicitly disabled.
-- Added Flyway V2 with the released identity-login v1.0.0 schema (no edits to shared repo); context test checks identity and POS repository discovery.
-- Configured Java 25 Docker/Testcontainers self-hosted workflow. Runner labels and private package access have NOT been verified.
-- Build / Maven dependency resolution / Spring context startup / authorization HTTP behavior: NOT RUN, NOT VERIFIED.
-- Next: run Java 25 Maven verify on self-hosted runner, fix any failures and confirm 401/403 responses, then review first-owner + terminal provisioning.
+1. Inspect FAC POS workflow #43718496657, repair all failures and re-run until green.
+2. Add 401/403 security integration tests; manage CI package access.
+3. Deliver first OWNER initialization + terminal enrollment with explicit audit gates.
+4. Extract source-derived legacy contracts (POS-INT-001), then catalog, sales and payment integrations.

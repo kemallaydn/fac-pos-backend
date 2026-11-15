@@ -1,27 +1,27 @@
-# Project context
+# FAC POS | Permanent project context
 
-## Goal
-Independently operated FAC POS platform with a Java backend and React Native CLI app. Existing Mobile Sales code is evidence and a migration baseline, not an upstream to rewrite.
+Last review: 2026-11-15. Inspect actual source, commits, PRs and CI before believing any status snapshot.
 
-Repositories:
-- Legacy READ ONLY: kemallaydn/mobile-sales-new, inspected main @ 6e58d67e28e2383cfb5152a43b7ae5d874d92718.
-- Backend: kemallaydn/fac-pos-backend.
-- Mobile: kemallaydn/fac-pos-mobile.
-- Shared library, UNMODIFIED: kemallaydn/identity-login.
+## Repositories
+- `kemallaydn/fac-pos-backend`: this Spring Boot application
+- `kemallaydn/fac-pos-mobile`: React Native CLI mobile client
+- `kemallaydn/mobile-sales-new`: read-only legacy API/device/UX reference @ 6e58d67e28e2383cfb5152a43b7ae5d874d92718
+- `kemallaydn/identity-login`: independent reusable shared library, **never change its functional code for FAC POS**
 
-## Approved decisions (2026-11-15)
-- **Do not change `com.fac.pos` package or Maven groupId.** The proposed `com.aes.facpos` package was rejected.
-- Keep Java 25, Spring Boot 4.1.2, PostgreSQL 16, Maven, Spring Security, one deployable modular monolith.
-- Prefer FAC ERP / Porsuk feature-first modules: controller, dto request/response, entity, repository, service, mapper as useful. For payment/integration boundaries, add ports/adapters when needed.
-- `identity-login-spring-boot-starter` is a shared published dependency, **never a repository to be modified as part of POS**. Check compatibility first, add to POS dependencies and use POS-local identity/terminal adapter.
-- Bootstrap uses Flyway; do not quietly switch migration strategies. `application.yml` is currently present; configuration format can be decided separately.
-- Contract-first migration to normalized `/api/v1` while preserving existing legacy provider contracts via adapters. Native bank/payment SDKs stay within authorized device/PSP pathways.
+## Approved
+- Java 25, Spring Boot 4.1.2, Maven, PostgreSQL 16, Flyway, Spring Security, modular monolith
+- Maven group and Java package stay **`com.fac.pos`**, not com.aes.facpos.
+- Feature-first packages following FAC ERP and Porsuk: controller/service/repository/entity/dto/mapper as needed; ports/adapters only for complex integrations.
+- Preserve legacy mobile contracts via adapters, not wholesale binary copies, secrets or unauthorized endpoints.
+- No open financial endpoints until session, terminal authorization, idempotency and reconciliation are verified.
 
-## Observed in legacy code
-React Native 0.67.5 with Android vendor POS SDK bridges. Network code includes Login, Auth, NetworkProxy, ProductsApi, OffersApi, Logging, PosPayApi, TransactionService, EArchiveService and EasyboService. Service response shapes differ and some paths use offline vendor libraries. Source observations do not establish complete backend or legal requirements.
+## Verified shared library status
+- Identity Login [v1.0.0](https://github.com/kemallaydn/identity-login/releases/tag/v1.0.0) released 2026-11-07.
+- Private Maven registry deployment verified by [successful workflow run #43597458980](https://github.com/kemallaydn/identity-login/actions/runs/43597458980) on 2026-11-14.
+- FAC POS identity integration is staged in Draft PR #7: dependency, POS-only principal adapter and Flyway V2 official schema snapshot. **Consumer build and app startup are not yet confirmed** until CI finishes.
 
-## Not implemented
-No integrated identity-login dependency, backend authentication, domain feature modules, payment provider, certified terminal or fiscal/e-document flow. Build/CI have not been verified. No secrets or live external credentials copied.
+## Business boundaries
+A verified Identity Login user is not automatically a POS user. A POS user must exist and be active, and merchant/store/terminal permission checks are separate business rules. Only an identity-login principal verified server-side may identify an actor. Tenant/store/terminal identifiers from the client cannot grant permissions.
 
 ## Open decisions
-Identity starter exact integration and version compatibility, tenancy rules, amount/currency units, provider settlement and reconciliation, offline stock truth, fiscal compliance, device vendor support and configuration file format.
+OWNER bootstrap, RBAC and last owner guard, terminal enrollment/revocation, tax and fiscal obligations, bank/provider status and settlement, money units, offline outbox and retry policies, live OTP/social provider configuration. No production certification is claimed.
