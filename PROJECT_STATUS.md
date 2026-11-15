@@ -51,3 +51,12 @@ Java package and group: `com.fac.pos` (DO NOT RENAME)
 ## CI follow-up (2026-11-15)
 - Run #43725075370 did not complete the PostgreSQL step promptly. The OpenAPI route test has been moved to pure controller annotation reflection, removing any new Spring MVC handler bean injection and restoring the previous identity-login context test unchanged. This also prevents ambiguous Actuator mapping bean selection.
 - Contract YAML and security are unchanged. The new commit requires a fresh full CI run; do not merge on the stalled run.
+
+## POS-BE-005 PMS connector continuation (2026-11-15)
+- Source legacy: `mobile-sales-new/src/network/NetworkProxy.js:getItem`. Observed body: requestHeader(storeNo,posNo,cashierCode,securityInfo,providerId) + barcode.
+- New `catalog/port/PmsCatalogPort`, internal `PmsCatalogLookupService`, HTTPS-only `LegacyHttpPmsCatalogPort`, bounded `JdkPmsJsonTransport`, disabled default bean and Spring config. **No public catalog or sales endpoint.**
+- External authorization is mandatory, loaded from deployment secret; never copied from old app. URL must be HTTPS, redirects disabled, one request, 5-second timeout, 256 KiB response limit.
+- Requires POS user store permission AND active same-tenant terminal before provider call; storeNo/posNo from persisted store/terminal codes, not mobile headers.
+- Timeout, malformed payload, unknown PMS codes, non-200 => UNKNOWN. Synthetic not found remains NOT_FOUND only with exact legacy null signature. No price, money or inventory inferred.
+- Source implementation and unit tests added; **Java 25 CI for this branch not yet verified**.
+- Prior POS-INT-002 PR #12 merged successfully (feature run #43725815700, 50/50 tests). Main run #43726271049 was in progress at initial review.

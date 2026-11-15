@@ -31,3 +31,13 @@ identity:
       filter-enabled: false
     jwt:
       secret: ${IDENTITY_LOGIN_JWT_SECRET:}
+
+# Optional outbound PMS getItem connector. Disabled until vendor contract,
+# allowlisted HTTPS host, private credentials and terminal enrollment are verified.
+fac:
+  pos:
+    pms:
+      enabled: ${FAC_POS_PMS_ENABLED:false}
+      base-url: ${FAC_POS_PMS_BASE_URL:}
+      authorization: ${FAC_POS_PMS_AUTHORIZATION:}
+      provider-id: ${FAC_POS_PMS_PROVIDER_ID:1}

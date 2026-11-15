@@ -41,3 +41,11 @@ Implement `integration.legacy` adapters for external contracts. New internal API
 - Legacy success envelopes differ: `responseHeader.status.successful`, `responseHeader.errorCode`, `responseHeader.status.code`, `responseHeader.responseStatus.successful`, `processStatus`. Never normalize by simple truthiness.
 - `LegacyOutcome.UNKNOWN` is the safe result for missing/unrecognized fields and must never authorize an automatic new charge.
 - This is **partial** contract discovery; real successful provider payloads and authority for backend emulation are still OPEN.
+
+## POS-BE-005 PMS getItem connector (server-side, closed by default)
+- Implemented internal `PmsCatalogPort` and `PmsCatalogLookupService` for read-only metadata. No HTTP catalog endpoint is exposed.
+- Legacy `POST getItem` body uses `requestHeader.storeNo/posNo/cashierCode/securityInfo/providerId` and `barcode`. Numeric `providerId` configured by server; storeNo/posNo are read from tenant-scoped active store/terminal, NEVER client input.
+- Legacy `securityInfo` uses literal sentinel strings `"null"` for `userId` and `password`; these are not login secrets. Provider Authorization header must be supplied from secure environment configuration, NOT copied from committed legacy source.
+- Only an explicitly configured HTTPS URL is permitted, with redirects disabled, bounded timeout and 256 KiB maximum successful JSON response. One `getItem` attempt per lookup; timeout or malformed status -> `UNKNOWN`.
+- Product `FOUND`, synthetic `NOT_FOUND` and `UNKNOWN` still follow the strict `LegacyPmsCatalogMapper`. No currency, unit price, tax or stock authority claimed.
+- External deployment requires verified PMS host/credentials/contract and active attested POS terminal. Production provider connectivity has NOT been tested.
