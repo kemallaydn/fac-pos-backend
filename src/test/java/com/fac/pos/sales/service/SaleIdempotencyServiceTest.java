@@ -57,8 +57,11 @@ class SaleIdempotencyServiceTest {
         when(keys.insertIfAbsent(any(UUID.class), eq(merchant), eq(store), eq(terminal),
                 eq(transaction), eq(DIGEST), eq(user), eq(fixedClock.instant())))
             .thenReturn(inserted);
+        // Construct nested mock BEFORE starting Mockito's outer stubbing.
+        // Mockito cannot start a new when(...) inside thenReturn(...).
+        SaleIdempotencyKey existing = stored(rowStore, rowTerminal, digest);
         when(keys.findByMerchantIdAndClientTransactionId(merchant, transaction))
-            .thenReturn(Optional.of(stored(rowStore, rowTerminal, digest)));
+            .thenReturn(Optional.of(existing));
     }
 
     @Test
