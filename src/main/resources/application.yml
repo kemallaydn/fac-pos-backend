@@ -41,3 +41,8 @@ fac:
       base-url: ${FAC_POS_PMS_BASE_URL:}
       authorization: ${FAC_POS_PMS_AUTHORIZATION:}
       provider-id: ${FAC_POS_PMS_PROVIDER_ID:1}
+    terminal:
+      device-trust:
+        # Both stay false until an independently verified manufacturer authority is integrated.
+        registry-enabled: ${FAC_POS_DEVICE_TRUST_REGISTRY_ENABLED:false}
+        authority-enabled: ${FAC_POS_DEVICE_TRUST_AUTHORITY_ENABLED:false}

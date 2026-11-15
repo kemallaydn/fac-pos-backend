@@ -17,6 +17,13 @@ import com.fac.pos.terminal.entity.TerminalStatus;
 import com.fac.pos.terminal.repository.TerminalEnrollmentChallengeRepository;
 import com.fac.pos.terminal.service.TerminalProofService;
 import com.fac.pos.terminal.repository.TerminalRepository;
+import com.fac.pos.terminal.repository.TrustedTerminalDeviceKeyRepository;
+import com.fac.pos.terminal.entity.TrustedTerminalDeviceKey;
+import com.fac.pos.terminal.port.TrustedTerminalKeyResolver;
+import com.fac.pos.terminal.port.DeviceAttestationAuthority;
+import java.security.KeyPairGenerator;
+import java.util.Base64;
+import org.springframework.dao.DataIntegrityViolationException;
 import com.fac.pos.terminal.service.TerminalLifecycleService;
 import java.time.Instant;
 import java.util.Map;
@@ -55,6 +62,9 @@ class OwnerTerminalLifecycleIntegrationTest {
     @Autowired private MerchantMembershipRepository memberships;
     @Autowired private TerminalLifecycleService terminals;
     @Autowired private TerminalRepository terminalRepository;
+    @Autowired private TrustedTerminalDeviceKeyRepository trustedDeviceKeys;
+    @Autowired private TrustedTerminalKeyResolver trustedKeyResolver;
+    @Autowired private DeviceAttestationAuthority deviceAuthority;
     @Autowired private TerminalEnrollmentChallengeRepository challenges;
     @Autowired private TerminalProofService deviceProof;
     @Autowired private PosAuditEventRepository audit;
@@ -127,6 +137,54 @@ class OwnerTerminalLifecycleIntegrationTest {
             terminalRepository.findById(deviceId).orElseThrow().getStatus());
         assertTrue(audit.findByMerchantIdOrderByCreatedAtDesc(setup.merchantId())
             .stream().anyMatch(e -> e.getAction().equals("DEVICE_PROOF_ISSUED")));
+    }
+
+    @Test
+    void v5DeviceKeyRequiresTrustAndEnforcesSingleActiveBindingInPostgres() throws Exception {
+        String identity = "trust-owner-" + UUID.randomUUID();
+        Instant now = Instant.now();
+        identities.save(new LoginIdentity(identity, IdentityStatus.ACTIVE,
+            now, now, null, Map.of()));
+        var setup = bootstrap.provision(new OwnerBootstrapService.OwnerBootstrapCommand(
+            "KEY-" + UUID.randomUUID().toString().substring(0, 8),
+            "Trusted Keys Test", "STORE-KEY", "Trust Store",
+            identity, "Test Owner", "OFFLINE-TEST-KEY-001"));
+        UUID terminalId = terminals.registerPending(identity,
+            setup.merchantId(), setup.storeId(), "POS-KEY");
+
+        // Default wiring can NEVER trust an operator/device-provided key.
+        assertTrue(trustedKeyResolver.resolve(setup.merchantId(), setup.storeId(), terminalId).isEmpty());
+        assertTrue(deviceAuthority.verify(setup.merchantId(), setup.storeId(), terminalId,
+            new byte[32]).isEmpty());
+
+        // Direct test-only DB fixtures exercise V5 constraints, not a production
+        // enrollment path. Public keys are random test keys, never vendor keys.
+        var key1 = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        var first = new TrustedTerminalDeviceKey(UUID.randomUUID(),
+            setup.merchantId(), setup.storeId(), terminalId,
+            Base64.getEncoder().encodeToString(key1.getPublic().getEncoded()),
+            "a".repeat(64), "TEST_ISSUER", "b".repeat(64),
+            setup.ownerUserId(), now.minusSeconds(5), now.plusSeconds(3600), now);
+        trustedDeviceKeys.saveAndFlush(first);
+
+        var key2 = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        var second = new TrustedTerminalDeviceKey(UUID.randomUUID(),
+            setup.merchantId(), setup.storeId(), terminalId,
+            Base64.getEncoder().encodeToString(key2.getPublic().getEncoded()),
+            "c".repeat(64), "TEST_ISSUER", "d".repeat(64),
+            setup.ownerUserId(), now.minusSeconds(5), now.plusSeconds(3600), now);
+        assertThrows(DataIntegrityViolationException.class,
+            () -> trustedDeviceKeys.saveAndFlush(second));
+
+        // A REVOKED binding cannot be used; the unique partial index is released.
+        first.revoke(Instant.now());
+        trustedDeviceKeys.saveAndFlush(first);
+        trustedDeviceKeys.saveAndFlush(second);
+        assertEquals(second.getId(), trustedDeviceKeys.findByMerchantIdAndStoreIdAndTerminalIdAndRevokedAtIsNull(
+            setup.merchantId(), setup.storeId(), terminalId).orElseThrow().getId());
+
+        // DB records alone do not override the disabled production resolver.
+        assertTrue(trustedKeyResolver.resolve(setup.merchantId(), setup.storeId(), terminalId).isEmpty());
     }
 
     @Test
