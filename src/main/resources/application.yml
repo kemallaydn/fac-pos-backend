@@ -37,8 +37,9 @@ identity:
 fac:
   pos:
     sales:
-      # Internal reservation only: no checkout/payment API or financial side effects.
+      # All financial/synchronization service gates are OFF until provider contracts are verified.
       reservation-enabled: ${FAC_POS_SALE_RESERVATION_ENABLED:false}
+      reconciliation-enabled: ${FAC_POS_SALE_RECONCILIATION_ENABLED:false}
     pms:
       enabled: ${FAC_POS_PMS_ENABLED:false}
       base-url: ${FAC_POS_PMS_BASE_URL:}
