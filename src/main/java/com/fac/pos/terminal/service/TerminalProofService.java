@@ -1,0 +1,137 @@
+package com.fac.pos.terminal.service;
+
+import com.fac.pos.audit.service.PosAuditService;
+import com.fac.pos.authorization.service.PosAuthorizationService;
+import com.fac.pos.authorization.service.PosPermission;
+import com.fac.pos.terminal.entity.TerminalEnrollmentChallenge;
+import com.fac.pos.terminal.entity.TerminalStatus;
+import com.fac.pos.terminal.port.TrustedTerminalKeyResolver;
+import com.fac.pos.terminal.repository.TerminalEnrollmentChallengeRepository;
+import com.fac.pos.terminal.repository.TerminalRepository;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.HexFormat;
+import java.util.UUID;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Internal-only one-time Ed25519 proof-of-possession flow.
+ * NO HTTP endpoint, NO terminal activation and NO self-service key registration.
+ * Production resolver denies every key until an external trust anchor is reviewed.
+ */
+@Service
+public class TerminalProofService {
+    private static final Duration TTL = Duration.ofMinutes(2);
+    private final PosAuthorizationService authorization;
+    private final TerminalRepository terminals;
+    private final TerminalEnrollmentChallengeRepository challenges;
+    private final TrustedTerminalKeyResolver trustedKeys;
+    private final PosAuditService audit;
+    private final Clock clock;
+    private final SecureRandom random;
+
+    public TerminalProofService(PosAuthorizationService authorization,
+            TerminalRepository terminals, TerminalEnrollmentChallengeRepository challenges,
+            TrustedTerminalKeyResolver trustedKeys, PosAuditService audit) {
+        this(authorization, terminals, challenges, trustedKeys, audit,
+            Clock.systemUTC(), new SecureRandom());
+    }
+
+    // Test constructor; Spring uses the public @Autowired constructor above.
+    TerminalProofService(PosAuthorizationService authorization,
+            TerminalRepository terminals, TerminalEnrollmentChallengeRepository challenges,
+            TrustedTerminalKeyResolver trustedKeys, PosAuditService audit,
+            Clock clock, SecureRandom random) {
+        this.authorization = authorization;
+        this.terminals = terminals;
+        this.challenges = challenges;
+        this.trustedKeys = trustedKeys;
+        this.audit = audit;
+        this.clock = clock;
+        this.random = random;
+    }
+
+    @Transactional
+    public IssuedChallenge issue(String verifiedActorIdentityId, UUID merchantId,
+            UUID storeId, UUID terminalId) {
+        var actor = authorization.requireStorePermission(
+            verifiedActorIdentityId, merchantId, storeId, PosPermission.MANAGE_TERMINALS);
+        requirePendingTerminal(merchantId, storeId, terminalId);
+
+        byte[] randomBytes = new byte[32];
+        random.nextBytes(randomBytes);
+        String nonce = Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes);
+        Instant issuedAt = clock.instant();
+        Instant expiresAt = issuedAt.plus(TTL);
+        UUID challengeId = UUID.randomUUID();
+        challenges.saveAndFlush(new TerminalEnrollmentChallenge(challengeId, merchantId,
+            storeId, terminalId, actor.userId(), Ed25519TerminalProof.sha256(nonce),
+            issuedAt, expiresAt));
+        audit.record(merchantId, storeId, terminalId, actor.userId(),
+            "DEVICE_PROOF_ISSUED", terminalId, null);
+        return new IssuedChallenge(challengeId, nonce, expiresAt);
+    }
+
+    /**
+     * Verifies proof against ONLY an externally trusted public key.
+     * This proves possession, not hardware origin; terminal stays PENDING.
+     */
+    @Transactional
+    public VerifiedProof verify(UUID merchantId, UUID storeId, UUID terminalId,
+            UUID challengeId, String nonce, String signatureBase64Url) {
+        if (merchantId == null || storeId == null || terminalId == null || challengeId == null) {
+            throw denied();
+        }
+        // Pessimistic challenge lock serializes consumption and blocks concurrent replay.
+        TerminalEnrollmentChallenge challenge = challenges.lockScoped(
+            challengeId, merchantId, storeId, terminalId).orElseThrow(TerminalProofService::denied);
+        requirePendingTerminal(merchantId, storeId, terminalId);
+        Instant now = clock.instant();
+        if (challenge.getConsumedAt() != null || now.isBefore(challenge.getIssuedAt())
+                || !now.isBefore(challenge.getExpiresAt())) {
+            throw denied();
+        }
+
+        final String digest;
+        try {
+            digest = Ed25519TerminalProof.sha256(nonce);
+        } catch (IllegalArgumentException ex) {
+            throw denied();
+        }
+        byte[] actual = HexFormat.of().parseHex(digest);
+        byte[] expected = HexFormat.of().parseHex(challenge.getNonceSha256());
+        if (!MessageDigest.isEqual(actual, expected)) throw denied();
+
+        var trusted = trustedKeys.resolve(merchantId, storeId, terminalId)
+            .orElseThrow(TerminalProofService::denied);
+        byte[] payload = Ed25519TerminalProof.payload(
+            merchantId, storeId, terminalId, challengeId, nonce, challenge.getExpiresAt());
+        if (!Ed25519TerminalProof.verify(trusted, payload, signatureBase64Url)) throw denied();
+
+        challenge.consume(now);
+        audit.record(merchantId, storeId, terminalId, null,
+            "DEVICE_PROOF_VERIFIED", terminalId, null);
+        return new VerifiedProof(terminalId, challengeId, now);
+    }
+
+    private void requirePendingTerminal(UUID merchantId, UUID storeId, UUID terminalId) {
+        if (terminalId == null || merchantId == null || storeId == null) throw denied();
+        var terminal = terminals.lockByIdAndMerchantIdAndStoreId(
+            terminalId, merchantId, storeId).orElseThrow(TerminalProofService::denied);
+        if (terminal.getStatus() != TerminalStatus.PENDING) throw denied();
+    }
+
+    private static AccessDeniedException denied() {
+        return new AccessDeniedException("POS device proof denied");
+    }
+
+    public record IssuedChallenge(UUID id, String nonceBase64Url, Instant expiresAt) {}
+    public record VerifiedProof(UUID terminalId, UUID challengeId, Instant verifiedAt) {}
+}
