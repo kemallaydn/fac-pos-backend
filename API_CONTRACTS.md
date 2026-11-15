@@ -1,0 +1,36 @@
+# Legacy API contract inventory (source-derived draft)
+
+Source: kemallaydn/mobile-sales-new main @ 6e58d67. Treat endpoint names and field checks as OBSERVED, not a complete or authorized server-side specification. Base URLs and embedded secrets intentionally excluded.
+
+| Client file | Method/path observed | Selected request data | Selected response check |
+|---|---|---|---|
+| Login.js | POST getUser (base URL contains path) | requestHeader(storeNo,posNo,channelType=MOBILE), code, password | responseHeader.status.successful |
+| Login.js / Auth.js | POST oauth/token | form grant_type; credentials OMITTED | access_token |
+| NetworkProxy.js | POST getItem | requestHeader, barcode | data.item.stock; missing item special response |
+| ProductsApi.js | POST getItemsByProductDescription | requestHeader, productDescription, parameters | sample not definitive |
+| ConfigService.js | POST getStoresMobile | requestHeader | responseHeader.errorCode=SUCCESSFUL |
+| OffersApi.js | POST GetTransactionOffers | posHeader, transactionInfo and rowInfo | updatedTransactionInfo, totalCampaigns, rowInfo |
+| OffersApi.js | POST GetPaymentOffers | payment/campaign context | contract OPEN |
+| OffersApi.js | POST GetInLineOffers | product/campaign context | contract OPEN |
+| OffersApi.js | POST GetCampaignPoints | basket and points context | contract OPEN |
+| TransactionService.js | POST beginTransaction | paymentStatus, requestHeader, transaction(header,sale,payment,discount) | TMS schema OPEN |
+| Logging.js | TMS transaction submit | requestHeader, transactionHeader and nested details | responseHeader.status.code=TMS_0000 |
+| TransactionService.js | POST getDailyClosureReport | requestHeader, report range, parameters | dailyClosureReports, receipts (code sample) |
+| PosPayApi.js | POST startPayment | params with posHeader | responseHeader.responseStatus.successful |
+| PosPayApi.js | POST getPaymentStatus | params with posHeader | processStatus=SUCCESSFUL / FAILED |
+| PosPayApi.js | POST cancelPayment | payment transaction identifiers | contract OPEN |
+| PosPayApi.js | POST endPayment | payment payload | contract OPEN |
+| PosPayApi.js | POST endOfDay | POS terminal context | contract OPEN |
+| EasyboService.js | POST flexibleOperationCall | operationName and operation data | nested data; OPEN |
+| EArchiveService.js | POST provider-configured / | invoice number/cancel number params | InvoiceNo/EttnNo/IsSuccessfull seen in fallback |
+| ServiceBusApi.js | POST dynamic apikey | requestHeader and provider-specific payload | responseHeader.isSuccessful |
+
+## Compatibility strategy
+Implement `integration.legacy` adapters for external contracts. New internal API uses `/api/v1`, OpenAPI 3 and stable result/error schema. Never assume a route exists because it is listed in the proposed normalized API. Keep legacy provider codes intact in adapter tests.
+
+## Investigation gaps
+1. Collect sanitized real successful/error responses for product, login, basket, payment, TMS and refund.
+2. Confirm units for money (minor units vs decimal), currency, quantity, timezone and tax.
+3. Identify provider-controlled fields vs server-owned fields; never trust client-controlled totals.
+4. Identify third-party permissions and SDK requirements.
+5. Capture timeout/duplicate/pending cases; an HTTP timeout is not proof of failure.
