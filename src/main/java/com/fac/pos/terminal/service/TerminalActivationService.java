@@ -101,6 +101,7 @@ public class TerminalActivationService {
             challengeId, merchantId, storeId, terminalId)
             .orElseThrow(TerminalActivationService::denied);
         if (challenge.getConsumedAt() == null
+                || challenge.getVerifiedKeyFingerprintSha256() == null
                 || now.isBefore(challenge.getConsumedAt())
                 || !now.isBefore(challenge.getConsumedAt().plus(MAX_PROOF_AGE))
                 || !challenge.getConsumedAt().isBefore(challenge.getExpiresAt())) throw denied();
@@ -109,7 +110,9 @@ public class TerminalActivationService {
             .findByMerchantIdAndStoreIdAndTerminalIdAndRevokedAtIsNull(
                 merchantId, storeId, terminalId).orElseThrow(TerminalActivationService::denied);
         if (now.isBefore(storedKey.getAttestedAt())
-                || !now.isBefore(storedKey.getExpiresAt())) throw denied();
+                || !now.isBefore(storedKey.getExpiresAt())
+                || !constantTimeEqual(challenge.getVerifiedKeyFingerprintSha256(),
+                    storedKey.getKeyFingerprintSha256())) throw denied();
 
         var trusted = keyResolver.resolve(merchantId, storeId, terminalId)
             .orElseThrow(TerminalActivationService::denied);
