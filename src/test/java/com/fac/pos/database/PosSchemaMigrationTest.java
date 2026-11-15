@@ -123,10 +123,22 @@ class PosSchemaMigrationTest {
                     challenge, key, user, "d".repeat(64), expires, created)));
             assertEquals("23505", duplicate.getSQLState());
 
+            // Use a NEW challenge here, otherwise the UNIQUE challenge guard
+            // rejects first and we never exercise the composite tenant FK.
+            UUID anotherChallenge = UUID.randomUUID();
+            stmt.execute(("""
+                INSERT INTO pos_terminal_enrollment_challenges
+                  (id, merchant_id, store_id, terminal_id, issued_by_user_id,
+                   nonce_sha256, issued_at, expires_at, consumed_at,
+                   verified_key_fingerprint_sha256)
+                VALUES ('%s','%s','%s','%s','%s','%s','%s','%s','%s','%s')
+                """).formatted(anotherChallenge, merchant, store, terminal, user,
+                    "b".repeat(64), created, expires, created, "a".repeat(64)));
+
             // Tenant-scope references cannot be mixed and matched.
             SQLException wrongScope = assertThrows(SQLException.class, () ->
                 stmt.execute(activation.formatted(UUID.randomUUID(), wrongMerchant, store,
-                    terminal, challenge, key, user, "d".repeat(64), expires, created)));
+                    terminal, anotherChallenge, key, user, "d".repeat(64), expires, created)));
             assertEquals("23503", wrongScope.getSQLState());
 
             SQLException badProofHash = assertThrows(SQLException.class, () ->
