@@ -13,6 +13,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -100,6 +101,34 @@ class SaleReconciliationOutboxIntegrationTest {
         audit.record(scope.merchant, scope.store, scope.terminal, scope.actor,
             "SALE_RECONCILIATION_OPENED", caseId, null);
         assertEquals(1, audits.findByMerchantIdOrderByCreatedAtDesc(scope.merchant).size());
+    }
+
+    @Test
+    @Transactional
+    void openCaseInventoryIsScopedToMerchantStoreAndPersistsAcrossQueries() {
+        Scope authorized = seed();
+        Scope otherMerchant = seed();
+        UUID firstCase = UUID.randomUUID();
+        UUID otherCase = UUID.randomUUID();
+
+        assertEquals(1, cases.insertIfAbsent(firstCase, authorized.merchant,
+            authorized.store, authorized.terminal, authorized.saleKey,
+            authorized.actor, "TMS_UNCERTAIN", authorized.createdAt));
+        assertEquals(1, cases.insertIfAbsent(otherCase, otherMerchant.merchant,
+            otherMerchant.store, otherMerchant.terminal, otherMerchant.saleKey,
+            otherMerchant.actor, "DEVICE_RECOVERY", otherMerchant.createdAt));
+
+        var own = cases.findByMerchantIdAndStoreIdAndStatus(
+            authorized.merchant, authorized.store, SaleReconciliationCase.Status.OPEN,
+            PageRequest.of(0, 1));
+        assertEquals(1, own.getNumberOfElements());
+        assertEquals(firstCase, own.getContent().getFirst().getId());
+        assertFalse(own.hasNext());
+
+        var wrongStore = cases.findByMerchantIdAndStoreIdAndStatus(
+            authorized.merchant, otherMerchant.store, SaleReconciliationCase.Status.OPEN,
+            PageRequest.of(0, 10));
+        assertTrue(wrongStore.isEmpty());
     }
 
     @Test
