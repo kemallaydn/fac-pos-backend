@@ -1,7 +1,6 @@
 package com.fac.pos.terminal.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.*;
@@ -134,7 +133,7 @@ class TerminalActivationServiceTest {
         verify(activations).saveAndFlush(saved.capture());
         assertEquals(recordId, saved.getValue().getId());
         assertEquals(challengeId, saved.getValue().getChallengeId());
-        assertEquals(fingerprint.length(), 64);
+        assertEquals(64, fingerprint.length());
         assertEquals("SIGNED_PROVIDER_TEST", saved.getValue().getProviderIssuer());
         assertEquals(64, saved.getValue().getProviderReceiptSha256().length());
         verify(audit).record(eq(merchant), eq(store), eq(terminalId), eq(userId),
@@ -179,6 +178,15 @@ class TerminalActivationServiceTest {
 
     @Test
     void wrongScopeAndExpiredCredentialsAreDenied() {
+        when(auth.requireStorePermission(eq("owner"), any(UUID.class), eq(store),
+            eq(PosPermission.MANAGE_TERMINALS)))
+            .thenAnswer(invocation -> {
+                if (!merchant.equals(invocation.getArgument(1))) {
+                    throw new AccessDeniedException("Cross tenant denied");
+                }
+                return new PosAuthorizationService.AuthorizedStore(
+                    userId, merchant, store, MerchantRole.OWNER);
+            });
         assertThrows(AccessDeniedException.class, () ->
             service(true).activate("owner", UUID.randomUUID(), store, terminalId,
                 challengeId, receipt));

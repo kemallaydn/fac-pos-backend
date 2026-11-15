@@ -42,6 +42,8 @@ fac:
       authorization: ${FAC_POS_PMS_AUTHORIZATION:}
       provider-id: ${FAC_POS_PMS_PROVIDER_ID:1}
     terminal:
+      # No validated provider credential authority; activation stays closed.
+      activation-enabled: ${FAC_POS_TERMINAL_ACTIVATION_ENABLED:false}
       device-trust:
         # Both stay false until an independently verified manufacturer authority is integrated.
         registry-enabled: ${FAC_POS_DEVICE_TRUST_REGISTRY_ENABLED:false}

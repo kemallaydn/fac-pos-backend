@@ -103,6 +103,7 @@ class TerminalProofServiceTest {
             issued.nonceBase64Url(), signature);
         assertEquals(terminalId, verified.terminalId());
         assertEquals(now, stored.getConsumedAt());
+        assertEquals(64, stored.getVerifiedKeyFingerprintSha256().length());
         assertEquals(TerminalStatus.PENDING, terminal.getStatus(),
             "Proof of possession must NOT automatically activate the terminal");
         verify(audit).record(eq(merchantId), eq(storeId), eq(terminalId), isNull(),
