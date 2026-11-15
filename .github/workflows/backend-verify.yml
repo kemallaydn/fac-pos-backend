@@ -58,6 +58,23 @@ jobs:
         shell: bash
         run: |
           command -v docker || { echo "::error::Docker CLI missing. Install Docker Desktop and expose its CLI to the runner user."; exit 1; }
-          docker info || { echo "::error::Start Docker Desktop before running integration tests."; exit 1; }
+          # The dedicated macOS self-hosted runner may be online while Docker
+          # Desktop is stopped. Try to start the existing desktop app, but
+          # never skip the Docker integration gate or install untrusted tools.
+          if ! docker info >/dev/null 2>&1; then
+            if [ -d /Applications/Docker.app ] && command -v open >/dev/null 2>&1; then
+              echo "::notice::Docker engine is down; trying to launch Docker Desktop."
+              open -a Docker >/dev/null 2>&1 || true
+              for attempt in $(seq 1 24); do
+                if docker info >/dev/null 2>&1; then break; fi
+                sleep 5
+              done
+            fi
+          fi
+          if ! docker info >/dev/null 2>&1; then
+            echo "::error::Docker engine unavailable. Start Docker Desktop in the runner's logged-in macOS session."
+            exit 1
+          fi
+          echo "Docker engine is healthy; proceeding with PostgreSQL Testcontainers."
       - name: Run complete Maven + PostgreSQL Testcontainers suite
         run: mvn -B -ntp clean verify
