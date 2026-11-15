@@ -43,3 +43,10 @@ SUSPENDED -> REVOKED
   endpoint, no approved vendor/hardware chain has been integrated.
 - This is NOT evidence of hardware attestation or fiscal certification.
 - See `docs/TERMINAL_PROOF_PROTOCOL_V1.md` and new tests.
+
+## POS-OPS-004: remote credential cleanup durability (staged)
+- Revocation atomically revokes the local trusted device key and writes a
+  tenant-scoped V6 `PENDING` external credential cleanup intent.
+- Provider credentials **are not yet remotely revoked** and no ACK is
+  generated; no provider integration exists at this stage.
+- See `docs/TERMINAL_REMOTE_REVOCATION.md`.

@@ -17,6 +17,8 @@ import com.fac.pos.terminal.entity.TerminalStatus;
 import com.fac.pos.terminal.repository.TerminalEnrollmentChallengeRepository;
 import com.fac.pos.terminal.service.TerminalProofService;
 import com.fac.pos.terminal.repository.TerminalRepository;
+import com.fac.pos.terminal.repository.TerminalCredentialRevocationRepository;
+import com.fac.pos.terminal.entity.TerminalCredentialRevocation;
 import com.fac.pos.terminal.repository.TrustedTerminalDeviceKeyRepository;
 import com.fac.pos.terminal.entity.TrustedTerminalDeviceKey;
 import com.fac.pos.terminal.port.TrustedTerminalKeyResolver;
@@ -62,6 +64,7 @@ class OwnerTerminalLifecycleIntegrationTest {
     @Autowired private MerchantMembershipRepository memberships;
     @Autowired private TerminalLifecycleService terminals;
     @Autowired private TerminalRepository terminalRepository;
+    @Autowired private TerminalCredentialRevocationRepository credentialRevocations;
     @Autowired private TrustedTerminalDeviceKeyRepository trustedDeviceKeys;
     @Autowired private TrustedTerminalKeyResolver trustedKeyResolver;
     @Autowired private DeviceAttestationAuthority deviceAuthority;
@@ -100,6 +103,10 @@ class OwnerTerminalLifecycleIntegrationTest {
         terminals.revoke(identityId, created.merchantId(), created.storeId(), terminalId);
         assertEquals(TerminalStatus.REVOKED, terminalRepository.findById(terminalId)
             .orElseThrow().getStatus());
+        var pendingCleanup = credentialRevocations.findByMerchantIdAndStoreIdAndTerminalId(
+            created.merchantId(), created.storeId(), terminalId).orElseThrow();
+        assertEquals(TerminalCredentialRevocation.Status.PENDING, pendingCleanup.getStatus());
+        assertEquals(null, pendingCleanup.getAcknowledgedAt());
 
         var events = audit.findByMerchantIdOrderByCreatedAtDesc(created.merchantId());
         assertEquals(3, events.size());
@@ -185,6 +192,44 @@ class OwnerTerminalLifecycleIntegrationTest {
 
         // DB records alone do not override the disabled production resolver.
         assertTrue(trustedKeyResolver.resolve(setup.merchantId(), setup.storeId(), terminalId).isEmpty());
+    }
+
+    @Test
+    void v6TerminalRevokeAtomicallyRevokesDeviceKeyAndPersistsPendingRemoteCleanup() throws Exception {
+        String identity = "revoke-owner-" + UUID.randomUUID();
+        Instant now = Instant.now();
+        identities.save(new LoginIdentity(identity, IdentityStatus.ACTIVE,
+            now, now, null, Map.of()));
+        var created = bootstrap.provision(new OwnerBootstrapService.OwnerBootstrapCommand(
+            "REV-" + UUID.randomUUID().toString().substring(0, 8),
+            "Revocation Merchant", "STORE-REV", "Revocation Store",
+            identity, "First Owner", "OFFLINE-REVOCATION-TEST"));
+        UUID terminalId = terminals.registerPending(identity, created.merchantId(),
+            created.storeId(), "POS-REV");
+
+        var pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        UUID keyId = UUID.randomUUID();
+        trustedDeviceKeys.saveAndFlush(new TrustedTerminalDeviceKey(
+            keyId, created.merchantId(), created.storeId(), terminalId,
+            Base64.getEncoder().encodeToString(pair.getPublic().getEncoded()),
+            "a".repeat(64), "TEST_ISSUER", "b".repeat(64),
+            created.ownerUserId(), now.minusSeconds(30), now.plusSeconds(600),
+            now.minusSeconds(5)));
+
+        terminals.revoke(identity, created.merchantId(), created.storeId(), terminalId);
+
+        assertEquals(TerminalStatus.REVOKED,
+            terminalRepository.findById(terminalId).orElseThrow().getStatus());
+        assertTrue(trustedDeviceKeys.findById(keyId).orElseThrow().getRevokedAt() != null);
+        assertTrue(trustedDeviceKeys.findByMerchantIdAndStoreIdAndTerminalIdAndRevokedAtIsNull(
+            created.merchantId(), created.storeId(), terminalId).isEmpty());
+        var outbox = credentialRevocations.findByMerchantIdAndStoreIdAndTerminalId(
+            created.merchantId(), created.storeId(), terminalId).orElseThrow();
+        assertEquals(TerminalCredentialRevocation.Status.PENDING, outbox.getStatus());
+        assertEquals(created.ownerUserId(), outbox.getRequestedByUserId());
+        assertEquals(null, outbox.getAcknowledgedAt());
+        assertTrue(audit.findByMerchantIdOrderByCreatedAtDesc(created.merchantId())
+            .stream().anyMatch(e -> e.getAction().equals("DEVICE_KEY_REVOKED")));
     }
 
     @Test

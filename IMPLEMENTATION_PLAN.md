@@ -23,3 +23,8 @@ Every implementation PR updates PROJECT_STATUS.md with commit, exact run/test ev
 - [ ] POS-OPS-002: Signed one-time terminal proof foundation staged in PR #15; V4 + PostgreSQL16 tests PASS in CI #43729165256 (73 tests). Trusted device key issuer, safe enrollment delivery and audited activation remain OPEN.
 
 - [ ] POS-OPS-003: V5 trusted-key registry, independent attestation port and audited key revocation staged in PR #16; Java25/PostgreSQL16/Flyway V5 CI #43730977223 PASS (85 tests). Real issuer/root CA, remote credential, activation and fiscal certification remain OPEN.
+
+- [ ] POS-OPS-004: Atomic local terminal/key revocation and persistent remote
+  credential-cleanup intent staged in PR. External provider revoker/ACK,
+  retry and reconciliation remain OPEN. Java25/PostgreSQL16 V6 feature CI
+  #43732664403 PASS (87 tests); final docs-head CI required before merge.

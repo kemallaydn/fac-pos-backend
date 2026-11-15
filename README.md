@@ -41,3 +41,9 @@ The database, guarded auth, tenant/terminal lifecycle, legacy status/catalog res
 
 ## Device trust (staged)
 Flyway V5 stores only independently approved public key bindings; default authority and registry are OFF. No hardware attestation issuer or terminal activation exists. See [device key trust v1](docs/DEVICE_KEY_TRUST_V1.md).
+
+## Terminal revocation (V6 staged)
+Terminal revocation also revokes its locally trusted public key and records
+a durable, tenant-scoped **PENDING** external credential-cleanup obligation.
+No external provider call or acknowledgment is implemented yet. See
+[remote terminal revocation](docs/TERMINAL_REMOTE_REVOCATION.md).
