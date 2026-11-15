@@ -20,3 +20,4 @@ Updated: 2026-11-15. Source of truth for actual runtime evidence is PROJECT_STAT
 - [ ] POS-OPS-001: Secure release process, endpoint admission, terminal attestation, audit retention, threat model.
 
 Every implementation PR updates PROJECT_STATUS.md with commit, exact run/test evidence and remaining risks. All financial endpoints remain closed until verified.
+- [ ] POS-OPS-002: Signed one-time terminal proof foundation staged in PR #15; V4 + PostgreSQL16 tests PASS in CI #43729165256 (73 tests). Trusted device key issuer, safe enrollment delivery and audited activation remain OPEN.

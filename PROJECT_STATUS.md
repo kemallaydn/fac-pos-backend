@@ -39,3 +39,24 @@ Baseline: Java 25, Spring Boot 4.1.2, PostgreSQL 16, Flyway.
 3. POS-BE-005: staging-only connector verification with provider-approved host/auth and store entitlement. Price/stock ownership remain excluded.
 4. POS-INT-003: share OpenAPI with fac-pos-mobile and verify the two actually exposed endpoints; no fake routes.
 5. POS-BE-006: amount-unit contract, idempotent sales state machine and reconciled payment lifecycle before any real transactions.
+
+## POS-OPS-002 terminal proof foundation (2026-11-15)
+- PR #14 PMS documentation was merged at commit `5f6c810ddbfa5f58b8b94946353d0ea4a85fb6ce`; doc-head CI #43727811123 PASS.
+- Working branch `feat/pos-ops-002-terminal-proof` adds Flyway V4
+  `pos_terminal_enrollment_challenges` with tenant/store/terminal composite
+  FK, expiring nonce SHA-256 digest and one-time consumed_at.
+- Pure `Ed25519TerminalProof` signs canonical v1 scope; internal
+  `TerminalProofService` issues 120-second challenges only for PENDING
+  authorized terminal, requires independently trusted Ed25519 key to
+  redeem proof and writes audit records.
+- Default `DisabledTrustedTerminalKeyResolver` returns no key. **Even valid
+  signatures cannot unlock a production terminal**. No activation method or
+  HTTP endpoint added, no device keys/credentials or real provider calls.
+- Unit tests for valid proof/replay/scope/expiry/revoked/unauthorized and
+  Testcontainers PostgreSQL V4 persistence test **PASSED** in CI #43729165256:
+  **73 tests, 0 failures/errors/skips, BUILD SUCCESS**.
+- Actual hardware issuer, device key registration, signed enrollment transport,
+  activation, rate-limiting, credential revocation remain OPEN.
+
+### CI verification for POS-OPS-002
+- Feature commit `7c622408835b6b6fb5d5fffaec703fb41d89b926` verified on [Actions #43729165256](https://github.com/kemallaydn/fac-pos-backend/actions/runs/43729165256): Java25 Maven clean verify PASS, 73 tests, 0 failures/errors/skips, Flyway V1-V4 PASS on PostgreSQL16. This documentation update requires a new CI result before merging PR #15.

@@ -32,6 +32,7 @@ The self-hosted GitHub Actions verification workflow uses `self-hosted, macOS, A
 - [docs/CATALOG_LEGACY_MAPPING.md](docs/CATALOG_LEGACY_MAPPING.md): safe barcode response mapping
 - [docs/PMS_CATALOG_CONNECTOR.md](docs/PMS_CATALOG_CONNECTOR.md): optional HTTPS-only PMS getItem adapter and admission requirements
 - [docs/OPENAPI_V1_CONTRACT.md](docs/OPENAPI_V1_CONTRACT.md): currently implemented HTTP API contract
+- [docs/TERMINAL_PROOF_PROTOCOL_V1.md](docs/TERMINAL_PROOF_PROTOCOL_V1.md): staged Ed25519 proof-of-possession protocol; terminal activation still closed
 - [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md): ordered tasks
 - [PROJECT_STATUS.md](PROJECT_STATUS.md): actual implementation and verification status
 
