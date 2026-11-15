@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.fac.pos.sales.entity.SaleReservationState;
 import com.fac.pos.sales.repository.SaleIdempotencyKeyRepository;
 import java.time.Instant;
+import java.sql.Timestamp;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -52,15 +53,16 @@ class SaleIdempotencyRepositoryIntegrationTest {
         UUID clientTx = UUID.randomUUID();
         UUID originalId = UUID.randomUUID();
         Instant now = Instant.parse("2026-11-15T00:00:00Z");
+        Timestamp jdbcNow = Timestamp.from(now);
 
         jdbc.update("INSERT INTO pos_merchants (id,code,name,status,created_at,updated_at) " +
-            "VALUES (?,'M','Merchant','ACTIVE',?,?)", merchant, now, now);
+            "VALUES (?,'M','Merchant','ACTIVE',?,?)", merchant, jdbcNow, jdbcNow);
         jdbc.update("INSERT INTO pos_stores (id,merchant_id,code,name,status,created_at,updated_at) " +
-            "VALUES (?,?,'S','Store','ACTIVE',?,?)", store, merchant, now, now);
+            "VALUES (?,?,'S','Store','ACTIVE',?,?)", store, merchant, jdbcNow, jdbcNow);
         jdbc.update("INSERT INTO pos_terminals (id,merchant_id,store_id,code,status,created_at,updated_at) " +
-            "VALUES (?,?,?,'T','PENDING',?,?)", terminal, merchant, store, now, now);
+            "VALUES (?,?,?,'T','PENDING',?,?)", terminal, merchant, store, jdbcNow, jdbcNow);
         jdbc.update("INSERT INTO pos_users (id,identity_id,display_name,active,created_at,updated_at) " +
-            "VALUES (?,'repository-test','Operator',true,?,?)", user, now, now);
+            "VALUES (?,'repository-test','Operator',true,?,?)", user, jdbcNow, jdbcNow);
 
         assertEquals(1, keys.insertIfAbsent(originalId, merchant, store, terminal,
             clientTx, "a".repeat(64), user, now));
