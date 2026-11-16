@@ -193,6 +193,14 @@ class ProviderReferenceV1WriteFenceIntegrationTest {
         assertTrue(events.stream().allMatch(e -> Boolean.TRUE.equals(e.get("identity_verified"))));
         assertTrue(events.stream().anyMatch(e -> "STARTED".equals(e.get("outcome"))));
         assertTrue(events.stream().anyMatch(e -> "SUCCEEDED".equals(e.get("outcome"))));
+        // V14 unique partial index also prevents mutually contradictory
+        // terminal audit states from separate threads/processes.
+        assertThrows(DataAccessException.class, () ->
+            auditTrail.record(scan, caller, null,
+                ProviderReferenceV2AuditTrail.Outcome.FAILED, 5, 0));
+        assertThrows(DataAccessException.class, () ->
+            auditTrail.record(scan, caller, null,
+                ProviderReferenceV2AuditTrail.Outcome.DENIED, 5, 0));
         assertThrows(DataAccessException.class, () -> jdbc.update(
             "UPDATE pos_provider_v2_integrity_audit_events SET examined = 0 WHERE scan_id = ?", scan));
         assertThrows(DataAccessException.class, () -> jdbc.update(
