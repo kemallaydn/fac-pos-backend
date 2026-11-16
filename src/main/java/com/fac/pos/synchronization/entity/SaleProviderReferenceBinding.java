@@ -30,8 +30,8 @@ public class SaleProviderReferenceBinding {
     private ProviderReferenceAttestation.Kind providerKind;
     @Column(name = "provider_issuer", nullable = false, length = 100, updatable = false)
     private String providerIssuer;
-    @Column(name = "reference_sha256", nullable = false, length = 64, updatable = false)
-    private String referenceSha256;
+    @Column(name = "reference_hmac_sha256", nullable = false, length = 64, updatable = false)
+    private String referenceHmacSha256;
     @Column(name = "evidence_sha256", nullable = false, length = 64, updatable = false)
     private String evidenceSha256;
     @Column(name = "verified_at", nullable = false, updatable = false)
@@ -50,7 +50,7 @@ public class SaleProviderReferenceBinding {
     public UUID getSaleKeyId() { return saleKeyId; }
     public ProviderReferenceAttestation.Kind getProviderKind() { return providerKind; }
     public String getProviderIssuer() { return providerIssuer; }
-    public String getReferenceSha256() { return referenceSha256; }
+    public String getReferenceHmacSha256() { return referenceSha256; }
     public String getEvidenceSha256() { return evidenceSha256; }
     public Instant getVerifiedAt() { return verifiedAt; }
     public UUID getRegisteredByUserId() { return registeredByUserId; }
