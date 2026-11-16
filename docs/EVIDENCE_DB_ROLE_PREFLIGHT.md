@@ -23,8 +23,12 @@ It defaults to **false**, and does not query the DB when off.
 - Requires all FIVE expected immutable/security-policy tables in
   schema `public` to exist: V10 verified bindings, V11 original vault,
   V12 versioned vault, V13 write policy and V14 audit journal.
-- Denies effective ownership privileges (including inherited owners)
-  or effective `UPDATE`, `DELETE`, `TRUNCATE` on ANY of those tables.
+- Denies effective ownership privileges and even **NOINHERIT owner-role
+  memberships** that permit `SET ROLE` into a table owner, or effective
+  `UPDATE`, `DELETE`, `TRUNCATE` on ANY of those tables.
+- Denies connections whose `session_user` differs from `current_user`:
+  a privileged login that merely switches into a restricted role is not
+  an acceptable separate runtime identity.
 - Returns generic errors without role name, connection string, secret,
   provider ID, or tenant data. No privilege changes or API routes.
 
