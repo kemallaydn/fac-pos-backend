@@ -47,8 +47,8 @@ implicitly enabled. All finance and TMS/PMS flags remain OFF.
 An authorized deployment pipeline or security officer provisions a
 **separate** Flyway migration login with PostgreSQL schema ownership.
 Migration job injects ONLY `FLYWAY_URL`, `FLYWAY_USER`,
-`FLYWAY_PASSWORD` and optionally the public target `DB_URL` and app
-username for comparison. An approved pinned Flyway CLI with PostgreSQL
+`FLYWAY_PASSWORD` and the **required** expected target `DB_URL` plus optional app
+username for role comparison. An approved pinned Flyway CLI with PostgreSQL
 support must be preinstalled. The script performs no installation.
 
 Use the release's checked-out source with the exact Flyway SQL files:
@@ -60,7 +60,7 @@ bash scripts/run-production-flyway.sh
 ```
 
 The script requires a PostgreSQL JDBC URL, migration password, nonempty
-migration username, validates the same DB URL when `DB_URL` is provided,
+migration username, requires `DB_URL` and validates exact `FLYWAY_URL` target equality,
 rejects the same username as `DB_APP_USER` when provided, checks
 availability of the preinstalled Flyway CLI, and invokes `flyway` with
 `-locations=filesystem:<checkout>/src/main/resources/db/migration migrate`.
@@ -122,7 +122,7 @@ immutable events and audit history.
 
 - `ProductionDatabaseProfileTest`: the packaged YAML has required app
   secrets, Flyway disabled, schema validation and mandatory privilege guard.
-- `ProductionMigrationScriptTest`: no credentials, same user, wrong URL
+- `ProductionMigrationScriptTest`: no credentials, missing expected DB URL, same user, wrong URL
   cause nonzero exit; valid isolated credentials invoke only the migrations
   directory and never place the password on the command line.
 - `ProductionMigrationBoundaryIntegrationTest`: actual PostgreSQL16:
