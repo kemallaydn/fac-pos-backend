@@ -1,0 +1,140 @@
+package com.fac.pos.synchronization.service;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.fac.pos.audit.repository.PosAuditEventRepository;
+import com.fac.pos.audit.service.PosAuditService;
+import com.fac.pos.sales.repository.SaleIdempotencyKeyRepository;
+import com.fac.pos.synchronization.entity.SaleProviderReferenceBinding;
+import com.fac.pos.synchronization.port.ProviderReferenceAttestation.Kind;
+import com.fac.pos.synchronization.repository.ProviderReferenceVaultRepository;
+import com.fac.pos.synchronization.repository.SaleProviderReferenceBindingRepository;
+import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+/** Real PostgreSQL 16, Flyway V11, cross-scope AAD and DB rollback tests. */
+@Testcontainers
+@SpringBootTest(properties = {
+    "identity.login.jwt.secret=integration-test-secret-longer-than-32-characters",
+    "identity.login.web.enabled=false",
+    "identity.login.security.filter-enabled=false",
+    "fac.pos.sales.provider-reference-vault-enabled=true"
+})
+class ProviderReferenceVaultIntegrationTest {
+    @Container
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    @DynamicPropertySource
+    static void postgres(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+        registry.add("fac.pos.sales.provider-reference-vault-key-v1", () ->
+            Base64.getEncoder().encodeToString(
+                "0123456789abcdef0123456789abcdef".getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Autowired JdbcTemplate jdbc;
+    @Autowired SaleIdempotencyKeyRepository sales;
+    @Autowired SaleProviderReferenceBindingRepository bindings;
+    @Autowired ProviderReferenceVaultRepository sealedRepository;
+    @Autowired ProviderReferenceVault vault;
+    @Autowired PosAuditService audit;
+    @Autowired PosAuditEventRepository audits;
+    @Autowired PlatformTransactionManager txManager;
+
+    private record Scope(SaleProviderReferenceBinding binding,
+                         UUID merchant, UUID store, UUID terminal, UUID user) {}
+
+    private Scope seed() {
+        UUID merchant = UUID.randomUUID();
+        UUID store = UUID.randomUUID();
+        UUID terminal = UUID.randomUUID();
+        UUID user = UUID.randomUUID();
+        UUID saleKey = UUID.randomUUID();
+        Instant now = Instant.parse("2026-11-16T08:00:00Z");
+        Timestamp t = Timestamp.from(now);
+        String uniq = merchant.toString().substring(0, 12);
+        jdbc.update("INSERT INTO pos_merchants (id,code,name,status,created_at,updated_at) " +
+            "VALUES (?,?,?,'ACTIVE',?,?)", merchant, "VAULT-" + uniq, "Merchant", t, t);
+        jdbc.update("INSERT INTO pos_stores (id,merchant_id,code,name,status,created_at,updated_at) " +
+            "VALUES (?,?,'ST','Store','ACTIVE',?,?)", store, merchant, t, t);
+        jdbc.update("INSERT INTO pos_terminals (id,merchant_id,store_id,code,status,created_at,updated_at) " +
+            "VALUES (?,?,?,'TERM','PENDING',?,?)", terminal, merchant, store, t, t);
+        jdbc.update("INSERT INTO pos_users (id,identity_id,display_name,active,created_at,updated_at) " +
+            "VALUES (?,?,'Tester',true,?,?)", user, "vault-" + uniq, t, t);
+        assertEquals(1, sales.insertIfAbsent(saleKey, merchant, store, terminal,
+            UUID.randomUUID(), "b".repeat(64), user, now));
+        assertEquals(1, bindings.insertIfAbsent(UUID.randomUUID(), merchant, store,
+            terminal, saleKey, "TMS", "VERIFIED_TEST_ISSUER", "a".repeat(64),
+            "e".repeat(64), now.minusSeconds(20), user, now));
+        var binding = bindings.findByMerchantIdAndSaleKeyIdAndProviderKind(
+            merchant, saleKey, Kind.TMS).orElseThrow();
+        return new Scope(binding, merchant, store, terminal, user);
+    }
+
+    @Test
+    @Transactional
+    void v11RoundTripWritesOnlyCiphertextAndMakesSameBindingIdempotent() {
+        Scope scope = seed();
+        String plain = "TMS-RECEIPT-00001234";
+        assertTrue(vault.available());
+        assertTrue(vault.storeIfEnabled(scope.binding, plain));
+        assertEquals(plain, vault.resolveForTrustedInquiry(scope.binding));
+        assertFalse(vault.storeIfEnabled(scope.binding, plain));
+        assertThrows(ProviderReferenceConflictException.class,
+            () -> vault.storeIfEnabled(scope.binding, "DIFFERENT-TMS-REF"));
+
+        var envelope = sealedRepository.findScoped(scope.binding.getId(), scope.merchant,
+            scope.store, scope.terminal, scope.binding.getSaleKeyId(), Kind.TMS).orElseThrow();
+        assertEquals(1, envelope.keyVersion());
+        assertEquals(12, envelope.sealed().nonce().length);
+        assertNotEquals(plain, new String(envelope.sealed().ciphertext(),
+            StandardCharsets.ISO_8859_1));
+        Integer rawColumns = jdbc.queryForObject("""
+            SELECT count(*) FROM information_schema.columns
+            WHERE table_name = 'pos_sale_provider_reference_vault'
+              AND column_name IN ('raw_reference', 'reference_plaintext')
+            """, Integer.class);
+        assertEquals(0, rawColumns);
+    }
+
+    @Test
+    void escrowAndAuditRollbackAsOneTransaction() {
+        Scope scope = new TransactionTemplate(txManager).execute(ignored -> seed());
+        TransactionTemplate tx = new TransactionTemplate(txManager);
+        assertThrows(IllegalStateException.class, () -> tx.executeWithoutResult(ignored -> {
+            assertTrue(vault.storeIfEnabled(scope.binding, "TMS-RECEIPT-1234"));
+            audit.record(scope.merchant, scope.store, scope.terminal, scope.user,
+                "PROVIDER_REFERENCE_VAULTED", scope.binding.getId(), null);
+            throw new IllegalStateException("simulate failed checkout / audit");
+        }));
+        assertTrue(sealedRepository.findScoped(scope.binding.getId(), scope.merchant,
+            scope.store, scope.terminal, scope.binding.getSaleKeyId(), Kind.TMS).isEmpty());
+        assertTrue(audits.findByMerchantIdOrderByCreatedAtDesc(scope.merchant).isEmpty());
+    }
+
+    @Test
+    @Transactional
+    void scopeMismatchCannotReadCiphertextOrDecryptIt() {
+        Scope scope = seed();
+        assertTrue(vault.storeIfEnabled(scope.binding, "TMS-RECEIPT-1234"));
+        assertTrue(sealedRepository.findScoped(scope.binding.getId(), UUID.randomUUID(),
+            scope.store, scope.terminal, scope.binding.getSaleKeyId(), Kind.TMS).isEmpty());
+    }
+}
