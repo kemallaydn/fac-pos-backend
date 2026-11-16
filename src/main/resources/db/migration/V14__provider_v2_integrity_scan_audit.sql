@@ -25,6 +25,13 @@ CREATE TABLE pos_provider_v2_integrity_audit_events (
 CREATE INDEX idx_pos_v2_audit_event_time
     ON pos_provider_v2_integrity_audit_events (created_at DESC, scan_id);
 
+-- Exactly one terminal outcome per scan, even if different workers race.
+-- STARTED and one terminal event may coexist; SUCCEEDED and FAILED (or
+-- DENIED and another terminal status) may NEVER coexist.
+CREATE UNIQUE INDEX uk_pos_v2_audit_single_terminal_outcome
+    ON pos_provider_v2_integrity_audit_events (scan_id)
+    WHERE outcome IN ('DENIED', 'SUCCEEDED', 'FAILED');
+
 -- Reuse the verified-evidence append-only blocker from Flyway V12.
 CREATE TRIGGER trg_pos_v2_audit_events_immutable
     BEFORE UPDATE OR DELETE ON pos_provider_v2_integrity_audit_events
