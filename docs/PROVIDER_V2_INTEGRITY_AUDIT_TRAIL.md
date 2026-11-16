@@ -27,7 +27,9 @@ The endpoint/control plane remains nonexistent and feature OFF.
 - Optional HMAC of the requested cursor, never its raw V10 binding UUID
 - `outcome` = DENIED | STARTED | SUCCEEDED | FAILED
 - Bounded page size (1–100), examined count, UTC created timestamp
-- One row per outcome per scan; DB CHECK constraints and append-only
+- One row per outcome per scan, plus a **partial UNIQUE index** that
+  permits only one final outcome (DENIED/SUCCEEDED/FAILED) per scan ID,
+  even when multiple processes race. DB CHECK constraints and append-only
   UPDATE/DELETE trigger (reusing Flyway V12 mutation guard)
 
 The production DB role must be **non-owner** with SELECT/INSERT only and
