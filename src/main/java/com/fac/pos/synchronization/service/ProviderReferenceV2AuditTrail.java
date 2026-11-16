@@ -41,15 +41,18 @@ public class ProviderReferenceV2AuditTrail {
         this.jdbc = Objects.requireNonNull(jdbc);
         this.clock = Objects.requireNonNull(clock);
         byte[] bytes = null;
+        byte[] resolved = new byte[0];
         try {
             bytes = encoded == null || encoded.isBlank()
                 ? new byte[0] : Base64.getDecoder().decode(encoded);
-            this.secret = bytes.length >= 32 ? bytes.clone() : new byte[0];
+            if (bytes.length >= 32) resolved = bytes.clone();
         } catch (IllegalArgumentException invalidSecret) {
-            this.secret = new byte[0];
+            // Malformed server secret must fail closed, never fall back to
+            // an unkeyed hash or emit the supplied secret in error messages.
         } finally {
             if (bytes != null) Arrays.fill(bytes, (byte) 0);
         }
+        this.secret = resolved;
     }
 
     public boolean available() {
