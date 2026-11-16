@@ -27,6 +27,18 @@ class ProductionMigrationScriptTest {
     }
 
     @Test
+    void refusesMissingExpectedDatabaseTarget() throws Exception {
+        Result result = execute(Map.of(
+            "FLYWAY_URL", "jdbc:postgresql://localhost:5432/test",
+            "FLYWAY_USER", "migration",
+            "FLYWAY_PASSWORD", "test-only-secret",
+            "DB_APP_USER", "runtime"
+        ));
+        assertNotEquals(0, result.exitCode());
+        assertFalse(result.output().contains("Migration executed"));
+    }
+
+    @Test
     void refusesRuntimeAccountReusedAsMigrator() throws Exception {
         Result result = execute(Map.of(
             "FLYWAY_URL", "jdbc:postgresql://localhost:5432/test",
