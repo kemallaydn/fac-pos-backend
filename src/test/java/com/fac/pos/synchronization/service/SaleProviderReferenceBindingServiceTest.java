@@ -98,19 +98,21 @@ class SaleProviderReferenceBindingServiceTest {
                 kind, clock.instant().minusSeconds(60))));
     }
 
-    private String prepareExistingRow(Kind kind, int inserted) {
+    private void prepareExistingRow(Kind kind, int inserted) {
         verifiedProof(kind);
+        java.util.concurrent.atomic.AtomicReference<String> referenceDigest =
+            new java.util.concurrent.atomic.AtomicReference<>();
+        var existing = stored(kind, "0".repeat(64));
+        when(existing.getReferenceHmacSha256()).thenAnswer(ignored -> referenceDigest.get());
+        when(bindings.findByMerchantIdAndSaleKeyIdAndProviderKind(merchant, saleKeyId, kind))
+            .thenReturn(Optional.of(existing));
         when(bindings.insertIfAbsent(any(UUID.class), eq(merchant), eq(store), eq(terminal),
             eq(saleKeyId), eq(kind.name()), eq(ISSUER), anyString(),
             eq(EVIDENCE_HASH), eq(clock.instant().minusSeconds(60)), eq(user),
             eq(clock.instant()))).thenAnswer(call -> {
-                String digest = call.getArgument(7);
-                var existing = stored(kind, digest);
-                when(bindings.findByMerchantIdAndSaleKeyIdAndProviderKind(merchant, saleKeyId, kind))
-                    .thenReturn(Optional.of(existing));
+                referenceDigest.set(call.getArgument(7));
                 return inserted;
             });
-        return "prepared";
     }
 
     @Test
