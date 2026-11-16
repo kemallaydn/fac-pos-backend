@@ -15,8 +15,14 @@ import com.fac.pos.user.entity.PosUser;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import com.fac.pos.identity.adapter.CurrentPosIdentity;
 import com.fac.pos.merchant.repository.MerchantRepository;
 import com.fac.pos.user.repository.PosUserRepository;
@@ -54,6 +60,9 @@ class IdentityLoginStarterContextTest {
     private MockMvc mvc;
 
     @Autowired
+    private RequestMappingHandlerMapping requestMappings;
+
+    @Autowired
     private TokenService tokenService;
 
     @Autowired
@@ -70,6 +79,53 @@ class IdentityLoginStarterContextTest {
 
     @Autowired
     private PosUserRepository users;
+
+    /**
+     * Inspect Spring's ACTUAL registered application routes, not only the
+     * manually maintained OpenAPI document. Any newly exposed POS controller
+     * breaks CI until its authorization and public contract are reviewed.
+     * Spring Boot's own /error or actuator handlers are intentionally outside
+     * com.fac.pos and subject to separate platform controls.
+     */
+    @Test
+    void actualApplicationRouteInventoryMustMatchShippedReadOnlyApi() {
+        Set<String> registeredRoutes = new HashSet<>();
+        requestMappings.getHandlerMethods().forEach((mapping, handler) -> {
+            if (!handler.getBeanType().getPackageName().startsWith("com.fac.pos.")) {
+                return;
+            }
+            assertEquals(Set.of(RequestMethod.GET),
+                mapping.getMethodsCondition().getMethods(),
+                "Only GET may be published by FAC POS application controllers");
+            assertNotNull(mapping.getPathPatternsCondition(),
+                "FAC POS endpoints must use explicit path patterns");
+            for (String path : mapping.getPathPatternsCondition().getPatternValues()) {
+                registeredRoutes.add("GET " + path);
+            }
+        });
+        assertEquals(Set.of(
+            "GET /api/v1/system/ping",
+            "GET /api/v1/auth/me"), registeredRoutes,
+            "Unexpected FAC POS HTTP route: review authorization, threat model and OpenAPI first");
+    }
+
+    @Test
+    void realAuthenticatedJwtCannotAccessUnimplementedFinancialMutations() throws Exception {
+        String jwt = activeToken("no-finance-route-" + UUID.randomUUID());
+        for (String uri : List.of(
+                "/api/v1/sales",
+                "/api/v1/payments/charge",
+                "/api/v1/payments/refund",
+                "/api/v1/reconciliation/resolve",
+                "/api/v1/provider-reference/rotate",
+                "/api/v1/provider-reference/audit")) {
+            mvc.perform(post(uri)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{}"))
+                .andExpect(status().isForbidden());
+        }
+    }
 
     @Test
     void unauthenticatedRequestCannotTrustForgedIdentityHeader() throws Exception {
