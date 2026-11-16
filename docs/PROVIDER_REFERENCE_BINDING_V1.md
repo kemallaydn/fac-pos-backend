@@ -85,7 +85,11 @@ is outside this PR.
   Flyway V1-V10, JPA mapping, separate kinds, same-sale duplicate,
   cross-merchant FK, same provider reference reused for another sale
   rejected and atomic audit rollback.
-- Tests are authored; **CI is not verified until a head workflow completes**.
+- Code commit `d9edebd0ff890d3e3897f966716c1073ac1b4ef9`
+  verified on [Actions #43834857118](https://github.com/kemallaydn/fac-pos-backend/actions/runs/43834857118):
+  **152 tests, 0 failures, 0 errors, 0 skipped; Java25 BUILD SUCCESS;
+  PostgreSQL16 Flyway V1–V10 PASS.** The evidence/documentation commit
+  generated after this run needs its own successful CI before final merge.
 
 ## Future prerequisites
 
