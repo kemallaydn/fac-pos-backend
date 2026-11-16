@@ -58,8 +58,13 @@ class ProviderReferenceVaultRotationTest {
         when(repo.findVersionTwoScoped(binding.getId(), binding.getMerchantId(),
             binding.getStoreId(), binding.getTerminalId(), binding.getSaleKeyId(), Kind.TMS))
             .thenAnswer(ignored -> Optional.ofNullable(v2Row.get()));
-        when(repo.insertVersionTwoIfAbsent(eq(binding.getId()), eq(binding.getMerchantId()),
-            eq(binding.getStoreId()), eq(binding.getTerminalId()), eq(binding.getSaleKeyId()),
+        UUID bindingId = binding.getId();
+        UUID merchantId = binding.getMerchantId();
+        UUID storeId = binding.getStoreId();
+        UUID terminalId = binding.getTerminalId();
+        UUID saleId = binding.getSaleKeyId();
+        when(repo.insertVersionTwoIfAbsent(eq(bindingId), eq(merchantId),
+            eq(storeId), eq(terminalId), eq(saleId),
             eq(Kind.TMS), any(), eq(actor), eq(clock.instant())))
             .thenAnswer(invocation -> {
                 v2Row.set(new Envelope(2, invocation.getArgument(6)));
@@ -74,8 +79,7 @@ class ProviderReferenceVaultRotationTest {
         assertEquals(reference, v1.open(binding,
             repo.findScoped(binding.getId(), binding.getMerchantId(), binding.getStoreId(),
                 binding.getTerminalId(), binding.getSaleKeyId(), Kind.TMS).orElseThrow().sealed()));
-        assertThrows(ProviderReferenceConflictException.class,
-            () -> vault.rewrapVersionTwo(binding, UUID.randomUUID()));
+        assertFalse(vault.rewrapVersionTwo(binding, UUID.randomUUID()));
     }
 
     @Test
