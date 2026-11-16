@@ -82,7 +82,11 @@ secret lifecycle before enabling in production.
   verification flag and a STARTED event surviving an outer DB rollback.
   Existing real AES-256-GCM multi-tenant pagination and wrong-key tests
   now persist V14 access events.
-- Full Java25/PostgreSQL Testcontainers CI must pass at exact branch HEAD.
+- Code and test HEAD `b473215e0b99f354a1bc0f1fa11d890592977069`
+  passed [GitHub Actions #43855462265](https://github.com/kemallaydn/fac-pos-backend/actions/runs/43855462265):
+  **239 tests, 0 failures, 0 errors, 0 skipped, BUILD SUCCESS,
+  Java25 and PostgreSQL16 Flyway V1–V14**. Documentation-only commits
+  after that HEAD need their own CI confirmation.
 
 ## Still missing before real security/officer operations
 
