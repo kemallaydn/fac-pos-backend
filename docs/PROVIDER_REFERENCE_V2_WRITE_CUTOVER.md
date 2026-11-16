@@ -84,7 +84,11 @@ no KMS approvals, no key backup or emergency restoration exists yet.
   V2 insert + audit rollback.
 - All previous Java25/V10/V11/V12 tests must remain green.
 
-Do not mark the feature verified until full exact-commit CI passes.
+Code commit `7617fb772ae4ea55dca278f9cf28afcd12558b05` verified on
+[GitHub Actions #43845303029](https://github.com/kemallaydn/fac-pos-backend/actions/runs/43845303029):
+**206 tests, 0 failures, 0 errors, 0 skipped; Java25 BUILD SUCCESS;
+PostgreSQL16 Flyway V1–V12 PASS**. The subsequent documentation-only
+commit needs its own exact-HEAD CI before merge.
 
 ## Remaining production blockers
 
