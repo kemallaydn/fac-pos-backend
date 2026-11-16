@@ -146,5 +146,40 @@ public class ProviderReferenceVaultRepository {
             long v1OnlyReferences, long versionTwoReferences,
             long verifiedWithoutEscrow) {}
 
+    /**
+     * Fixed-size keyset page for independent cryptographic recovery checks.
+     * No plaintext references are selected and no offset-based page drift.
+     * UUID sorting is performed in PostgreSQL; callers reuse the LAST
+     * binding ID as an exclusive cursor. Never expose rows to REST/telemetry.
+     */
+    public List<V2AuditRow> listVersionTwoAuditPage(UUID afterBindingId, int limit) {
+        if (limit < 1 || limit > 101) {
+            throw new IllegalArgumentException("Invalid provider vault audit page limit");
+        }
+        String sql = """
+            SELECT binding_id, merchant_id, store_id, terminal_id, sale_key_id,
+                   provider_kind, key_version, nonce, sealed_reference
+            FROM pos_sale_provider_reference_vault_versions
+            """ + (afterBindingId == null ? "" : "WHERE binding_id > ? ") +
+                "ORDER BY binding_id LIMIT ?";
+        org.springframework.jdbc.core.RowMapper<V2AuditRow> mapper = (rs, index) ->
+            new V2AuditRow(
+                rs.getObject("binding_id", UUID.class),
+                rs.getObject("merchant_id", UUID.class),
+                rs.getObject("store_id", UUID.class),
+                rs.getObject("terminal_id", UUID.class),
+                rs.getObject("sale_key_id", UUID.class),
+                Kind.valueOf(rs.getString("provider_kind")),
+                rs.getInt("key_version"),
+                new Sealed(rs.getBytes("nonce"), rs.getBytes("sealed_reference")));
+        return afterBindingId == null
+            ? jdbc.query(sql, mapper, limit)
+            : jdbc.query(sql, mapper, afterBindingId, limit);
+    }
+
+    public record V2AuditRow(UUID bindingId, UUID merchantId, UUID storeId,
+            UUID terminalId, UUID saleKeyId, Kind providerKind, int keyVersion,
+            Sealed sealed) {}
+
     public record Envelope(int keyVersion, Sealed sealed) {}
 }
