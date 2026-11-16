@@ -40,8 +40,11 @@ public final class ProviderEvidenceDbRolePreflight implements ApplicationRunner 
         // pg_roles is publicly readable but masks secrets; never log role
         // names or connection strings in failed safety checks.
         Boolean privilegedRole = jdbc.queryForObject("""
-            SELECT (rolsuper OR rolcreaterole OR rolbypassrls OR rolreplication)
-              FROM pg_roles WHERE rolname = current_user
+            SELECT current_user <> session_user
+                OR coalesce(bool_or(rolsuper OR rolcreaterole
+                                    OR rolbypassrls OR rolreplication), true)
+              FROM pg_roles
+             WHERE rolname IN (current_user, session_user)
             """, Boolean.class);
         if (privilegedRole == null || privilegedRole) throw unsafe();
 
@@ -53,7 +56,8 @@ public final class ProviderEvidenceDbRolePreflight implements ApplicationRunner 
 
         List<EvidencePrivilege> privileges = jdbc.query("""
             SELECT c.relname,
-                   pg_has_role(c.relowner, 'USAGE') AS inherits_owner,
+                   (pg_has_role(c.relowner, 'MEMBER')
+                     OR pg_has_role(c.relowner, 'USAGE')) AS inherits_owner,
                    has_table_privilege(c.oid, 'UPDATE') AS can_update,
                    has_table_privilege(c.oid, 'DELETE') AS can_delete,
                    has_table_privilege(c.oid, 'TRUNCATE') AS can_truncate
