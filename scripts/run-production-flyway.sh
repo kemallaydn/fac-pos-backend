@@ -8,6 +8,7 @@ umask 077
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MIGRATIONS="${ROOT}/src/main/resources/db/migration"
 
+: "${DB_URL:?Set the expected application database JDBC URL for target matching}"
 : "${FLYWAY_URL:?Set the migration JDBC URL only in the isolated job}"
 : "${FLYWAY_USER:?Set the separate migration account only in the isolated job}"
 : "${FLYWAY_PASSWORD:?Set the migration password only in the isolated job}"
@@ -16,7 +17,7 @@ if [[ "${FLYWAY_URL}" != jdbc:postgresql://* ]]; then
   echo "Flyway URL must use JDBC PostgreSQL" >&2
   exit 2
 fi
-if [[ -n "${DB_URL:-}" && "${FLYWAY_URL}" != "${DB_URL}" ]]; then
+if [[ "${FLYWAY_URL}" != "${DB_URL}" ]]; then
   echo "Flyway and runtime database URLs must match" >&2
   exit 2
 fi
