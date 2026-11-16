@@ -28,9 +28,11 @@ Flyway V11: `pos_sale_provider_reference_vault`.
   binding ID, merchant/store/terminal, sale key, ACQUIRER/TMS type, verified
   issuer and immutable V10 reference HMAC. Any scope/issuer/HMAC substitution
   fails authentication even if DB access is compromised.
-- Immutable insert-only record with `ON CONFLICT (binding_id) DO NOTHING`.
-  On duplicate, decrypt the existing row and ensure it is the SAME verified
-  reference. No blind overwrite, no automatic deletion/TTL.
+- Application-level insert-only record with `ON CONFLICT (binding_id) DO
+  NOTHING`. On duplicate, decrypt the existing row and verify it is the SAME
+  reference. No blind overwrite, no automatic deletion/TTL. **Database-wide
+  immutability still requires restricted UPDATE/DELETE privileges or a trigger
+  before production**; INSERT-only application logic is not a DB privilege.
 - The key is an exactly 32-byte Base64-decoded **server-side secret**.
   The key is never logged, embedded in mobile code or saved in PostgreSQL.
 
@@ -84,15 +86,19 @@ feature until a real approved provider-signed verifier exists: the default
   actual encrypted row round trip, duplicate, merchant isolation,
   audit-and-vault transaction rollback.
 
-Do not mark the latest PR code verified until its OWN full Java 25 /
-PostgreSQL 16 Testcontainers CI has passed.
+Verified code commit `8536e9a6660c30a427887b2f380b5f9887184a41` on
+[GitHub Actions #43837767459](https://github.com/kemallaydn/fac-pos-backend/actions/runs/43837767459):
+**173 tests, 0 failures, 0 errors, 0 skipped; Java25 BUILD SUCCESS;
+PostgreSQL16 Flyway V1-V11 PASS.** A subsequent documentation-only commit
+requires its own CI to establish exact-head verification.
 
 ## Explicit operational blockers
 
 1. No trusted real-world provider attestation, vendor reference, verified
    card-acquiring or TMS status protocol yet. No vendor I/O in this PR.
 2. The AES key version is **v1 only**. Implement audited rewrapping, separate
-   key-rotation schedule, key backup and lost-key recovery before production.
+   key-rotation schedule, key backup, lost-key recovery and restrictive DB
+   UPDATE/DELETE privileges or immutable-row triggers before production.
 3. Server may hold the clear reference briefly while a future trusted adapter
    queries the provider. Strict limits on logs, telemetry and provider
    credentials are mandatory.
