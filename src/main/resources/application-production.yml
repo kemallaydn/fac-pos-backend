@@ -1,0 +1,22 @@
+# Explicit SPRING_PROFILES_ACTIVE=production deployment profile.
+# Migrator credentials MUST NOT be exposed to the application process.
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_APP_USER}
+    password: ${DB_APP_PASSWORD}
+  flyway:
+    # Migrations are applied by a separate, security-approved job.
+    # Keeping Flyway off prevents the runtime JVM from ever needing a
+    # privileged migration username/password.
+    enabled: false
+  jpa:
+    hibernate:
+      ddl-auto: validate
+
+fac:
+  pos:
+    security:
+      # Fail startup if the effective runtime DB user can alter immutable
+      # provider evidence/policy records or bypass ownership restrictions.
+      evidence-db-role-preflight-enabled: true
