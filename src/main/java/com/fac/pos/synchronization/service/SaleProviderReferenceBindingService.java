@@ -42,6 +42,7 @@ public class SaleProviderReferenceBindingService {
     private final SaleProviderReferenceBindingRepository bindings;
     private final ProviderReferenceAttestation attestation;
     private final PosAuditService audit;
+    private final ProviderReferenceVault vault;
     private final boolean enabled;
     private final byte[] hmacKey;
     private final Clock clock;
@@ -52,22 +53,25 @@ public class SaleProviderReferenceBindingService {
             SaleIdempotencyKeyRepository saleKeys,
             SaleProviderReferenceBindingRepository bindings,
             ProviderReferenceAttestation attestation, PosAuditService audit,
+            ProviderReferenceVault vault,
             @Value("${fac.pos.sales.provider-reference-binding-enabled:false}") boolean enabled,
             @Value("${fac.pos.sales.provider-reference-hmac-key:}") String hmacKeyBase64) {
-        this(authorization, saleKeys, bindings, attestation, audit, enabled,
+        this(authorization, saleKeys, bindings, attestation, audit, vault, enabled,
             hmacKeyBase64, Clock.systemUTC());
     }
 
     SaleProviderReferenceBindingService(PosAuthorizationService authorization,
             SaleIdempotencyKeyRepository saleKeys,
             SaleProviderReferenceBindingRepository bindings,
-            ProviderReferenceAttestation attestation, PosAuditService audit, boolean enabled,
+            ProviderReferenceAttestation attestation, PosAuditService audit,
+            ProviderReferenceVault vault, boolean enabled,
             String hmacKeyBase64, Clock clock) {
         this.authorization = Objects.requireNonNull(authorization);
         this.saleKeys = Objects.requireNonNull(saleKeys);
         this.bindings = Objects.requireNonNull(bindings);
         this.attestation = Objects.requireNonNull(attestation);
         this.audit = Objects.requireNonNull(audit);
+        this.vault = Objects.requireNonNull(vault);
         this.enabled = enabled;
         this.clock = Objects.requireNonNull(clock);
         this.hmacKey = decodeKey(hmacKeyBase64);
@@ -144,9 +148,17 @@ public class SaleProviderReferenceBindingService {
                 || !proof.evidenceSha256().equals(stored.getEvidenceSha256())) {
             throw new ProviderReferenceConflictException();
         }
+        // Vault + binding + immutable audits MUST be in the same transaction.
+        // When escrow is enabled, even an existing HMAC-only anchor can be
+        // upgraded ONLY after fresh provider verification of the same reference.
+        boolean vaulted = vault.storeIfEnabled(stored, proof.reference());
         if (inserted == 1) {
             audit.record(merchantId, storeId, terminalId, actor.userId(),
                 "PROVIDER_REFERENCE_ATTESTED", stored.getId(), null);
+        }
+        if (vaulted) {
+            audit.record(merchantId, storeId, terminalId, actor.userId(),
+                "PROVIDER_REFERENCE_VAULTED", stored.getId(), null);
         }
         return new Binding(stored.getId(), sale.getId(), kind, proof.issuer(), inserted == 0);
     }
