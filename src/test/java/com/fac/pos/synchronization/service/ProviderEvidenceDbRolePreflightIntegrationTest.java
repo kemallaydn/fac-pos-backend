@@ -48,14 +48,16 @@ class ProviderEvidenceDbRolePreflightIntegrationTest {
                     pos_sale_provider_reference_vault_versions,
                     pos_provider_reference_write_policy,
                     pos_provider_v2_integrity_audit_events
-                TO """ + RESTRICTED_ROLE);
+                TO %s
+                """.formatted(RESTRICTED_ROLE));
             statement.execute("""
                 GRANT INSERT ON TABLE
                     pos_sale_provider_reference_bindings,
                     pos_sale_provider_reference_vault,
                     pos_sale_provider_reference_vault_versions,
                     pos_provider_v2_integrity_audit_events
-                TO """ + RESTRICTED_ROLE);
+                TO %s
+                """.formatted(RESTRICTED_ROLE));
         }
 
         JdbcTemplate restrictedJdbc = new JdbcTemplate(new DriverManagerDataSource(
