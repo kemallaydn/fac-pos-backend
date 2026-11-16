@@ -40,3 +40,5 @@ Every implementation PR updates PROJECT_STATUS.md with commit, exact run/test ev
 - [ ] POS-BE-007J: CI runtime MVC route inventory and active-JWT unimplemented financial POST denial, stacked on PR #28. New branch CI PENDING; no new financial route. `docs/HTTP_ATTACK_SURFACE_GATE.md`.
 
 - [ ] POS-BE-007K: opt-in effective least-privilege PostgreSQL runtime role startup guard for V10–V14 evidence, backed by real limited-role Testcontainers integration. Stacked on PR #29; parent CI #43969615066 PASS (243 tests), new branch CI pending. `docs/EVIDENCE_DB_ROLE_PREFLIGHT.md`; no production grants changed.
+
+- [ ] POS-BE-007L: production app profile disables Flyway and requires restricted DB_APP_USER; isolated `scripts/run-production-flyway.sh` uses separate migration-only secrets; actual PostgreSQL16 + Spring production-profile integration, CI PENDING. Stacked on PR #30, documentation `docs/PRODUCTION_DB_MIGRATION_BOUNDARY.md`; no real production grant changes.
