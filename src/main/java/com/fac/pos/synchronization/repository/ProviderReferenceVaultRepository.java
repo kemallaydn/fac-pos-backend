@@ -113,5 +113,38 @@ public class ProviderReferenceVaultRepository {
         return java.util.Objects.requireNonNull(count);
     }
 
+    /**
+     * One SQL snapshot, deployment-wide (all merchants/stores).
+     * Intentionally no raw transaction IDs, vendor references or PII.
+     * Do NOT expose this method via a merchant-scoped HTTP endpoint.
+     */
+    public GlobalCutoverSnapshot globalCutoverSnapshot() {
+        var items = jdbc.query("""
+            SELECT p.v1_writes_allowed,
+              (SELECT count(*) FROM pos_sale_provider_reference_vault v1
+                 WHERE NOT EXISTS (
+                   SELECT 1 FROM pos_sale_provider_reference_vault_versions v2
+                   WHERE v2.binding_id = v1.binding_id AND v2.key_version = 2)),
+              (SELECT count(*) FROM pos_sale_provider_reference_vault_versions
+                 WHERE key_version = 2),
+              (SELECT count(*) FROM pos_sale_provider_reference_bindings b
+                 WHERE NOT EXISTS (SELECT 1 FROM pos_sale_provider_reference_vault v1
+                                    WHERE v1.binding_id = b.id)
+                   AND NOT EXISTS (SELECT 1 FROM pos_sale_provider_reference_vault_versions v2
+                                    WHERE v2.binding_id = b.id))
+            FROM pos_provider_reference_write_policy p
+            WHERE p.singleton_id = 1
+            """, (rs, row) -> new GlobalCutoverSnapshot(rs.getBoolean(1),
+                rs.getLong(2), rs.getLong(3), rs.getLong(4)));
+        if (items.size() != 1) {
+            throw new IllegalStateException("Provider reference write policy is missing");
+        }
+        return items.getFirst();
+    }
+
+    public record GlobalCutoverSnapshot(boolean v1WritesAllowed,
+            long v1OnlyReferences, long versionTwoReferences,
+            long verifiedWithoutEscrow) {}
+
     public record Envelope(int keyVersion, Sealed sealed) {}
 }
