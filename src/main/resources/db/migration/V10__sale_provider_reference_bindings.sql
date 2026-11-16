@@ -9,7 +9,7 @@ CREATE TABLE pos_sale_provider_reference_bindings (
     sale_key_id uuid NOT NULL,
     provider_kind varchar(24) NOT NULL,
     provider_issuer varchar(100) NOT NULL,
-    reference_sha256 varchar(64) NOT NULL,
+    reference_hmac_sha256 varchar(64) NOT NULL,
     evidence_sha256 varchar(64) NOT NULL,
     verified_at timestamptz NOT NULL,
     registered_by_user_id uuid NOT NULL REFERENCES pos_users(id),
@@ -20,13 +20,13 @@ CREATE TABLE pos_sale_provider_reference_bindings (
     CONSTRAINT uk_pos_provider_reference_sale_kind
         UNIQUE (merchant_id, sale_key_id, provider_kind),
     CONSTRAINT uk_pos_provider_reference_issuer_digest
-        UNIQUE (merchant_id, provider_kind, provider_issuer, reference_sha256),
+        UNIQUE (merchant_id, provider_kind, provider_issuer, reference_hmac_sha256),
     CONSTRAINT ck_pos_provider_reference_kind CHECK (provider_kind IN ('ACQUIRER','TMS')),
     CONSTRAINT ck_pos_provider_reference_issuer CHECK (
         provider_issuer ~ '^[A-Za-z0-9._:-]{1,100}$'
     ),
     CONSTRAINT ck_pos_provider_reference_digest CHECK (
-        reference_sha256 ~ '^[0-9a-f]{64}$'
+        reference_hmac_sha256 ~ '^[0-9a-f]{64}$'
         AND evidence_sha256 ~ '^[0-9a-f]{64}$'
     ),
     CONSTRAINT ck_pos_provider_reference_time CHECK (verified_at <= created_at)
