@@ -151,7 +151,7 @@ public class SaleProviderReferenceBindingService {
         // Vault + binding + immutable audits MUST be in the same transaction.
         // When escrow is enabled, even an existing HMAC-only anchor can be
         // upgraded ONLY after fresh provider verification of the same reference.
-        boolean vaulted = vault.storeIfEnabled(stored, proof.reference());
+        boolean vaulted = vault.storeIfEnabled(stored, proof.reference(), actor.userId());
         if (inserted == 1) {
             audit.record(merchantId, storeId, terminalId, actor.userId(),
                 "PROVIDER_REFERENCE_ATTESTED", stored.getId(), null);
