@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.dao.DataAccessException;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -47,6 +48,9 @@ class ProviderReferenceVaultIntegrationTest {
         registry.add("fac.pos.sales.provider-reference-vault-key-v1", () ->
             Base64.getEncoder().encodeToString(
                 "0123456789abcdef0123456789abcdef".getBytes(StandardCharsets.UTF_8)));
+        registry.add("fac.pos.sales.provider-reference-vault-key-v2", () ->
+            Base64.getEncoder().encodeToString(
+                "fedcba9876543210fedcba9876543210".getBytes(StandardCharsets.UTF_8)));
     }
 
     @Autowired JdbcTemplate jdbc;
@@ -86,6 +90,73 @@ class ProviderReferenceVaultIntegrationTest {
         var binding = bindings.findByMerchantIdAndSaleKeyIdAndProviderKind(
             merchant, saleKey, Kind.TMS).orElseThrow();
         return new Scope(binding, merchant, store, terminal, user);
+    }
+
+    @Test
+    @Transactional
+    void v12RewrapCreatesSeparateV2CiphertextWithoutChangingOriginalV1() {
+        Scope scope = seed();
+        String original = "TMS-V1-REF-UNCHANGED";
+        assertTrue(vault.storeIfEnabled(scope.binding, original));
+        var before = sealedRepository.findScoped(scope.binding.getId(), scope.merchant,
+            scope.store, scope.terminal, scope.binding.getSaleKeyId(), Kind.TMS).orElseThrow();
+
+        assertTrue(vault.rewrapVersionTwo(scope.binding, scope.user));
+        assertFalse(vault.rewrapVersionTwo(scope.binding, scope.user));
+        assertEquals(original, vault.resolveForTrustedInquiry(scope.binding));
+
+        var after = sealedRepository.findScoped(scope.binding.getId(), scope.merchant,
+            scope.store, scope.terminal, scope.binding.getSaleKeyId(), Kind.TMS).orElseThrow();
+        var v2 = sealedRepository.findVersionTwoScoped(scope.binding.getId(), scope.merchant,
+            scope.store, scope.terminal, scope.binding.getSaleKeyId(), Kind.TMS).orElseThrow();
+
+        assertEquals(1, before.keyVersion());
+        assertEquals(1, after.keyVersion());
+        assertEquals(2, v2.keyVersion());
+        assertArrayEquals(before.sealed().nonce(), after.sealed().nonce());
+        assertArrayEquals(before.sealed().ciphertext(), after.sealed().ciphertext());
+        assertFalse(java.util.Arrays.equals(after.sealed().ciphertext(), v2.sealed().ciphertext()));
+        assertEquals(1, jdbc.queryForObject(
+            "SELECT count(*) FROM pos_sale_provider_reference_vault_versions WHERE binding_id = ?",
+            Integer.class, scope.binding.getId()));
+    }
+
+    @Test
+    void v10V11V12EvidenceRejectsDirectUpdateAndDeleteAtDatabaseLevel() {
+        TransactionTemplate tx = new TransactionTemplate(txManager);
+        Scope scope = tx.execute(status -> {
+            Scope s = seed();
+            assertTrue(vault.storeIfEnabled(s.binding, "TMS-IMMUTABLE-EVIDENCE"));
+            assertTrue(vault.rewrapVersionTwo(s.binding, s.user));
+            return s;
+        });
+
+        assertThrows(DataAccessException.class, () -> jdbc.update(
+            "UPDATE pos_sale_provider_reference_bindings SET provider_issuer = provider_issuer WHERE id = ?",
+            scope.binding.getId()));
+        assertThrows(DataAccessException.class, () -> jdbc.update(
+            "DELETE FROM pos_sale_provider_reference_vault WHERE binding_id = ?",
+            scope.binding.getId()));
+        assertThrows(DataAccessException.class, () -> jdbc.update(
+            "UPDATE pos_sale_provider_reference_vault_versions SET nonce = nonce WHERE binding_id = ?",
+            scope.binding.getId()));
+        assertEquals(1, jdbc.queryForObject(
+            "SELECT count(*) FROM pos_sale_provider_reference_vault_versions WHERE binding_id = ?",
+            Integer.class, scope.binding.getId()));
+    }
+
+    @Test
+    @Transactional
+    void v12ScopeForeignKeyRejectsCrossTenantRewrap() {
+        Scope scope = seed();
+        var encrypted = new ProviderReferenceCipherV2(
+            Base64.getEncoder().encodeToString(
+                "fedcba9876543210fedcba9876543210".getBytes(StandardCharsets.UTF_8)))
+            .seal(scope.binding, "TMS-ORIGINAL");
+        assertThrows(DataAccessException.class, () -> sealedRepository.insertVersionTwoIfAbsent(
+            scope.binding.getId(), UUID.randomUUID(), scope.store,
+            scope.terminal, scope.binding.getSaleKeyId(), Kind.TMS,
+            encrypted, scope.user, Instant.now()));
     }
 
     @Test
