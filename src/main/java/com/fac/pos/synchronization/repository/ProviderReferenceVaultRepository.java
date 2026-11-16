@@ -76,5 +76,42 @@ public class ProviderReferenceVaultRepository {
         return rows.stream().findFirst();
     }
 
+    /** Counts for an authorized owner only; no provider IDs returned. */
+    public long countVersionOneMissingV2(UUID merchantId, UUID storeId) {
+        Long count = jdbc.queryForObject("""
+            SELECT count(*) FROM pos_sale_provider_reference_vault v1
+            WHERE v1.merchant_id = ? AND v1.store_id = ?
+              AND NOT EXISTS (
+                SELECT 1 FROM pos_sale_provider_reference_vault_versions v2
+                WHERE v2.binding_id = v1.binding_id AND v2.key_version = 2
+              )
+            """, Long.class, merchantId, storeId);
+        return java.util.Objects.requireNonNull(count);
+    }
+
+    public long countVersionTwo(UUID merchantId, UUID storeId) {
+        Long count = jdbc.queryForObject("""
+            SELECT count(*) FROM pos_sale_provider_reference_vault_versions
+            WHERE merchant_id = ? AND store_id = ? AND key_version = 2
+            """, Long.class, merchantId, storeId);
+        return java.util.Objects.requireNonNull(count);
+    }
+
+    public long countVerifiedWithoutEscrow(UUID merchantId, UUID storeId) {
+        Long count = jdbc.queryForObject("""
+            SELECT count(*) FROM pos_sale_provider_reference_bindings b
+            WHERE b.merchant_id = ? AND b.store_id = ?
+              AND NOT EXISTS (
+                SELECT 1 FROM pos_sale_provider_reference_vault v1
+                WHERE v1.binding_id = b.id
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM pos_sale_provider_reference_vault_versions v2
+                WHERE v2.binding_id = b.id
+              )
+            """, Long.class, merchantId, storeId);
+        return java.util.Objects.requireNonNull(count);
+    }
+
     public record Envelope(int keyVersion, Sealed sealed) {}
 }
