@@ -78,5 +78,14 @@ class ProviderEvidenceDbRolePreflightIntegrationTest {
         ownerJdbc.execute("GRANT TRUNCATE ON pos_provider_v2_integrity_audit_events TO " + RESTRICTED_ROLE);
         assertThrows(IllegalStateException.class, guard::verify,
             "Immutable evidence could be destroyed by TRUNCATE without a trigger");
+
+        ownerJdbc.execute("REVOKE TRUNCATE ON pos_provider_v2_integrity_audit_events FROM " + RESTRICTED_ROLE);
+        assertDoesNotThrow(guard::verify);
+        ownerJdbc.execute("CREATE ROLE pos_evidence_group_owner NOLOGIN");
+        ownerJdbc.execute("ALTER TABLE pos_provider_v2_integrity_audit_events OWNER TO pos_evidence_group_owner");
+        ownerJdbc.execute("GRANT pos_evidence_group_owner TO " + RESTRICTED_ROLE +
+            " WITH INHERIT FALSE, SET TRUE");
+        assertThrows(IllegalStateException.class, guard::verify,
+            "NOINHERIT membership still allows SET ROLE into evidence table owner");
     }
 }
