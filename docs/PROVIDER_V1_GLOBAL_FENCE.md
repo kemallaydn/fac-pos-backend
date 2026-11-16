@@ -111,7 +111,7 @@ operator/customer-facing route. It grants NO V1 key deletion permission.
 - Prior Java25 V1/V2 crypto, tenant FK, authorization and rollback tests
   must continue to pass.
 
-Do not mark the PR verified until the exact branch commit passes CI.
+Code/initial documentation commit `3ec03ac01e87e8056ef6d601b228130edf507ad9` passed [GitHub Actions #43847530760](https://github.com/kemallaydn/fac-pos-backend/actions/runs/43847530760): **217 tests, 0 failures, 0 errors, 0 skipped; Java25 BUILD SUCCESS; PostgreSQL16 Flyway V1–V13 PASS**. Any subsequent documentation commit requires its own head CI verification.
 
 ## Explicitly still blocked
 
