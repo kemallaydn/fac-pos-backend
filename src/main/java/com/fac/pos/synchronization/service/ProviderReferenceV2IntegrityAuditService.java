@@ -81,16 +81,20 @@ public class ProviderReferenceV2IntegrityAuditService {
         // repeatable-read, read-only page transaction and its eventual rollback.
         trail.record(scanId, verifiedIdentityId, afterBindingId,
             ProviderReferenceV2AuditTrail.Outcome.STARTED, pageSize, 0);
+        Page result;
         try {
-            Page result = inspectAuthorizedPage(afterBindingId, pageSize);
-            trail.record(scanId, verifiedIdentityId, afterBindingId,
-                ProviderReferenceV2AuditTrail.Outcome.SUCCEEDED, pageSize, result.examined());
-            return result;
-        } catch (RuntimeException scanOrAuditFailure) {
+            result = inspectAuthorizedPage(afterBindingId, pageSize);
+        } catch (RuntimeException scanFailure) {
             trail.record(scanId, verifiedIdentityId, afterBindingId,
                 ProviderReferenceV2AuditTrail.Outcome.FAILED, pageSize, 0);
             throw integrityFailed();
         }
+        // Outside the scan try/catch: if SUCCEEDED persistence itself fails,
+        // never forge a FAILED scan record for a page that was already read.
+        // The existing STARTED-without-terminal event signals investigation.
+        trail.record(scanId, verifiedIdentityId, afterBindingId,
+            ProviderReferenceV2AuditTrail.Outcome.SUCCEEDED, pageSize, result.examined());
+        return result;
     }
 
     private Page inspectAuthorizedPage(UUID afterBindingId, int pageSize) {
