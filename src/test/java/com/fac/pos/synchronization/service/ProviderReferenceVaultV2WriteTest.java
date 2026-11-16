@@ -101,9 +101,10 @@ class ProviderReferenceVaultV2WriteTest {
     @Test
     void oldV1MismatchRejectsNewV2WithoutWriting() {
         var binding = binding();
+        var existingV1 = new Envelope(1, v1.seal(binding, "ORIGINAL-REF"));
         when(repo.findScoped(binding.getId(), binding.getMerchantId(), binding.getStoreId(),
             binding.getTerminalId(), binding.getSaleKeyId(), Kind.TMS))
-            .thenReturn(Optional.of(new Envelope(1, v1.seal(binding, "ORIGINAL-REF"))));
+            .thenReturn(Optional.of(existingV1));
         var vault = new ProviderReferenceVault(v1, v2, repo, true, 2, clock);
         assertThrows(ProviderReferenceConflictException.class,
             () -> vault.storeIfEnabled(binding, "FORGED-REF", actor));
@@ -114,9 +115,10 @@ class ProviderReferenceVaultV2WriteTest {
     @Test
     void V1LegacyRecordWithoutOriginalKeyFailsClosed() {
         var binding = binding();
+        var existingV1 = new Envelope(1, v1.seal(binding, "OLD-REF"));
         when(repo.findScoped(binding.getId(), binding.getMerchantId(), binding.getStoreId(),
             binding.getTerminalId(), binding.getSaleKeyId(), Kind.TMS))
-            .thenReturn(Optional.of(new Envelope(1, v1.seal(binding, "OLD-REF"))));
+            .thenReturn(Optional.of(existingV1));
         var noV1Key = new ProviderReferenceVault(
             new ProviderReferenceCipher(""), v2, repo, true, 2, clock);
         assertThrows(IllegalStateException.class,
