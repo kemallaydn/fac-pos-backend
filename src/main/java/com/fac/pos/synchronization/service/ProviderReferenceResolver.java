@@ -37,14 +37,7 @@ public class ProviderReferenceResolver {
             SaleProviderReferenceBindingRepository bindings,
             ProviderReferenceVault vault,
             @Value("${fac.pos.sales.provider-reference-resolution-enabled:false}") boolean enabled) {
-        this(authorization, cases, saleKeys, bindings, vault, enabled);
-    }
 
-    ProviderReferenceResolver(PosAuthorizationService authorization,
-            SaleReconciliationCaseRepository cases,
-            SaleIdempotencyKeyRepository saleKeys,
-            SaleProviderReferenceBindingRepository bindings,
-            ProviderReferenceVault vault, boolean enabled) {
         this.authorization = Objects.requireNonNull(authorization);
         this.cases = Objects.requireNonNull(cases);
         this.saleKeys = Objects.requireNonNull(saleKeys);
