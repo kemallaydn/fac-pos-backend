@@ -49,6 +49,9 @@ class ProviderReferenceV1WriteFenceIntegrationTest {
         registry.add("fac.pos.sales.provider-reference-vault-key-v2", () ->
             Base64.getEncoder().encodeToString(
                 "fedcba9876543210fedcba9876543210".getBytes(StandardCharsets.UTF_8)));
+        registry.add("fac.pos.sales.provider-v2-integrity-audit-hmac-key", () ->
+            Base64.getEncoder().encodeToString(
+                "a1b2c3d4e5f67890a1b2c3d4e5f67890".getBytes(StandardCharsets.UTF_8)));
     }
 
     @Autowired JdbcTemplate jdbc;
@@ -60,6 +63,7 @@ class ProviderReferenceV1WriteFenceIntegrationTest {
     @Autowired ProviderReferenceCipherV2 v2Cipher;
     @Autowired ProviderReferenceAuditAuthority defaultSecurityAuditAuthority;
     @Autowired ProviderReferenceV2IntegrityAuditService configuredIntegrityAudit;
+    @Autowired ProviderReferenceV2AuditTrail auditTrail;
 
     private record Scope(SaleProviderReferenceBinding binding, UUID merchant,
                          UUID store, UUID terminal, UUID actor) {}
@@ -123,7 +127,7 @@ class ProviderReferenceV1WriteFenceIntegrationTest {
         ProviderReferenceAuditAuthority securityOfficer =
             org.mockito.Mockito.mock(ProviderReferenceAuditAuthority.class);
         var auditor = new ProviderReferenceV2IntegrityAuditService(
-            securityOfficer, repository, bindingRepository, v2Cipher, true);
+            securityOfficer, repository, bindingRepository, v2Cipher, auditTrail, true);
 
         var firstPage = auditor.inspectPage("verified-security-officer", null, 1);
         assertEquals(1, firstPage.examined());
@@ -155,7 +159,7 @@ class ProviderReferenceV1WriteFenceIntegrationTest {
         ProviderReferenceAuditAuthority securityOfficer =
             org.mockito.Mockito.mock(ProviderReferenceAuditAuthority.class);
         var auditor = new ProviderReferenceV2IntegrityAuditService(
-            securityOfficer, repository, bindingRepository, otherKey, true);
+            securityOfficer, repository, bindingRepository, otherKey, auditTrail, true);
         var error = assertThrows(IllegalStateException.class,
             () -> auditor.inspectPage("verified-security-officer", null, 10));
         assertEquals("Provider V2 integrity verification failed", error.getMessage());
