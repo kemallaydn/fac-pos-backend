@@ -52,6 +52,8 @@ fac:
       provider-reference-vault-key-v2: ${FAC_POS_PROVIDER_REFERENCE_VAULT_KEY_V2:}
       # Default V1: V2 writes require explicit rollout and a server-owned V2 key.
       provider-reference-vault-write-version: ${FAC_POS_PROVIDER_REFERENCE_VAULT_WRITE_VERSION:1}
+      # Internal read-only per-store inventory, OWNER only; never authorizes global key retirement.
+      provider-reference-readiness-enabled: ${FAC_POS_PROVIDER_REFERENCE_READINESS_ENABLED:false}
       provider-reference-rotation-enabled: ${FAC_POS_PROVIDER_REFERENCE_ROTATION_ENABLED:false}
       # Separately gated server-internal read-only reference resolution.
       provider-reference-resolution-enabled: ${FAC_POS_PROVIDER_REFERENCE_RESOLUTION_ENABLED:false}
