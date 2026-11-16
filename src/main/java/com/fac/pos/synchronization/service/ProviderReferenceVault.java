@@ -78,6 +78,14 @@ public class ProviderReferenceVault {
     boolean storeIfEnabled(SaleProviderReferenceBinding binding, String verifiedReference,
             java.util.UUID verifiedActorUserId) {
         if (!enabled) return false;
+        // Fail before any repository access when no decryption key is
+        // available. V2 writes always require the V2 key, even if V1 exists.
+        if (!cipher.available() && !cipherV2.available()) {
+            throw new IllegalStateException("Provider vault key unavailable");
+        }
+        if (writeVersion == 2 && !cipherV2.available()) {
+            throw new IllegalStateException("Provider vault V2 key unavailable");
+        }
         requireValidBinding(binding);
 
         // Check V2 FIRST regardless of write mode. Rolling back configuration
