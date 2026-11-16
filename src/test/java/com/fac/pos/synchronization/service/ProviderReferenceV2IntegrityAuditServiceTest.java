@@ -181,6 +181,23 @@ class ProviderReferenceV2IntegrityAuditServiceTest {
     }
 
     @Test
+    void successAuditPersistenceFailureNeverInventsFailedScanResult() {
+        when(vault.listVersionTwoAuditPage(null, 2)).thenReturn(List.of(row()));
+        when(bindings.findAllById(List.of(id))).thenReturn(List.of(binding));
+        when(cipher.open(binding, sealed)).thenReturn("VERIFIED-REFERENCE");
+        doThrow(new IllegalStateException("audit database unavailable")).when(trail)
+            .record(any(UUID.class), eq("verified-auditor"), isNull(),
+                eq(ProviderReferenceV2AuditTrail.Outcome.SUCCEEDED), eq(1), eq(1));
+
+        assertThrows(IllegalStateException.class,
+            () -> audit(true).inspectPage("verified-auditor", null, 1));
+        verify(trail).record(any(UUID.class), eq("verified-auditor"), isNull(),
+            eq(ProviderReferenceV2AuditTrail.Outcome.STARTED), eq(1), eq(0));
+        verify(trail, never()).record(any(UUID.class), eq("verified-auditor"), isNull(),
+            eq(ProviderReferenceV2AuditTrail.Outcome.FAILED), anyInt(), anyInt());
+    }
+
+    @Test
     void corruptV2CiphertextRecordsFailureAfterStart() {
         when(vault.listVersionTwoAuditPage(null, 3)).thenReturn(List.of(row()));
         when(bindings.findAllById(List.of(id))).thenReturn(List.of(binding));
