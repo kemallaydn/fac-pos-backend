@@ -58,6 +58,8 @@ class ProviderReferenceV1WriteFenceIntegrationTest {
     @Autowired ProviderReferenceVault v1Writer;
     @Autowired ProviderReferenceCipher v1Cipher;
     @Autowired ProviderReferenceCipherV2 v2Cipher;
+    @Autowired ProviderReferenceAuditAuthority defaultSecurityAuditAuthority;
+    @Autowired ProviderReferenceV2IntegrityAuditService configuredIntegrityAudit;
 
     private record Scope(SaleProviderReferenceBinding binding, UUID merchant,
                          UUID store, UUID terminal, UUID actor) {}
@@ -100,6 +102,14 @@ class ProviderReferenceV1WriteFenceIntegrationTest {
                    changed_at = now()
              WHERE singleton_id = 1
             """);
+    }
+
+    @Test
+    void actualSpringDefaultSecurityAuthorityAndFeatureGateRejectGlobalAudit() {
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            () -> defaultSecurityAuditAuthority.requireSecurityAuditor("merchant-owner"));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            () -> configuredIntegrityAudit.inspectPage("merchant-owner", null, 10));
     }
 
     @Test
