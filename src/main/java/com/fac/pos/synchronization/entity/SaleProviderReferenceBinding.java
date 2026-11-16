@@ -50,7 +50,7 @@ public class SaleProviderReferenceBinding {
     public UUID getSaleKeyId() { return saleKeyId; }
     public ProviderReferenceAttestation.Kind getProviderKind() { return providerKind; }
     public String getProviderIssuer() { return providerIssuer; }
-    public String getReferenceHmacSha256() { return referenceSha256; }
+    public String getReferenceHmacSha256() { return referenceHmacSha256; }
     public String getEvidenceSha256() { return evidenceSha256; }
     public Instant getVerifiedAt() { return verifiedAt; }
     public UUID getRegisteredByUserId() { return registeredByUserId; }
