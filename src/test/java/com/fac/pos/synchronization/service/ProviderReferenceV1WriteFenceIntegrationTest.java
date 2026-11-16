@@ -18,6 +18,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataAccessException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -64,6 +66,7 @@ class ProviderReferenceV1WriteFenceIntegrationTest {
     @Autowired ProviderReferenceAuditAuthority defaultSecurityAuditAuthority;
     @Autowired ProviderReferenceV2IntegrityAuditService configuredIntegrityAudit;
     @Autowired ProviderReferenceV2AuditTrail auditTrail;
+    @Autowired PlatformTransactionManager txManager;
 
     private record Scope(SaleProviderReferenceBinding binding, UUID merchant,
                          UUID store, UUID terminal, UUID actor) {}
@@ -164,6 +167,67 @@ class ProviderReferenceV1WriteFenceIntegrationTest {
             () -> auditor.inspectPage("verified-security-officer", null, 10));
         assertEquals("Provider V2 integrity verification failed", error.getMessage());
         assertFalse(error.getMessage().contains("CANNOT-DECRYPT"));
+    }
+
+    @Test
+    void v14JournalUsesHmacAndRejectsUpdateDeleteAtSqlLevel() {
+        UUID scan = UUID.randomUUID();
+        String caller = "security-officer-internal-identity-98765";
+        assertTrue(auditTrail.available());
+        auditTrail.record(scan, caller, UUID.randomUUID(),
+            ProviderReferenceV2AuditTrail.Outcome.STARTED, 5, 0);
+        auditTrail.record(scan, caller, null,
+            ProviderReferenceV2AuditTrail.Outcome.SUCCEEDED, 5, 3);
+
+        var events = jdbc.queryForList("""
+            SELECT actor_hmac_sha256, identity_verified, outcome, page_size, examined
+            FROM pos_provider_v2_integrity_audit_events WHERE scan_id = ?
+            ORDER BY created_at, outcome
+            """, scan);
+        assertEquals(2, events.size());
+        String first = (String) events.get(0).get("actor_hmac_sha256");
+        String second = (String) events.get(1).get("actor_hmac_sha256");
+        assertEquals(first, second);
+        assertTrue(first.matches("[0-9a-f]{64}"));
+        assertNotEquals(caller, first);
+        assertTrue(events.stream().allMatch(e -> Boolean.TRUE.equals(e.get("identity_verified"))));
+        assertTrue(events.stream().anyMatch(e -> "STARTED".equals(e.get("outcome"))));
+        assertTrue(events.stream().anyMatch(e -> "SUCCEEDED".equals(e.get("outcome"))));
+        assertThrows(DataAccessException.class, () -> jdbc.update(
+            "UPDATE pos_provider_v2_integrity_audit_events SET examined = 0 WHERE scan_id = ?", scan));
+        assertThrows(DataAccessException.class, () -> jdbc.update(
+            "DELETE FROM pos_provider_v2_integrity_audit_events WHERE scan_id = ?", scan));
+        assertEquals(2L, jdbc.queryForObject(
+            "SELECT count(*) FROM pos_provider_v2_integrity_audit_events WHERE scan_id = ?",
+            Long.class, scan));
+    }
+
+    @Test
+    void v14AuditEventsSurviveUnrelatedPageTransactionRollback() {
+        UUID scan = UUID.randomUUID();
+        TransactionTemplate tx = new TransactionTemplate(txManager);
+        assertThrows(IllegalStateException.class, () -> tx.executeWithoutResult(ignored -> {
+            auditTrail.record(scan, "verified-security-identity", null,
+                ProviderReferenceV2AuditTrail.Outcome.STARTED, 1, 0);
+            throw new IllegalStateException("simulate outer page rollback");
+        }));
+        assertEquals(1L, jdbc.queryForObject(
+            "SELECT count(*) FROM pos_provider_v2_integrity_audit_events WHERE scan_id = ?",
+            Long.class, scan));
+    }
+
+    @Test
+    void v14DeniedEventNeverClaimsVerifiedIdentity() {
+        UUID scan = UUID.randomUUID();
+        auditTrail.record(scan, "unverified-request-claim", null,
+            ProviderReferenceV2AuditTrail.Outcome.DENIED, 9, 0);
+        Boolean verified = jdbc.queryForObject(
+            "SELECT identity_verified FROM pos_provider_v2_integrity_audit_events WHERE scan_id = ?",
+            Boolean.class, scan);
+        assertFalse(Boolean.TRUE.equals(verified));
+        assertThrows(IllegalArgumentException.class, () ->
+            auditTrail.record(UUID.randomUUID(), "claim", null,
+                ProviderReferenceV2AuditTrail.Outcome.DENIED, 9, 1));
     }
 
     @Test
