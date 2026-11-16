@@ -42,13 +42,18 @@ class ProviderReferenceVaultTest {
     @Test
     void storesOnceAndResolvesExactTrustedReference() {
         var binding = binding();
+        // Read mock properties BEFORE matcher registration: invoking mock
+        // getters between eq(...) calls corrupts Mockito's matcher stack.
+        UUID id = binding.getId();
+        UUID merchant = binding.getMerchantId();
+        UUID store = binding.getStoreId();
+        UUID terminal = binding.getTerminalId();
+        UUID sale = binding.getSaleKeyId();
         var saved = new AtomicReference<Envelope>();
-        when(repo.findScoped(binding.getId(), binding.getMerchantId(), binding.getStoreId(),
-            binding.getTerminalId(), binding.getSaleKeyId(), Kind.ACQUIRER))
+        when(repo.findScoped(id, merchant, store, terminal, sale, Kind.ACQUIRER))
             .thenAnswer(ignored -> Optional.ofNullable(saved.get()));
-        when(repo.insertIfAbsent(eq(binding.getId()), eq(binding.getMerchantId()),
-            eq(binding.getStoreId()), eq(binding.getTerminalId()), eq(binding.getSaleKeyId()),
-            eq(Kind.ACQUIRER), any(), eq(now)))
+        when(repo.insertIfAbsent(eq(id), eq(merchant), eq(store), eq(terminal),
+            eq(sale), eq(Kind.ACQUIRER), any(), eq(now)))
             .thenAnswer(invocation -> {
                 saved.set(new Envelope(1, invocation.getArgument(6)));
                 return 1;
