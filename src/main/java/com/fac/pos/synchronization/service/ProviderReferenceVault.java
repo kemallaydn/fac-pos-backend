@@ -18,27 +18,37 @@ import org.springframework.stereotype.Component;
 @Component
 public class ProviderReferenceVault {
     private final ProviderReferenceCipher cipher;
+    private final ProviderReferenceCipherV2 cipherV2;
     private final ProviderReferenceVaultRepository repository;
     private final boolean enabled;
     private final Clock clock;
 
     @Autowired
     public ProviderReferenceVault(ProviderReferenceCipher cipher,
+            ProviderReferenceCipherV2 cipherV2,
             ProviderReferenceVaultRepository repository,
             @Value("${fac.pos.sales.provider-reference-vault-enabled:false}") boolean enabled) {
-        this(cipher, repository, enabled, Clock.systemUTC());
+        this(cipher, cipherV2, repository, enabled, Clock.systemUTC());
+    }
+
+    // Legacy unit fixtures exercise the deliberately unchanged V1 behavior.
+    ProviderReferenceVault(ProviderReferenceCipher cipher,
+            ProviderReferenceVaultRepository repository, boolean enabled, Clock clock) {
+        this(cipher, new ProviderReferenceCipherV2(""), repository, enabled, clock);
     }
 
     ProviderReferenceVault(ProviderReferenceCipher cipher,
+            ProviderReferenceCipherV2 cipherV2,
             ProviderReferenceVaultRepository repository, boolean enabled, Clock clock) {
         this.cipher = Objects.requireNonNull(cipher);
+        this.cipherV2 = Objects.requireNonNull(cipherV2);
         this.repository = Objects.requireNonNull(repository);
         this.enabled = enabled;
         this.clock = Objects.requireNonNull(clock);
     }
 
     public boolean available() {
-        return enabled && cipher.available();
+        return enabled && (cipher.available() || cipherV2.available());
     }
 
     /**
@@ -83,12 +93,78 @@ public class ProviderReferenceVault {
     String resolveForTrustedInquiry(SaleProviderReferenceBinding binding) {
         if (!available()) throw new IllegalStateException("Provider vault unavailable");
         requireValidBinding(binding);
-        var entry = repository.findScoped(binding.getId(), binding.getMerchantId(),
+        var v2 = repository.findVersionTwoScoped(binding.getId(), binding.getMerchantId(),
+            binding.getStoreId(), binding.getTerminalId(), binding.getSaleKeyId(),
+            binding.getProviderKind());
+        if (v2.isPresent()) {
+            // Never fall back to V1 if a V2 row is corrupted, unreadable or
+            // the V2 key has been lost: that would hide integrity problems.
+            if (v2.get().keyVersion() != 2 || !cipherV2.available()) {
+                throw new IllegalStateException("Provider vault V2 unavailable");
+            }
+            return cipherV2.open(binding, v2.get().sealed());
+        }
+
+        var v1 = repository.findScoped(binding.getId(), binding.getMerchantId(),
             binding.getStoreId(), binding.getTerminalId(), binding.getSaleKeyId(),
             binding.getProviderKind()).orElseThrow(
                 () -> new IllegalStateException("Provider vault record not found"));
-        if (entry.keyVersion() != 1) throw new IllegalStateException("Unknown provider vault key version");
-        return cipher.open(binding, entry.sealed());
+        if (v1.keyVersion() != 1) throw new IllegalStateException("Unknown provider vault key version");
+        return cipher.open(binding, v1.sealed());
+    }
+
+    /**
+     * Server-internal, owner-authorized, atomic append-only V1 -> V2 rewrap.
+     * Never modifies the original V1 row or the HMAC attestation binding.
+     * The caller MUST audit a successful append in the same transaction.
+     */
+    boolean rewrapVersionTwo(SaleProviderReferenceBinding binding,
+            java.util.UUID authorizedActorId) {
+        if (!enabled || !cipher.available() || !cipherV2.available()) {
+            throw new IllegalStateException("Both provider vault keys are required for rewrap");
+        }
+        requireValidBinding(binding);
+        Objects.requireNonNull(authorizedActorId, "Authorized actor required");
+        var v1 = repository.findScoped(binding.getId(), binding.getMerchantId(),
+            binding.getStoreId(), binding.getTerminalId(), binding.getSaleKeyId(),
+            binding.getProviderKind()).orElseThrow(
+                () -> new IllegalStateException("Original V1 escrow record is required"));
+        if (v1.keyVersion() != 1) throw new IllegalStateException("Unexpected V1 key version");
+        String original = cipher.open(binding, v1.sealed());
+
+        var existing = repository.findVersionTwoScoped(binding.getId(), binding.getMerchantId(),
+            binding.getStoreId(), binding.getTerminalId(), binding.getSaleKeyId(),
+            binding.getProviderKind());
+        if (existing.isPresent()) {
+            verifyV2Matches(binding, existing.get(), original);
+            return false;
+        }
+
+        var rewrapped = cipherV2.seal(binding, original);
+        int inserted = repository.insertVersionTwoIfAbsent(binding.getId(),
+            binding.getMerchantId(), binding.getStoreId(), binding.getTerminalId(),
+            binding.getSaleKeyId(), binding.getProviderKind(), rewrapped,
+            authorizedActorId, clock.instant());
+        if (inserted != 0 && inserted != 1) {
+            throw new IllegalStateException("Provider V2 rewrap persistence failed");
+        }
+        var persisted = repository.findVersionTwoScoped(binding.getId(),
+            binding.getMerchantId(), binding.getStoreId(), binding.getTerminalId(),
+            binding.getSaleKeyId(), binding.getProviderKind()).orElseThrow(
+                () -> new IllegalStateException("V2 rewrap record missing"));
+        verifyV2Matches(binding, persisted, original);
+        return inserted == 1;
+    }
+
+    private void verifyV2Matches(SaleProviderReferenceBinding binding,
+            ProviderReferenceVaultRepository.Envelope v2, String original) {
+        if (v2.keyVersion() != 2) {
+            throw new IllegalStateException("Unexpected provider vault V2 key version");
+        }
+        String actual = cipherV2.open(binding, v2.sealed());
+        if (!MessageDigest.isEqual(digest(actual), digest(original))) {
+            throw new ProviderReferenceConflictException();
+        }
     }
 
     private void assertSameReference(SaleProviderReferenceBinding binding,
