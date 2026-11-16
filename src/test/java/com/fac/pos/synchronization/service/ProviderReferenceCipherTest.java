@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 
 class ProviderReferenceCipherTest {
     private static final String TEST_KEY = Base64.getEncoder().encodeToString(
-        "32-byte-test-vault-key-material!!".getBytes(StandardCharsets.UTF_8));
+        "0123456789abcdef0123456789abcdef".getBytes(StandardCharsets.UTF_8));
     private final ProviderReferenceCipher cipher = new ProviderReferenceCipher(TEST_KEY);
 
     private static SaleProviderReferenceBinding binding(UUID id, UUID merchant) {
@@ -80,7 +80,7 @@ class ProviderReferenceCipherTest {
         var b = binding(UUID.randomUUID(), UUID.randomUUID());
         var encrypted = cipher.seal(b, "TEST-REFERENCE");
         var otherKey = Base64.getEncoder().encodeToString(
-            "another-32-byte-vault-key-material".getBytes(StandardCharsets.UTF_8));
+            "fedcba9876543210fedcba9876543210".getBytes(StandardCharsets.UTF_8));
         assertThrows(IllegalStateException.class,
             () -> new ProviderReferenceCipher(otherKey).open(b, encrypted));
     }
