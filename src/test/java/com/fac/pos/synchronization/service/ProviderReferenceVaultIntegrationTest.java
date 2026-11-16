@@ -122,6 +122,27 @@ class ProviderReferenceVaultIntegrationTest {
     }
 
     @Test
+    void failedV2RewrapAuditTransactionLeavesNoPartialV2Row() {
+        TransactionTemplate tx = new TransactionTemplate(txManager);
+        Scope scope = tx.execute(status -> {
+            Scope s = seed();
+            assertTrue(vault.storeIfEnabled(s.binding, "TMS-ROTATION-ROLLBACK"));
+            return s;
+        });
+
+        assertThrows(IllegalStateException.class, () -> tx.executeWithoutResult(status -> {
+            assertTrue(vault.rewrapVersionTwo(scope.binding, scope.user));
+            audit.record(scope.merchant, scope.store, scope.terminal, scope.user,
+                "PROVIDER_REFERENCE_REWRAPPED_V2", scope.binding.getId(), null);
+            throw new IllegalStateException("simulated audit/commit failure");
+        }));
+        assertTrue(sealedRepository.findVersionTwoScoped(scope.binding.getId(), scope.merchant,
+            scope.store, scope.terminal, scope.binding.getSaleKeyId(), Kind.TMS).isEmpty());
+        assertEquals("TMS-ROTATION-ROLLBACK", vault.resolveForTrustedInquiry(scope.binding));
+        assertTrue(audits.findByMerchantIdOrderByCreatedAtDesc(scope.merchant).isEmpty());
+    }
+
+    @Test
     void v10V11V12EvidenceRejectsDirectUpdateAndDeleteAtDatabaseLevel() {
         TransactionTemplate tx = new TransactionTemplate(txManager);
         Scope scope = tx.execute(status -> {
