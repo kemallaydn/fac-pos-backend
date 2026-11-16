@@ -107,9 +107,12 @@ Automated tests cover:
   atomic V2/audit rollback and scoped encrypted round-trip.
 - Prior Java25/crypto/V11 security tests remain in the full suite.
 
-CI must pass for the branch's exact code commit before release review.
-Even green unit/integration tests are not a real bank, TMS or hardware
-certification. This PR is an isolated foundational step.
+Code commit `61b6e4253ad8fa9e4f95516b7a6b4603361d8757` verified by
+[GitHub Actions #43840709787](https://github.com/kemallaydn/fac-pos-backend/actions/runs/43840709787):
+**190 tests, 0 failures, 0 errors, 0 skipped; Java 25 BUILD SUCCESS;
+PostgreSQL 16 Flyway V1–V12 PASS**. A subsequent documentation-only HEAD
+commit requires its own CI result. Even green unit/integration tests are NOT
+a real bank, TMS or hardware certification. This is foundational only.
 
 ## Remaining financial blockers
 
