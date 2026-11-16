@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.fac.pos.sales.repository.SaleIdempotencyKeyRepository;
 import com.fac.pos.synchronization.entity.SaleProviderReferenceBinding;
 import com.fac.pos.synchronization.port.ProviderReferenceAttestation.Kind;
+import com.fac.pos.synchronization.port.ProviderReferenceAuditAuthority;
 import com.fac.pos.synchronization.repository.ProviderReferenceVaultRepository;
 import com.fac.pos.synchronization.repository.SaleProviderReferenceBindingRepository;
 import java.nio.charset.StandardCharsets;
@@ -99,6 +100,56 @@ class ProviderReferenceV1WriteFenceIntegrationTest {
                    changed_at = now()
              WHERE singleton_id = 1
             """);
+    }
+
+    @Test
+    @Transactional
+    void authorizedV2AuditPaginatesAllMerchantsWithoutExposingReference() {
+        Scope first = seed();
+        Scope second = seed();
+        assertTrue(v2Writer().storeIfEnabled(first.binding, "VENDOR-PROVIDER-REF-ONE", first.actor));
+        assertTrue(v2Writer().storeIfEnabled(second.binding, "VENDOR-PROVIDER-REF-TWO", second.actor));
+
+        ProviderReferenceAuditAuthority securityOfficer =
+            org.mockito.Mockito.mock(ProviderReferenceAuditAuthority.class);
+        var auditor = new ProviderReferenceV2IntegrityAuditService(
+            securityOfficer, repository, bindingRepository, v2Cipher, true);
+
+        var firstPage = auditor.inspectPage("verified-security-officer", null, 1);
+        assertEquals(1, firstPage.examined());
+        assertTrue(firstPage.hasMore());
+        assertNotNull(firstPage.nextAfterBindingId());
+        assertFalse(firstPage.v1KeyRetirementAuthorized());
+
+        var secondPage = auditor.inspectPage(
+            "verified-security-officer", firstPage.nextAfterBindingId(), 1);
+        assertEquals(1, secondPage.examined());
+        assertFalse(secondPage.hasMore());
+        assertNotEquals(firstPage.nextAfterBindingId(), secondPage.nextAfterBindingId());
+        assertFalse(secondPage.v1KeyRetirementAuthorized());
+        assertFalse(firstPage.toString().contains("VENDOR-PROVIDER"));
+        assertFalse(secondPage.toString().contains("VENDOR-PROVIDER"));
+
+        org.mockito.Mockito.verify(securityOfficer, org.mockito.Mockito.times(2))
+            .requireSecurityAuditor("verified-security-officer");
+    }
+
+    @Test
+    @Transactional
+    void wrongServerV2KeyCausesGlobalCryptographicAuditFailure() {
+        Scope scope = seed();
+        assertTrue(v2Writer().storeIfEnabled(scope.binding, "CANNOT-DECRYPT-WITH-WRONG-KEY", scope.actor));
+        var otherKey = new ProviderReferenceCipherV2(
+            Base64.getEncoder().encodeToString(
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".getBytes(StandardCharsets.UTF_8)));
+        ProviderReferenceAuditAuthority securityOfficer =
+            org.mockito.Mockito.mock(ProviderReferenceAuditAuthority.class);
+        var auditor = new ProviderReferenceV2IntegrityAuditService(
+            securityOfficer, repository, bindingRepository, otherKey, true);
+        var error = assertThrows(IllegalStateException.class,
+            () -> auditor.inspectPage("verified-security-officer", null, 10));
+        assertEquals("Provider V2 integrity verification failed", error.getMessage());
+        assertFalse(error.getMessage().contains("CANNOT-DECRYPT"));
     }
 
     @Test
