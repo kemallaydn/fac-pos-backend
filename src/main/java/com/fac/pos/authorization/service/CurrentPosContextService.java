@@ -49,7 +49,7 @@ public class CurrentPosContextService {
         List<MerchantScope> permitted = memberships.findAllByUserIdAndActiveTrue(userId).stream()
             .filter(m -> RolePermissionPolicy.allows(m.getRole(), PosPermission.READ_CATALOG))
             .flatMap(m -> merchants.findByIdAndStatus(m.getMerchantId(), MerchantStatus.ACTIVE)
-                .stream().map(merchant -> toMerchantScope(m, userId, merchant.getName())))
+                .stream().flatMap(merchant -> toMerchantScope(m, userId, merchant.getName())))
             // Stable mobile selection order, never security-relevant.
             .sorted(Comparator.comparing(MerchantScope::name).thenComparing(MerchantScope::id))
             .toList();
