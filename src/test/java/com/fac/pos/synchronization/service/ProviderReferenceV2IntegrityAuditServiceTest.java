@@ -21,6 +21,7 @@ class ProviderReferenceV2IntegrityAuditServiceTest {
     private final SaleProviderReferenceBindingRepository bindings =
         mock(SaleProviderReferenceBindingRepository.class);
     private final ProviderReferenceCipherV2 cipher = mock(ProviderReferenceCipherV2.class);
+    private final ProviderReferenceV2AuditTrail trail = mock(ProviderReferenceV2AuditTrail.class);
     private final UUID id = UUID.randomUUID();
     private final UUID merchant = UUID.randomUUID();
     private final UUID store = UUID.randomUUID();
@@ -32,7 +33,7 @@ class ProviderReferenceV2IntegrityAuditServiceTest {
 
     private ProviderReferenceV2IntegrityAuditService audit(boolean enabled) {
         return new ProviderReferenceV2IntegrityAuditService(
-            authority, vault, bindings, cipher, enabled);
+            authority, vault, bindings, cipher, trail, enabled);
     }
 
     private V2AuditRow row() {
@@ -42,6 +43,7 @@ class ProviderReferenceV2IntegrityAuditServiceTest {
     @BeforeEach
     void prepared() {
         when(cipher.available()).thenReturn(true);
+        when(trail.available()).thenReturn(true);
         when(binding.getId()).thenReturn(id);
         when(binding.getMerchantId()).thenReturn(merchant);
         when(binding.getStoreId()).thenReturn(store);
@@ -54,10 +56,10 @@ class ProviderReferenceV2IntegrityAuditServiceTest {
 
     @Test
     void disabledFeatureCannotReadGlobalTablesOrDecrypt() {
-        clearInvocations(authority, vault, bindings, cipher);
+        clearInvocations(authority, vault, bindings, cipher, trail);
         assertThrows(AccessDeniedException.class,
             () -> audit(false).inspectPage("security-officer", null, 10));
-        verifyNoInteractions(authority, vault, bindings, cipher);
+        verifyNoInteractions(authority, vault, bindings, cipher, trail);
     }
 
     @Test
@@ -145,6 +147,77 @@ class ProviderReferenceV2IntegrityAuditServiceTest {
             () -> audit(true).inspectPage("security-officer", null, 10));
         assertEquals("Provider V2 integrity verification failed", error.getMessage());
         assertFalse(error.getMessage().contains("authentication tag"));
+    }
+
+    @Test
+    void deniedGlobalAuditorProducesPseudonymousDeniedEventButNoGlobalRead() {
+        doThrow(new AccessDeniedException("denied")).when(authority)
+            .requireSecurityAuditor("untrusted-claim");
+        assertThrows(AccessDeniedException.class,
+            () -> audit(true).inspectPage("untrusted-claim", id, 7));
+        verify(trail).record(any(UUID.class), eq("untrusted-claim"), eq(id),
+            eq(ProviderReferenceV2AuditTrail.Outcome.DENIED), eq(7), eq(0));
+        verifyNoInteractions(vault, bindings);
+        verify(cipher, never()).open(any(), any());
+    }
+
+    @Test
+    void completedAuditHasStartAndSuccessEventsWithSameServerScanId() {
+        when(vault.listVersionTwoAuditPage(null, 2)).thenReturn(List.of(row()));
+        when(bindings.findAllById(List.of(id))).thenReturn(List.of(binding));
+        when(cipher.open(binding, sealed)).thenReturn("VERIFIED-REFERENCE");
+
+        var result = audit(true).inspectPage("verified-auditor", null, 1);
+        assertEquals(1, result.examined());
+
+        var scanIds = org.mockito.ArgumentCaptor.forClass(UUID.class);
+        var outcomes = org.mockito.ArgumentCaptor.forClass(
+            ProviderReferenceV2AuditTrail.Outcome.class);
+        verify(trail, times(2)).record(scanIds.capture(), eq("verified-auditor"),
+            isNull(), outcomes.capture(), eq(1), anyInt());
+        assertEquals(scanIds.getAllValues().get(0), scanIds.getAllValues().get(1));
+        assertEquals(List.of(ProviderReferenceV2AuditTrail.Outcome.STARTED,
+            ProviderReferenceV2AuditTrail.Outcome.SUCCEEDED), outcomes.getAllValues());
+    }
+
+    @Test
+    void successAuditPersistenceFailureNeverInventsFailedScanResult() {
+        when(vault.listVersionTwoAuditPage(null, 2)).thenReturn(List.of(row()));
+        when(bindings.findAllById(List.of(id))).thenReturn(List.of(binding));
+        when(cipher.open(binding, sealed)).thenReturn("VERIFIED-REFERENCE");
+        doThrow(new IllegalStateException("audit database unavailable")).when(trail)
+            .record(any(UUID.class), eq("verified-auditor"), isNull(),
+                eq(ProviderReferenceV2AuditTrail.Outcome.SUCCEEDED), eq(1), eq(1));
+
+        assertThrows(IllegalStateException.class,
+            () -> audit(true).inspectPage("verified-auditor", null, 1));
+        verify(trail).record(any(UUID.class), eq("verified-auditor"), isNull(),
+            eq(ProviderReferenceV2AuditTrail.Outcome.STARTED), eq(1), eq(0));
+        verify(trail, never()).record(any(UUID.class), eq("verified-auditor"), isNull(),
+            eq(ProviderReferenceV2AuditTrail.Outcome.FAILED), anyInt(), anyInt());
+    }
+
+    @Test
+    void corruptV2CiphertextRecordsFailureAfterStart() {
+        when(vault.listVersionTwoAuditPage(null, 3)).thenReturn(List.of(row()));
+        when(bindings.findAllById(List.of(id))).thenReturn(List.of(binding));
+        when(cipher.open(binding, sealed)).thenThrow(new IllegalStateException("secret-vendor-trace"));
+        var failure = assertThrows(IllegalStateException.class,
+            () -> audit(true).inspectPage("verified-auditor", null, 2));
+        assertFalse(failure.getMessage().contains("secret-vendor-trace"));
+        verify(trail).record(any(UUID.class), eq("verified-auditor"), isNull(),
+            eq(ProviderReferenceV2AuditTrail.Outcome.STARTED), eq(2), eq(0));
+        verify(trail).record(any(UUID.class), eq("verified-auditor"), isNull(),
+            eq(ProviderReferenceV2AuditTrail.Outcome.FAILED), eq(2), eq(0));
+    }
+
+    @Test
+    void auditUnavailableBlocksBeforeAuthorizationOrGlobalRead() {
+        when(trail.available()).thenReturn(false);
+        assertThrows(IllegalStateException.class,
+            () -> audit(true).inspectPage("verified-auditor", null, 10));
+        verifyNoInteractions(authority, vault, bindings);
+        verify(cipher, never()).open(any(), any());
     }
 
     @Test

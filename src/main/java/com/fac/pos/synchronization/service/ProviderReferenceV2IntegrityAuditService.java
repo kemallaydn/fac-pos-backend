@@ -30,6 +30,7 @@ public class ProviderReferenceV2IntegrityAuditService {
     private final ProviderReferenceVaultRepository vaultRepository;
     private final SaleProviderReferenceBindingRepository bindings;
     private final ProviderReferenceCipherV2 cipherV2;
+    private final ProviderReferenceV2AuditTrail trail;
     private final boolean enabled;
 
     @Autowired
@@ -37,30 +38,66 @@ public class ProviderReferenceV2IntegrityAuditService {
             ProviderReferenceAuditAuthority authority,
             ProviderReferenceVaultRepository vaultRepository,
             SaleProviderReferenceBindingRepository bindings,
-            ProviderReferenceCipherV2 cipherV2,
+            ProviderReferenceCipherV2 cipherV2, ProviderReferenceV2AuditTrail trail,
             @Value("${fac.pos.sales.provider-v2-integrity-audit-enabled:false}") boolean enabled) {
         this.authority = Objects.requireNonNull(authority);
         this.vaultRepository = Objects.requireNonNull(vaultRepository);
         this.bindings = Objects.requireNonNull(bindings);
         this.cipherV2 = Objects.requireNonNull(cipherV2);
+        this.trail = Objects.requireNonNull(trail);
         this.enabled = enabled;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Page inspectPage(String verifiedIdentityId, UUID afterBindingId, int pageSize) {
         if (!enabled) throw denied();
-        if (verifiedIdentityId == null || verifiedIdentityId.isBlank()) throw denied();
+        if (verifiedIdentityId == null || verifiedIdentityId.isBlank()
+                || verifiedIdentityId.length() > 256) throw denied();
         if (pageSize < 1 || pageSize > 100) {
             throw new IllegalArgumentException("Provider reference audit page must be 1 to 100");
         }
-
-        // Before any global table read. A merchant OWNER is NOT a global
-        // security auditor, and the default implementation always denies.
-        authority.requireSecurityAuditor(verifiedIdentityId);
+        // Missing audit key is itself a safety failure. Global scans MUST
+        // never continue when access evidence cannot be persisted.
+        if (!trail.available()) {
+            throw new IllegalStateException("Provider V2 audit trail unavailable");
+        }
+        UUID scanId = UUID.randomUUID();
+        try {
+            authority.requireSecurityAuditor(verifiedIdentityId);
+        } catch (RuntimeException deniedOrUnavailable) {
+            // Claimed identity is HMAC pseudonymized and marked UNVERIFIED.
+            // This record is written without scanning any vendor data.
+            trail.record(scanId, verifiedIdentityId, afterBindingId,
+                ProviderReferenceV2AuditTrail.Outcome.DENIED, pageSize, 0);
+            throw denied();
+        }
         if (!cipherV2.available()) {
+            trail.record(scanId, verifiedIdentityId, afterBindingId,
+                ProviderReferenceV2AuditTrail.Outcome.FAILED, pageSize, 0);
             throw new IllegalStateException("Provider V2 audit key unavailable");
         }
 
+        // REQUIRES_NEW audit transactions persist independent of this
+        // repeatable-read, read-only page transaction and its eventual rollback.
+        trail.record(scanId, verifiedIdentityId, afterBindingId,
+            ProviderReferenceV2AuditTrail.Outcome.STARTED, pageSize, 0);
+        Page result;
+        try {
+            result = inspectAuthorizedPage(afterBindingId, pageSize);
+        } catch (RuntimeException scanFailure) {
+            trail.record(scanId, verifiedIdentityId, afterBindingId,
+                ProviderReferenceV2AuditTrail.Outcome.FAILED, pageSize, 0);
+            throw integrityFailed();
+        }
+        // Outside the scan try/catch: if SUCCEEDED persistence itself fails,
+        // never forge a FAILED scan record for a page that was already read.
+        // The existing STARTED-without-terminal event signals investigation.
+        trail.record(scanId, verifiedIdentityId, afterBindingId,
+            ProviderReferenceV2AuditTrail.Outcome.SUCCEEDED, pageSize, result.examined());
+        return result;
+    }
+
+    private Page inspectAuthorizedPage(UUID afterBindingId, int pageSize) {
         List<ProviderReferenceVaultRepository.V2AuditRow> page =
             vaultRepository.listVersionTwoAuditPage(afterBindingId, pageSize + 1);
         if (page.size() > pageSize + 1) {

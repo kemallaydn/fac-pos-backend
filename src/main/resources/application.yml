@@ -59,6 +59,9 @@ fac:
       provider-v1-safety-preflight-enabled: ${FAC_POS_PROVIDER_V1_SAFETY_PREFLIGHT_ENABLED:false}
       # Independent security-officer attestation required; default authority rejects all requests.
       provider-v2-integrity-audit-enabled: ${FAC_POS_PROVIDER_V2_INTEGRITY_AUDIT_ENABLED:false}
+      # Dedicated 32+ byte base64 HMAC secret for pseudonymous append-only audit events.
+      # Missing key fails closed whenever the global V2 integrity audit is enabled.
+      provider-v2-integrity-audit-hmac-key: ${FAC_POS_PROVIDER_V2_INTEGRITY_AUDIT_HMAC_KEY:}
       provider-reference-rotation-enabled: ${FAC_POS_PROVIDER_REFERENCE_ROTATION_ENABLED:false}
       # Separately gated server-internal read-only reference resolution.
       provider-reference-resolution-enabled: ${FAC_POS_PROVIDER_REFERENCE_RESOLUTION_ENABLED:false}
