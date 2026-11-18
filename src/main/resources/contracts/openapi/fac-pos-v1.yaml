@@ -88,9 +88,9 @@ paths:
         '400':
           description: Malformed request.
         '401':
-          description: Invalid email/password, generic response (no account enumeration).
+          description: Invalid credentials or identity without active POS user; generic response prevents account enumeration.
         '403':
-          description: Valid identity but no active provisioned POS user.
+          description: Reserved for future separate POS authorization policy; admission currently returns generic 401.
         '503':
           description: Staging feature gate is disabled, including production.
   /api/v1/auth/logout:
