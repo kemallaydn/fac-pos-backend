@@ -48,6 +48,9 @@ fac:
       # Optional AES-256-GCM escrow, always disabled until approved provider attestation.
       provider-reference-vault-enabled: ${FAC_POS_PROVIDER_REFERENCE_VAULT_ENABLED:false}
       provider-reference-vault-key-v1: ${FAC_POS_PROVIDER_REFERENCE_VAULT_KEY_V1:}
+      # Separate V2 key and one-binding-at-a-time OWNER-authorized rotation.
+      provider-reference-vault-key-v2: ${FAC_POS_PROVIDER_REFERENCE_VAULT_KEY_V2:}
+      provider-reference-rotation-enabled: ${FAC_POS_PROVIDER_REFERENCE_ROTATION_ENABLED:false}
       # Separately gated server-internal read-only reference resolution.
       provider-reference-resolution-enabled: ${FAC_POS_PROVIDER_REFERENCE_RESOLUTION_ENABLED:false}
     pms:

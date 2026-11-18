@@ -16,6 +16,7 @@ import java.util.Base64;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class ProviderReferenceVaultTest {
@@ -25,6 +26,12 @@ class ProviderReferenceVaultTest {
         Base64.getEncoder().encodeToString("0123456789abcdef0123456789abcdef"
             .getBytes(StandardCharsets.UTF_8)));
     private final ProviderReferenceVaultRepository repo = mock(ProviderReferenceVaultRepository.class);
+
+    @BeforeEach
+    void noV2RecordInLegacyFixtures() {
+        lenient().when(repo.findVersionTwoScoped(any(), any(), any(), any(), any(), any()))
+            .thenReturn(Optional.empty());
+    }
 
     private SaleProviderReferenceBinding binding() {
         var binding = mock(SaleProviderReferenceBinding.class);

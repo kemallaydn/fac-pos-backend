@@ -12,6 +12,7 @@ import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -26,12 +27,24 @@ public class ProviderReferenceCipher {
     private static final int NONCE_BYTES = 12;
     private static final int TAG_BITS = 128;
     private static final int MAX_REFERENCE_BYTES = 512;
-    private static final String DOMAIN = "fac-pos-provider-reference-vault-v1";
+    private static final String DOMAIN_V1 = "fac-pos-provider-reference-vault-v1";
+    private static final String DOMAIN_V2 = "fac-pos-provider-reference-vault-v2";
+    private final String domain;
     private final SecretKey key;
     private final SecureRandom random = new SecureRandom();
 
+    @Autowired
     public ProviderReferenceCipher(
             @Value("${fac.pos.sales.provider-reference-vault-key-v1:}") String keyBase64) {
+        this(keyBase64, DOMAIN_V1);
+    }
+
+    static ProviderReferenceCipher forVersionTwo(String keyBase64) {
+        return new ProviderReferenceCipher(keyBase64, DOMAIN_V2);
+    }
+
+    private ProviderReferenceCipher(String keyBase64, String domain) {
+        this.domain = domain;
         byte[] decoded = null;
         try {
             decoded = keyBase64 == null || keyBase64.isBlank()
@@ -109,7 +122,7 @@ public class ProviderReferenceCipher {
         }
     }
 
-    private static byte[] aad(SaleProviderReferenceBinding binding) {
+    private byte[] aad(SaleProviderReferenceBinding binding) {
         if (binding == null || binding.getId() == null
                 || binding.getMerchantId() == null || binding.getStoreId() == null
                 || binding.getTerminalId() == null || binding.getSaleKeyId() == null
@@ -120,7 +133,7 @@ public class ProviderReferenceCipher {
         try {
             var buffer = new ByteArrayOutputStream();
             var data = new DataOutputStream(buffer);
-            for (String segment : new String[] { DOMAIN, binding.getId().toString(),
+            for (String segment : new String[] { domain, binding.getId().toString(),
                     binding.getMerchantId().toString(), binding.getStoreId().toString(),
                     binding.getTerminalId().toString(), binding.getSaleKeyId().toString(),
                     binding.getProviderKind().name(), binding.getProviderIssuer(),
