@@ -187,3 +187,9 @@ Baseline: Java 25, Spring Boot 4.1.2, PostgreSQL 16, Flyway.
 - Branch `feat/pos-be-007j-http-attack-surface-gate` stacked on PR #28 after exact code HEAD `70b79053f9e7d566b88b9028d465687b0d19a8b9` passed [Actions #43858111083](https://github.com/kemallaydn/fac-pos-backend/actions/runs/43858111083): 241 tests, Java25, PostgreSQL16 Flyway V1–V14.
 - Existing real Identity Login/Testcontainers integration test extended to inspect ACTUAL Spring MVC registered FAC POS application routes, enforcing exactly `GET /api/v1/system/ping` and `GET /api/v1/auth/me`; additionally uses active test JWT to assert 403 on six unimplemented financial/auditor mutations. No new endpoint added. **New branch CI pending.**
 - See `docs/HTTP_ATTACK_SURFACE_GATE.md`. All provider queries/financial transactions and global secret retirement remain OFF; no merge.
+
+## POS-BE-007K: Restricted evidence DB runtime role preflight (2026-11-17)
+- Branch `feat/pos-be-007k-db-role-preflight` stacked on PR #29 at code SHA `d636dddba5f9efe808aa8c71435a069e9d409af9`, parent [CI #43969615066](https://github.com/kemallaydn/fac-pos-backend/actions/runs/43969615066) PASS (**243 tests, 0 failures/errors/skips, Java25, PostgreSQL16 Flyway V1–V14**).
+- Added default OFF `FAC_POS_EVIDENCE_DB_ROLE_PREFLIGHT_ENABLED`: startup fails for privileged/superuser/DDL-capable app DB user and UPDATE/DELETE/TRUNCATE or owner privileges on five immutable provider evidence/policy tables, without exposing role information in errors.
+- PostgreSQL16 Testcontainers test exercises actual migration owner and separate restricted login, effective UPDATE/CREATE/TRUNCATE grants. No production GRANT/REVOKE executed. **New branch CI pending**.
+- Deployment still requires independently configured migration credentials, restricted runtime role and external audit/key management; see `docs/EVIDENCE_DB_ROLE_PREFLIGHT.md`. No live payments, provider status calls, global audit authority or V1 key retirement.

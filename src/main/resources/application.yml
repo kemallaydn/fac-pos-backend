@@ -36,6 +36,9 @@ identity:
 # allowlisted HTTPS host, private credentials and terminal enrollment are verified.
 fac:
   pos:
+    security:
+      # Separate app DB role from Flyway schema owner; false until grants reviewed.
+      evidence-db-role-preflight-enabled: ${FAC_POS_EVIDENCE_DB_ROLE_PREFLIGHT_ENABLED:false}
     sales:
       # All financial/synchronization service gates are OFF until provider contracts are verified.
       reservation-enabled: ${FAC_POS_SALE_RESERVATION_ENABLED:false}

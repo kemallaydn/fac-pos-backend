@@ -38,3 +38,5 @@ Every implementation PR updates PROJECT_STATUS.md with commit, exact run/test ev
 - [ ] POS-OPS-006: staged PR #19–28 pre-merge safety review and explicit `FinancialSafetyDefaultsTest` for checked-in default-off flags; documentation `docs/PR_19_28_MERGE_READINESS.md`; parent PR #28 code CI #43855462265 PASS (239 tests), updated test and documents HEAD CI pending. No automatic merge or financial feature enablement.
 
 - [ ] POS-BE-007J: CI runtime MVC route inventory and active-JWT unimplemented financial POST denial, stacked on PR #28. New branch CI PENDING; no new financial route. `docs/HTTP_ATTACK_SURFACE_GATE.md`.
+
+- [ ] POS-BE-007K: opt-in effective least-privilege PostgreSQL runtime role startup guard for V10–V14 evidence, backed by real limited-role Testcontainers integration. Stacked on PR #29; parent CI #43969615066 PASS (243 tests), new branch CI pending. `docs/EVIDENCE_DB_ROLE_PREFLIGHT.md`; no production grants changed.
