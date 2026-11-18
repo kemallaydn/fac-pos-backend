@@ -42,6 +42,9 @@ fac:
       reconciliation-enabled: ${FAC_POS_SALE_RECONCILIATION_ENABLED:false}
       # Read-only provider status ports are disabled; fallback probes always return UNKNOWN.
       status-probe-enabled: ${FAC_POS_SALE_STATUS_PROBE_ENABLED:false}
+      # Requires a verified provider attestor and 32+ byte base64 HMAC key.
+      provider-reference-binding-enabled: ${FAC_POS_PROVIDER_REFERENCE_BINDING_ENABLED:false}
+      provider-reference-hmac-key: ${FAC_POS_PROVIDER_REFERENCE_HMAC_KEY:}
     pms:
       enabled: ${FAC_POS_PMS_ENABLED:false}
       base-url: ${FAC_POS_PMS_BASE_URL:}
