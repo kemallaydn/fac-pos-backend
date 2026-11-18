@@ -185,9 +185,9 @@ class IdentityLoginStarterContextTest {
         String external = "context-owner-" + UUID.randomUUID();
         PosUser user = users.saveAndFlush(new PosUser(UUID.randomUUID(), external, "Owner", now));
         Merchant allowed = merchants.saveAndFlush(new Merchant(
-            UUID.randomUUID(), "MERCHANT-" + UUID.randomUUID(), "Allowed Merchant", now));
+            UUID.randomUUID(), "M-" + UUID.randomUUID().toString().replace("-", ""), "Allowed Merchant", now));
         Merchant unrelated = merchants.saveAndFlush(new Merchant(
-            UUID.randomUUID(), "MERCHANT-" + UUID.randomUUID(), "Other Merchant", now));
+            UUID.randomUUID(), "M-" + UUID.randomUUID().toString().replace("-", ""), "Other Merchant", now));
         Store authorized = stores.saveAndFlush(new Store(
             UUID.randomUUID(), allowed.getId(), "STORE-A", "Authorized Store", now));
         stores.saveAndFlush(new Store(
@@ -215,9 +215,9 @@ class IdentityLoginStarterContextTest {
         String external = "context-cashier-" + UUID.randomUUID();
         PosUser user = users.saveAndFlush(new PosUser(UUID.randomUUID(), external, "Cashier", now));
         Merchant merchant = merchants.saveAndFlush(new Merchant(
-            UUID.randomUUID(), "MERCHANT-" + UUID.randomUUID(), "Cashier Merchant", now));
+            UUID.randomUUID(), "M-" + UUID.randomUUID().toString().replace("-", ""), "Cashier Merchant", now));
         Merchant unrelated = merchants.saveAndFlush(new Merchant(
-            UUID.randomUUID(), "MERCHANT-" + UUID.randomUUID(), "Unassigned Merchant", now));
+            UUID.randomUUID(), "M-" + UUID.randomUUID().toString().replace("-", ""), "Unassigned Merchant", now));
         Store assigned = stores.saveAndFlush(new Store(
             UUID.randomUUID(), merchant.getId(), "STORE-1", "Assigned Store", now));
         stores.saveAndFlush(new Store(
