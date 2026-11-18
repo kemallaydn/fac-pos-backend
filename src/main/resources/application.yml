@@ -57,6 +57,8 @@ fac:
       # Optional strict startup guard. Requires DB V1 INSERT fence already closed,
       # no V1-only records, and a V2-only writer/key. Does NOT retire any key.
       provider-v1-safety-preflight-enabled: ${FAC_POS_PROVIDER_V1_SAFETY_PREFLIGHT_ENABLED:false}
+      # Independent security-officer attestation required; default authority rejects all requests.
+      provider-v2-integrity-audit-enabled: ${FAC_POS_PROVIDER_V2_INTEGRITY_AUDIT_ENABLED:false}
       provider-reference-rotation-enabled: ${FAC_POS_PROVIDER_REFERENCE_ROTATION_ENABLED:false}
       # Separately gated server-internal read-only reference resolution.
       provider-reference-resolution-enabled: ${FAC_POS_PROVIDER_REFERENCE_RESOLUTION_ENABLED:false}
