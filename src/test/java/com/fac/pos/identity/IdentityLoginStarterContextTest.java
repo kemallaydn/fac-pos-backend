@@ -324,7 +324,7 @@ class IdentityLoginStarterContextTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsBytes(Map.of(
                     "email", email, "password", "StrongTestPassword!42"))))
-            .andExpect(status().isForbidden());
+            .andExpect(status().isUnauthorized());
         assertEquals(List.of(), sessions.listActiveByIdentityId(identityId),
             "An identity without POS user must never retain an active login session");
     }
