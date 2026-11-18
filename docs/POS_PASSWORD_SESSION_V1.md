@@ -5,7 +5,7 @@ Date: 2026-11-18. Shared identity-login v1.0.0 is consumed unchanged.
 POST /api/v1/auth/password-login accepts email/password for **pre-provisioned** verified EMAIL identities only.
 Only a pre-provisioned active POS user receives a short-lived access token and POS user DTO.
 Upstream refresh token, session ID and identity ID are NOT included in the response; Cache-Control: no-store.
-Invalid upstream credentials return generic 401. If the upstream creates a session but POS user lookup denies it, logout immediately revokes that session and refresh family.
+Invalid upstream credentials and identities without active POS provisioning return generic 401. If the upstream creates a session but POS user lookup denies it, logout immediately revokes that session and refresh family.
 POST /api/v1/auth/logout uses only the verified server-side bearer session ID to revoke session + refresh family; no client-provided IDs are accepted.
 
 ## Safety and deployment
