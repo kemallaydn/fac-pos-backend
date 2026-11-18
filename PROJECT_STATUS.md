@@ -182,3 +182,8 @@ Baseline: Java 25, Spring Boot 4.1.2, PostgreSQL 16, Flyway.
 - Added `src/test/java/com/fac/pos/system/FinancialSafetyDefaultsTest.java`: reads the packaged `application.yml` and asserts financial, reconciliation, provider, PMS, terminal trust and global audit features are default OFF, while new vault writes remain V1 by default. New test CI pending.
 - Added `docs/PR_19_28_MERGE_READINESS.md`: exact ten-PR dependency graph, code/CI evidence, bottom-up merge procedure and distinct nonproduction vs production approval gates. Current chain comparison at review: 174 commits ahead of main, 0 behind, 76 changed files.
 - No merge, live payment/provider API, V1 write fence closure or key retirement performed; all stacked PRs remain Draft pending review.
+
+## POS-BE-007J: Runtime HTTP route release gate (2026-11-17)
+- Branch `feat/pos-be-007j-http-attack-surface-gate` stacked on PR #28 after exact code HEAD `70b79053f9e7d566b88b9028d465687b0d19a8b9` passed [Actions #43858111083](https://github.com/kemallaydn/fac-pos-backend/actions/runs/43858111083): 241 tests, Java25, PostgreSQL16 Flyway V1–V14.
+- Existing real Identity Login/Testcontainers integration test extended to inspect ACTUAL Spring MVC registered FAC POS application routes, enforcing exactly `GET /api/v1/system/ping` and `GET /api/v1/auth/me`; additionally uses active test JWT to assert 403 on six unimplemented financial/auditor mutations. No new endpoint added. **New branch CI pending.**
+- See `docs/HTTP_ATTACK_SURFACE_GATE.md`. All provider queries/financial transactions and global secret retirement remain OFF; no merge.
