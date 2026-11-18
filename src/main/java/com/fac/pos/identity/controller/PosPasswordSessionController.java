@@ -9,6 +9,7 @@ import com.fac.pos.identity.service.PosPasswordSessionService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -39,14 +40,18 @@ public class PosPasswordSessionController {
     }
 
     @PostMapping("/password-login")
-    public PosPasswordLoginResponse passwordLogin(
+    public ResponseEntity<PosPasswordLoginResponse> passwordLogin(
             @Valid @RequestBody PosPasswordLoginRequest body,
             HttpServletRequest request) {
         // Never trust X-Forwarded-For from an unverified client. The ingress
         // may separately normalize the actual remote IP when trusted.
-        return sessions.login(
+        var result = sessions.login(
             body.email(), body.password(),
             request.getHeader("User-Agent"), request.getRemoteAddr());
+        return ResponseEntity.ok()
+            .header(HttpHeaders.CACHE_CONTROL, "no-store")
+            .header(HttpHeaders.PRAGMA, "no-cache")
+            .body(result);
     }
 
     @PostMapping("/logout")
