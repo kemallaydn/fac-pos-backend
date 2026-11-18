@@ -8,6 +8,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.aes.identitylogin.security.IdentityLoginAuthenticationFilter;
 import com.aes.identitylogin.core.model.LoginSession;
+import com.aes.identitylogin.core.model.LoginIdentity;
+import com.aes.identitylogin.core.model.LocalLoginMethod;
+import com.aes.identitylogin.core.model.LocalMethodType;
+import com.aes.identitylogin.core.model.IdentityStatus;
+import com.aes.identitylogin.core.port.IdentityStore;
+import com.aes.identitylogin.core.port.LocalMethodStore;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import com.aes.identitylogin.core.model.SessionStatus;
 import com.aes.identitylogin.core.model.TokenIssuance;
 import com.aes.identitylogin.core.port.LoginSessionStore;
@@ -53,7 +62,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @SpringBootTest(properties = {
     "identity.login.jwt.secret=integration-test-secret-longer-than-32-characters",
     "identity.login.web.enabled=false",
-    "identity.login.security.filter-enabled=false"
+    "identity.login.security.filter-enabled=false",
+    "fac.pos.identity.password-login-enabled=true"
 })
 class IdentityLoginStarterContextTest {
     @Container
@@ -75,6 +85,18 @@ class IdentityLoginStarterContextTest {
 
     @Autowired
     private TokenService tokenService;
+
+    @Autowired
+    private IdentityStore identityStore;
+
+    @Autowired
+    private LocalMethodStore localMethodStore;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private ObjectMapper objectMapper;
 
     @Autowired
     private LoginSessionStore sessions;
@@ -114,19 +136,21 @@ class IdentityLoginStarterContextTest {
             if (!handler.getBeanType().getPackageName().startsWith("com.fac.pos.")) {
                 return;
             }
-            assertEquals(Set.of(RequestMethod.GET),
-                mapping.getMethodsCondition().getMethods(),
-                "Only GET may be published by FAC POS application controllers");
+            Set<RequestMethod> methods = mapping.getMethodsCondition().getMethods();
+            assertEquals(1, methods.size(),
+                "Each FAC POS controller method must declare exactly one HTTP verb");
             assertNotNull(mapping.getPathPatternsCondition(),
                 "FAC POS endpoints must use explicit path patterns");
             for (String path : mapping.getPathPatternsCondition().getPatternValues()) {
-                registeredRoutes.add("GET " + path);
+                registeredRoutes.add(methods.iterator().next().name() + " " + path);
             }
         });
         assertEquals(Set.of(
             "GET /api/v1/system/ping",
             "GET /api/v1/auth/me",
-            "GET /api/v1/auth/context"), registeredRoutes,
+            "GET /api/v1/auth/context",
+            "POST /api/v1/auth/password-login",
+            "POST /api/v1/auth/logout"), registeredRoutes,
             "Unexpected FAC POS HTTP route: review authorization, threat model and OpenAPI first");
     }
 
@@ -250,6 +274,100 @@ class IdentityLoginStarterContextTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.userId").value(user.getId().toString()))
             .andExpect(jsonPath("$.merchants.length()").value(0));
+    }
+
+    @Test
+    void preprovisionedEmailPasswordLoginGivesShortLivedTokenAndRevocableSession() throws Exception {
+        String email = "cashier-" + UUID.randomUUID() + "@example.test";
+        String externalId = provisionVerifiedEmail(email, "StrongTestPassword!42");
+        PosUser user = users.saveAndFlush(
+            new PosUser(UUID.randomUUID(), externalId, "POS Cashier", Instant.now()));
+
+        String body = objectMapper.writeValueAsString(Map.of(
+            "email", email, "password", "StrongTestPassword!42",
+            "identityId", "forged-ignored-identity"));
+        String raw = mvc.perform(post("/api/v1/auth/password-login")
+                .header("X-Forwarded-For", "203.0.113.66")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.user.id").value(user.getId().toString()))
+            .andExpect(jsonPath("$.user.displayName").value("POS Cashier"))
+            .andExpect(jsonPath("$.accessToken").isNotEmpty())
+            .andExpect(jsonPath("$.accessTokenExpiresAt").isNotEmpty())
+            .andExpect(jsonPath("$.refreshToken").doesNotExist())
+            .andExpect(jsonPath("$.sessionId").doesNotExist())
+            .andReturn().getResponse().getContentAsString();
+        JsonNode jwt = objectMapper.readTree(raw);
+        String bearer = jwt.get("accessToken").asText();
+        mvc.perform(get("/api/v1/auth/context")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.userId").value(user.getId().toString()))
+            .andExpect(jsonPath("$.merchants.length()").value(0));
+
+        mvc.perform(post("/api/v1/auth/logout")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer))
+            .andExpect(status().isNoContent());
+
+        mvc.perform(get("/api/v1/auth/context")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer))
+            .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void unprovisionedIdentityCannotKeepItsNewlyIssuedSession() throws Exception {
+        String email = "unprovisioned-" + UUID.randomUUID() + "@example.test";
+        String identityId = provisionVerifiedEmail(email, "StrongTestPassword!42");
+
+        mvc.perform(post("/api/v1/auth/password-login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsBytes(Map.of(
+                    "email", email, "password", "StrongTestPassword!42"))))
+            .andExpect(status().isUnauthorized());
+        assertEquals(List.of(), sessions.listActiveByIdentityId(identityId),
+            "An identity without POS user must never retain an active login session");
+    }
+
+    @Test
+    void badPasswordAlwaysReturnsGenericUnauthorizedWithoutMintingSession() throws Exception {
+        String email = "wrong-password-" + UUID.randomUUID() + "@example.test";
+        String external = provisionVerifiedEmail(email, "StrongTestPassword!42");
+        users.saveAndFlush(new PosUser(UUID.randomUUID(), external, "User", Instant.now()));
+
+        mvc.perform(post("/api/v1/auth/password-login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsBytes(Map.of(
+                    "email", email, "password", "wrong-secret"))))
+            .andExpect(status().isUnauthorized());
+        assertEquals(List.of(), sessions.listActiveByIdentityId(external));
+    }
+
+    @Test
+    void upstreamRegistrationAndRefreshEndpointsRemainUnmappedAndForbidden() throws Exception {
+        for (String path : List.of(
+                "/identity-login/registrations/email",
+                "/identity-login/logins/password",
+                "/identity-login/tokens/refresh",
+                "/identity-login/logins/google")) {
+            mvc.perform(post(path)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{}"))
+                .andExpect(status().isForbidden());
+        }
+    }
+
+    private String provisionVerifiedEmail(String email, String password) {
+        Instant now = Instant.now();
+        String externalId = UUID.randomUUID().toString();
+        identityStore.save(new LoginIdentity(
+            externalId, IdentityStatus.ACTIVE, now, now, null, Map.of()));
+        localMethodStore.save(new LocalLoginMethod(
+            UUID.randomUUID().toString(), externalId,
+            LocalMethodType.EMAIL, email, email, true,
+            passwordEncoder.encode(password),
+            now, now, null, 0, null));
+        return externalId;
     }
 
     @Test

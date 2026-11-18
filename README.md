@@ -56,3 +56,7 @@ The internal activation gate and sale authorization checks were verified by 97 J
 ## POS-BE-008 scoped read-only merchant/store selection
 
 After identity-login has authenticated a token and the POS user exists and is active, `GET /api/v1/auth/context` returns `{userId, merchants: [{id, name, role, stores: [{id, code, name}]}]}`. Only authorized active merchants and stores can be listed. A cashier/auditor without an active same-merchant store assignment receives no merchant entry. A valid token alone cannot grant POS permission. This is discovery only; it does NOT activate a terminal, provision an identity, or enable sale/payment/capture/refund. Client-provided tenant, user and store IDs are ignored. No changes to `identity-login`.
+
+## POS-BE-012 password session (staging-only)
+
+Two POS-local routes: POST /api/v1/auth/password-login (pre-provisioned verified email, server-side POS admission; default OFF and hard OFF in production), POST /api/v1/auth/logout (verified bearer session revocation). No general identity-login web registration, OAuth, OTP, refresh, or public provisioning endpoints. Read docs/POS_PASSWORD_SESSION_V1.md before enabling staging. Access token is noncacheable; no refresh token is returned.

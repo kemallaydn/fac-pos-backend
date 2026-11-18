@@ -53,6 +53,61 @@ paths:
           description: Missing or invalid identity-login session. Body not standardized.
         '403':
           description: Identity not provisioned as an active POS user. Body not standardized.
+  /api/v1/auth/password-login:
+    post:
+      tags: [Identity]
+      summary: Staging-only, opt-in email/password sign-in for pre-provisioned POS users
+      operationId: postPosPasswordLoginV1
+      x-fac-feature-flag: fac.pos.identity.password-login-enabled
+      description: |
+        Denied with 503 unless explicitly enabled in nonproduction staging.
+        Uses released identity-login v1.0.0 EMAIL password verification, account
+        lockout and JWT session issuance. Only active, provisioned POS users
+        receive a short-lived access token. No refresh token is returned and
+        no registration, OTP or social routes are exposed. This does NOT
+        authorize any terminal, merchant transaction or payment.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PosPasswordLoginRequest'
+      responses:
+        '200':
+          description: Access token and POS user only, with no refresh token.
+          headers:
+            Cache-Control:
+              description: Response must not be cached by gateways or clients.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PosPasswordLoginResponse'
+        '400':
+          description: Malformed request.
+        '401':
+          description: Invalid credentials or identity without active POS user; generic response prevents account enumeration.
+        '403':
+          description: Reserved for future separate POS authorization policy; admission currently returns generic 401.
+        '503':
+          description: Staging feature gate is disabled, including production.
+  /api/v1/auth/logout:
+    post:
+      tags: [Identity]
+      summary: Revoke currently authenticated identity-login session
+      operationId: postPosLogoutV1
+      description: |
+        Requires a verified bearer token and uses server-verified sessionId.
+        Revokes session and its refresh-token family. No user-supplied IDs.
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Session revoked; no response body.
+        '401':
+          description: No valid identity-login session.
   /api/v1/auth/me:
     get:
       tags: [Identity]
@@ -153,6 +208,33 @@ components:
           type: string
           minLength: 1
           maxLength: 200
+    PosPasswordLoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          minLength: 1
+          maxLength: 256
+          writeOnly: true
+    PosPasswordLoginResponse:
+      type: object
+      additionalProperties: false
+      required: [accessToken, accessTokenExpiresAt, user]
+      properties:
+        accessToken:
+          type: string
+          description: Short-lived access token, not stored persistently by mobile.
+        accessTokenExpiresAt:
+          type: string
+          format: date-time
+        user:
+          $ref: '#/components/schemas/CurrentPosUser'
     ApiError:
       x-fac-lifecycle: PROPOSED
       description: |

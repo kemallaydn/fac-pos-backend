@@ -7,6 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fac.pos.system.SystemController;
 import com.fac.pos.authorization.controller.CurrentPosContextController;
+import com.fac.pos.identity.controller.PosPasswordSessionController;
+import com.fac.pos.identity.dto.request.PosPasswordLoginRequest;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.web.bind.annotation.PostMapping;
 import com.fac.pos.user.controller.CurrentPosUserController;
 import java.io.InputStream;
 import java.util.Map;
@@ -32,17 +36,25 @@ class OpenApiV1ContractTest {
     }
 
     @Test
-    void declaresOnlyShippedReadOnlyEndpoints() {
+    void declaresOnlyShippedGetAndStagingSessionEndpoints() {
         Map<?, ?> spec = contract();
         assertEquals("3.1.0", spec.get("openapi"));
         Map<?, ?> paths = map(spec.get("paths"));
-        assertEquals(Set.of("/api/v1/system/ping", "/api/v1/auth/me", "/api/v1/auth/context"), paths.keySet());
-        for (var path : paths.values()) {
-            Map<?, ?> operations = map(path);
-            assertEquals(Set.of("get"), operations.keySet(), "No unimplemented mutations in v1");
-            Map<?, ?> get = map(operations.get("get"));
-            assertTrue(map(get.get("responses")).containsKey("200"));
+        assertEquals(Set.of(
+            "/api/v1/system/ping", "/api/v1/auth/me", "/api/v1/auth/context",
+            "/api/v1/auth/password-login", "/api/v1/auth/logout"), paths.keySet());
+        for (String path : Set.of("/api/v1/system/ping", "/api/v1/auth/me", "/api/v1/auth/context")) {
+            Map<?, ?> operations = map(paths.get(path));
+            assertEquals(Set.of("get"), operations.keySet());
+            assertTrue(map(map(operations.get("get")).get("responses")).containsKey("200"));
         }
+        for (String path : Set.of("/api/v1/auth/password-login", "/api/v1/auth/logout")) {
+            assertEquals(Set.of("post"), map(paths.get(path)).keySet());
+        }
+        assertTrue(map(map(map(paths.get("/api/v1/auth/password-login")).get("post"))
+            .get("responses")).containsKey("503"), "Login must document its default-off gate");
+        assertTrue(map(map(map(paths.get("/api/v1/auth/logout")).get("post"))
+            .get("responses")).containsKey("204"));
     }
 
     @Test
@@ -63,10 +75,21 @@ class OpenApiV1ContractTest {
         assertNotNull(me);
         assertNotNull(contextRoot);
         assertNotNull(context);
+        RequestMapping sessionRoot = PosPasswordSessionController.class.getAnnotation(RequestMapping.class);
+        PostMapping signIn = PosPasswordSessionController.class.getMethod(
+            "passwordLogin", PosPasswordLoginRequest.class, HttpServletRequest.class)
+            .getAnnotation(PostMapping.class);
+        PostMapping logout = PosPasswordSessionController.class.getMethod(
+            "logout", Authentication.class).getAnnotation(PostMapping.class);
+        assertNotNull(sessionRoot);
+        assertNotNull(signIn);
+        assertNotNull(logout);
         Set<String> annotatedRoutes = Set.of(
             systemRoot.value()[0] + ping.value()[0],
             authRoot.value()[0] + me.value()[0],
-            contextRoot.value()[0] + context.value()[0]);
+            contextRoot.value()[0] + context.value()[0],
+            sessionRoot.value()[0] + signIn.value()[0],
+            sessionRoot.value()[0] + logout.value()[0]);
         assertEquals(map(contract().get("paths")).keySet(), annotatedRoutes);
     }
 
@@ -77,10 +100,16 @@ class OpenApiV1ContractTest {
         Map<?, ?> me = map(map(paths.get("/api/v1/auth/me")).get("get"));
         Map<?, ?> ping = map(map(paths.get("/api/v1/system/ping")).get("get"));
         Map<?, ?> context = map(map(paths.get("/api/v1/auth/context")).get("get"));
+        Map<?, ?> signIn = map(map(paths.get("/api/v1/auth/password-login")).get("post"));
+        Map<?, ?> logout = map(map(paths.get("/api/v1/auth/logout")).get("post"));
         assertEquals(Map.of("bearerAuth", java.util.List.of()), ((java.util.List<?>) me.get("security")).getFirst());
         assertEquals(java.util.List.of(), ping.get("security"));
         assertEquals(Map.of("bearerAuth", java.util.List.of()),
             ((java.util.List<?>) context.get("security")).getFirst());
+        assertEquals(java.util.List.of(), signIn.get("security"));
+        assertEquals(Map.of("bearerAuth", java.util.List.of()),
+            ((java.util.List<?>) logout.get("security")).getFirst());
+        assertEquals("fac.pos.identity.password-login-enabled", signIn.get("x-fac-feature-flag"));
 
         Map<?, ?> responses = map(me.get("responses"));
         assertEquals(Set.of("200", "401", "403"), responses.keySet());
@@ -93,6 +122,10 @@ class OpenApiV1ContractTest {
         assertEquals("uuid", map(map(user.get("properties")).get("id")).get("format"));
         Map<?, ?> authorized = map(schemas.get("CurrentPosContext"));
         assertEquals(Set.of("userId", "merchants"), Set.copyOf((java.util.List<?>) authorized.get("required")));
+        Map<?, ?> loginSchema = map(schemas.get("PosPasswordLoginResponse"));
+        assertEquals(Set.of("accessToken", "accessTokenExpiresAt", "user"),
+            Set.copyOf((java.util.List<?>) loginSchema.get("required")));
+        assertFalse(map(loginSchema.get("properties")).containsKey("refreshToken"));
     }
 
     @Test

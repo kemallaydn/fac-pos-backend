@@ -11,6 +11,15 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class CurrentPosIdentity {
+    public String requireSessionId(Authentication authentication) {
+        requireIdentityId(authentication);
+        LoginAuthenticationPrincipal principal = (LoginAuthenticationPrincipal) authentication.getPrincipal();
+        if (principal.sessionId() == null || principal.sessionId().isBlank()) {
+            throw new AuthenticationCredentialsNotFoundException("A verified session is required");
+        }
+        return principal.sessionId();
+    }
+
     public String requireIdentityId(Authentication authentication) {
         if (authentication == null
                 || !authentication.isAuthenticated()
