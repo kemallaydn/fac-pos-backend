@@ -21,25 +21,38 @@ public class ProviderReferenceVault {
     private final ProviderReferenceCipherV2 cipherV2;
     private final ProviderReferenceVaultRepository repository;
     private final boolean enabled;
+    private final int writeVersion;
     private final Clock clock;
 
     @Autowired
     public ProviderReferenceVault(ProviderReferenceCipher cipher,
             ProviderReferenceCipherV2 cipherV2,
             ProviderReferenceVaultRepository repository,
-            @Value("${fac.pos.sales.provider-reference-vault-enabled:false}") boolean enabled) {
-        this(cipher, cipherV2, repository, enabled, Clock.systemUTC());
+            @Value("${fac.pos.sales.provider-reference-vault-enabled:false}") boolean enabled,
+            @Value("${fac.pos.sales.provider-reference-vault-write-version:1}") int writeVersion) {
+        this(cipher, cipherV2, repository, enabled, writeVersion, Clock.systemUTC());
     }
 
     // Legacy unit fixtures exercise the deliberately unchanged V1 behavior.
     ProviderReferenceVault(ProviderReferenceCipher cipher,
             ProviderReferenceVaultRepository repository, boolean enabled, Clock clock) {
-        this(cipher, new ProviderReferenceCipherV2(""), repository, enabled, clock);
+        this(cipher, new ProviderReferenceCipherV2(""), repository, enabled, 1, clock);
     }
 
     ProviderReferenceVault(ProviderReferenceCipher cipher,
             ProviderReferenceCipherV2 cipherV2,
             ProviderReferenceVaultRepository repository, boolean enabled, Clock clock) {
+        this(cipher, cipherV2, repository, enabled, 1, clock);
+    }
+
+    ProviderReferenceVault(ProviderReferenceCipher cipher,
+            ProviderReferenceCipherV2 cipherV2,
+            ProviderReferenceVaultRepository repository, boolean enabled,
+            int writeVersion, Clock clock) {
+        if (writeVersion != 1 && writeVersion != 2) {
+            throw new IllegalStateException("Unsupported provider vault write version");
+        }
+        this.writeVersion = writeVersion;
         this.cipher = Objects.requireNonNull(cipher);
         this.cipherV2 = Objects.requireNonNull(cipherV2);
         this.repository = Objects.requireNonNull(repository);
@@ -57,33 +70,97 @@ public class ProviderReferenceVault {
      * treat an HMAC-only record as a resolvable provider reference.
      */
     boolean storeIfEnabled(SaleProviderReferenceBinding binding, String verifiedReference) {
+        // Kept only for V1 fixtures and trusted legacy callers. V2 requires
+        // the independently authenticated actor ID for immutable audit fields.
+        return storeIfEnabled(binding, verifiedReference, null);
+    }
+
+    boolean storeIfEnabled(SaleProviderReferenceBinding binding, String verifiedReference,
+            java.util.UUID verifiedActorUserId) {
         if (!enabled) return false;
-        if (!cipher.available()) throw new IllegalStateException("Provider vault key unavailable");
+        // Fail before any repository access when no decryption key is
+        // available. V2 writes always require the V2 key, even if V1 exists.
+        if (!cipher.available() && !cipherV2.available()) {
+            throw new IllegalStateException("Provider vault key unavailable");
+        }
+        if (writeVersion == 2 && !cipherV2.available()) {
+            throw new IllegalStateException("Provider vault V2 key unavailable");
+        }
         requireValidBinding(binding);
 
-        var old = repository.findScoped(binding.getId(), binding.getMerchantId(),
+        // Check V2 FIRST regardless of write mode. Rolling back configuration
+        // must never bypass a corrupt V2 envelope by inserting/reading V1.
+        var v2 = repository.findVersionTwoScoped(binding.getId(), binding.getMerchantId(),
             binding.getStoreId(), binding.getTerminalId(), binding.getSaleKeyId(),
             binding.getProviderKind());
-        if (old.isPresent()) {
-            assertSameReference(binding, old.get(), verifiedReference);
+        if (v2.isPresent()) {
+            if (!cipherV2.available()) {
+                throw new IllegalStateException("Provider vault V2 key unavailable");
+            }
+            verifyV2Matches(binding, v2.get(), verifiedReference);
             return false;
         }
 
-        var sealed = cipher.seal(binding, verifiedReference);
-        int inserted = repository.insertIfAbsent(binding.getId(), binding.getMerchantId(),
-            binding.getStoreId(), binding.getTerminalId(), binding.getSaleKeyId(),
-            binding.getProviderKind(), sealed, clock.instant());
-        if (inserted != 0 && inserted != 1) {
-            throw new IllegalStateException("Provider vault persistence failed");
+        if (writeVersion == 2) {
+            if (!cipherV2.available()) {
+                throw new IllegalStateException("Provider vault V2 key unavailable");
+            }
+            if (verifiedActorUserId == null) {
+                throw new IllegalStateException("Verified actor required for V2 escrow");
+            }
+
+            // For a historic V1-only binding, the trusted reference must
+            // equal the original before a V2 row can be appended.
+            var oldV1 = repository.findScoped(binding.getId(), binding.getMerchantId(),
+                binding.getStoreId(), binding.getTerminalId(), binding.getSaleKeyId(),
+                binding.getProviderKind());
+            if (oldV1.isPresent()) {
+                if (!cipher.available()) {
+                    throw new IllegalStateException("V1 key required for existing reference upgrade");
+                }
+                assertSameReference(binding, oldV1.get(), verifiedReference);
+            }
+
+            var sealedV2 = cipherV2.seal(binding, verifiedReference);
+            int insertedV2 = repository.insertVersionTwoIfAbsent(binding.getId(),
+                binding.getMerchantId(), binding.getStoreId(), binding.getTerminalId(),
+                binding.getSaleKeyId(), binding.getProviderKind(), sealedV2,
+                verifiedActorUserId, clock.instant());
+            if (insertedV2 != 0 && insertedV2 != 1) {
+                throw new IllegalStateException("Provider V2 escrow persistence failed");
+            }
+            var persistedV2 = repository.findVersionTwoScoped(binding.getId(),
+                binding.getMerchantId(), binding.getStoreId(), binding.getTerminalId(),
+                binding.getSaleKeyId(), binding.getProviderKind()).orElseThrow(
+                    () -> new IllegalStateException("Provider V2 escrow record missing"));
+            verifyV2Matches(binding, persistedV2, verifiedReference);
+            return insertedV2 == 1;
         }
 
-        // Check the committed row (including in a concurrent registration).
-        var persisted = repository.findScoped(binding.getId(), binding.getMerchantId(),
+        if (!cipher.available()) {
+            throw new IllegalStateException("Provider vault V1 key unavailable");
+        }
+        var oldV1 = repository.findScoped(binding.getId(), binding.getMerchantId(),
+            binding.getStoreId(), binding.getTerminalId(), binding.getSaleKeyId(),
+            binding.getProviderKind());
+        if (oldV1.isPresent()) {
+            assertSameReference(binding, oldV1.get(), verifiedReference);
+            return false;
+        }
+
+        var sealedV1 = cipher.seal(binding, verifiedReference);
+        int insertedV1 = repository.insertIfAbsent(binding.getId(), binding.getMerchantId(),
+            binding.getStoreId(), binding.getTerminalId(), binding.getSaleKeyId(),
+            binding.getProviderKind(), sealedV1, clock.instant());
+        if (insertedV1 != 0 && insertedV1 != 1) {
+            throw new IllegalStateException("Provider V1 escrow persistence failed");
+        }
+        var persistedV1 = repository.findScoped(binding.getId(), binding.getMerchantId(),
             binding.getStoreId(), binding.getTerminalId(), binding.getSaleKeyId(),
             binding.getProviderKind()).orElseThrow(
-                () -> new IllegalStateException("Provider vault record not found"));
-        assertSameReference(binding, persisted, verifiedReference);
-        return inserted == 1;
+                () -> new IllegalStateException("Provider V1 escrow record missing"));
+        assertSameReference(binding, persistedV1, verifiedReference);
+        return insertedV1 == 1;
     }
 
     /**

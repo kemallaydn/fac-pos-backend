@@ -12,6 +12,7 @@ import com.fac.pos.synchronization.repository.SaleProviderReferenceBindingReposi
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.Clock;
 import java.util.Base64;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -58,6 +59,8 @@ class ProviderReferenceVaultIntegrationTest {
     @Autowired SaleProviderReferenceBindingRepository bindings;
     @Autowired ProviderReferenceVaultRepository sealedRepository;
     @Autowired ProviderReferenceVault vault;
+    @Autowired ProviderReferenceCipher legacyCipher;
+    @Autowired ProviderReferenceCipherV2 newCipher;
     @Autowired PosAuditService audit;
     @Autowired PosAuditEventRepository audits;
     @Autowired PlatformTransactionManager txManager;
@@ -90,6 +93,83 @@ class ProviderReferenceVaultIntegrationTest {
         var binding = bindings.findByMerchantIdAndSaleKeyIdAndProviderKind(
             merchant, saleKey, Kind.TMS).orElseThrow();
         return new Scope(binding, merchant, store, terminal, user);
+    }
+
+    private ProviderReferenceVault v2Writer() {
+        return new ProviderReferenceVault(
+            legacyCipher, newCipher, sealedRepository, true, 2, Clock.systemUTC());
+    }
+
+    @Test
+    @Transactional
+    void newV2WriterStoresVersionTwoDirectlyWithoutCreatingVersionOneRow() {
+        Scope scope = seed();
+        var newWriter = v2Writer();
+        assertTrue(newWriter.storeIfEnabled(scope.binding, "DIRECT-V2-REFERENCE", scope.user));
+        assertFalse(newWriter.storeIfEnabled(scope.binding, "DIRECT-V2-REFERENCE", scope.user));
+        assertEquals("DIRECT-V2-REFERENCE", vault.resolveForTrustedInquiry(scope.binding));
+        assertTrue(sealedRepository.findScoped(scope.binding.getId(), scope.merchant,
+            scope.store, scope.terminal, scope.binding.getSaleKeyId(), Kind.TMS).isEmpty());
+        assertEquals(2, sealedRepository.findVersionTwoScoped(scope.binding.getId(), scope.merchant,
+            scope.store, scope.terminal, scope.binding.getSaleKeyId(), Kind.TMS)
+            .orElseThrow().keyVersion());
+
+        assertEquals(0, sealedRepository.countVersionOneMissingV2(scope.merchant, scope.store));
+        assertEquals(1, sealedRepository.countVersionTwo(scope.merchant, scope.store));
+        assertEquals(0, sealedRepository.countVerifiedWithoutEscrow(scope.merchant, scope.store));
+        assertThrows(ProviderReferenceConflictException.class,
+            () -> newWriter.storeIfEnabled(scope.binding, "DIFFERENT-REF", scope.user));
+    }
+
+    @Test
+    @Transactional
+    void mixedLegacyAndV2InventoryTracksReadinessWithoutDataLoss() {
+        Scope scope = seed();
+        assertEquals(1, sealedRepository.countVerifiedWithoutEscrow(scope.merchant, scope.store));
+        assertTrue(vault.storeIfEnabled(scope.binding, "LEGACY-REFERENCE"));
+        var old = sealedRepository.findScoped(scope.binding.getId(), scope.merchant,
+            scope.store, scope.terminal, scope.binding.getSaleKeyId(), Kind.TMS).orElseThrow();
+        assertEquals(1, sealedRepository.countVersionOneMissingV2(scope.merchant, scope.store));
+
+        assertTrue(v2Writer().storeIfEnabled(scope.binding, "LEGACY-REFERENCE", scope.user));
+        assertEquals(0, sealedRepository.countVersionOneMissingV2(scope.merchant, scope.store));
+        assertEquals(1, sealedRepository.countVersionTwo(scope.merchant, scope.store));
+        var legacyAfter = sealedRepository.findScoped(scope.binding.getId(), scope.merchant,
+            scope.store, scope.terminal, scope.binding.getSaleKeyId(), Kind.TMS).orElseThrow();
+        assertArrayEquals(old.sealed().nonce(), legacyAfter.sealed().nonce());
+        assertArrayEquals(old.sealed().ciphertext(), legacyAfter.sealed().ciphertext());
+
+        UUID newSale = UUID.randomUUID();
+        assertEquals(1, sales.insertIfAbsent(newSale, scope.merchant, scope.store,
+            scope.terminal, UUID.randomUUID(), "b".repeat(64),
+            scope.user, Instant.parse("2026-11-16T08:00:00Z")));
+        assertEquals(1, bindings.insertIfAbsent(UUID.randomUUID(), scope.merchant, scope.store,
+            scope.terminal, newSale, "TMS", "VERIFIED_TEST_ISSUER", "c".repeat(64),
+            "e".repeat(64), Instant.parse("2026-11-16T07:59:00Z"),
+            scope.user, Instant.parse("2026-11-16T08:00:00Z")));
+        assertEquals(1, sealedRepository.countVerifiedWithoutEscrow(scope.merchant, scope.store));
+        var second = bindings.findByMerchantIdAndSaleKeyIdAndProviderKind(
+            scope.merchant, newSale, Kind.TMS).orElseThrow();
+        assertTrue(v2Writer().storeIfEnabled(second, "SECOND-NEW-V2", scope.user));
+        assertEquals(2, sealedRepository.countVersionTwo(scope.merchant, scope.store));
+        assertEquals(0, sealedRepository.countVerifiedWithoutEscrow(scope.merchant, scope.store));
+        assertTrue(sealedRepository.findScoped(second.getId(), scope.merchant,
+            scope.store, scope.terminal, newSale, Kind.TMS).isEmpty());
+    }
+
+    @Test
+    void failedNewV2EscrowAndAuditRollbackTogether() {
+        TransactionTemplate tx = new TransactionTemplate(txManager);
+        Scope scope = tx.execute(ignored -> seed());
+        assertThrows(IllegalStateException.class, () -> tx.executeWithoutResult(ignored -> {
+            assertTrue(v2Writer().storeIfEnabled(scope.binding, "NEW-V2-ROLLBACK", scope.user));
+            audit.record(scope.merchant, scope.store, scope.terminal, scope.user,
+                "PROVIDER_REFERENCE_VAULTED", scope.binding.getId(), null);
+            throw new IllegalStateException("fail before commit");
+        }));
+        assertTrue(sealedRepository.findVersionTwoScoped(scope.binding.getId(), scope.merchant,
+            scope.store, scope.terminal, scope.binding.getSaleKeyId(), Kind.TMS).isEmpty());
+        assertTrue(audits.findByMerchantIdOrderByCreatedAtDesc(scope.merchant).isEmpty());
     }
 
     @Test
