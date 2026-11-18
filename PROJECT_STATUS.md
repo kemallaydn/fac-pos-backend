@@ -5,6 +5,15 @@ Repository: kemallaydn/fac-pos-backend
 Production package + Maven group: `com.fac.pos` (DO NOT RENAME)
 Baseline: Java 25, Spring Boot 4.1.2, PostgreSQL 16, Flyway.
 
+## POS-BE-008: Verified identity merchant/store context (2026-11-18)
+
+- Branch `feat/pos-be-008-readonly-merchant-context-20261118`: read-only `GET /api/v1/auth/context` returns merchant/store selections **only for the current verified Identity Login principal** and active, provisioned POS user.
+- `CurrentPosContextService`: only active merchant memberships and active merchants; OWNER/MANAGER may see active stores of their merchant; CASHIER/AUDITOR only active same-tenant store assignments; staff users without an eligible store do not receive that merchant entry.
+- No client-supplied merchant/store/user identifiers accepted. No terminal listing, credential issuance, registration/login, terminal activation or financial feature flag changes. Repository scoped read uses JPQL EXISTS to enforce active assignment and same-merchant at the SQL boundary.
+- OpenAPI v1, Spring Security GET allowlist and runtime route inventory updated together. Unit tests plus real verified JWT/PostgreSQL16 integration tests cover tenant isolation, assigned-only cashier, unknown user 403 and anonymous 401.
+- **Exact feature-branch CI: NOT YET VERIFIED** at time of authoring. Source is not production certified until successful full Java25/Docker/PostgreSQL run and independent security review.
+- Mobile may consume this DTO **only after** backend PR merges and its exact `main` CI passes. POS hardware/cash register selection, actual login and payment remain blocked.
+
 ## Integration checkpoint — 2026-11-18 (authoritative over historical branch notes)
 
 **Main merge checkpoint:** `66c66f856b48cb1e327d1109fc84c4d67a7ad797`.

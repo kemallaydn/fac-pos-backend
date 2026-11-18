@@ -3,10 +3,22 @@
 ## Authoritative contract
 `src/main/resources/contracts/openapi/fac-pos-v1.yaml` is the OpenAPI 3.1.0
 source for **implemented public HTTP routes**. The file intentionally only
-documents `GET /api/v1/system/ping` (anonymous) and `GET /api/v1/auth/me`
-(bearer token, POS account required).
+documents `GET /api/v1/system/ping` (anonymous), `GET /api/v1/auth/me`
+(bearer token, POS account required), and `GET /api/v1/auth/context`
+(bearer token, active POS user, tenant/store-scoped read-only selection).
 
 Endpoint paths are compared with controller `@RequestMapping`/`@GetMapping` declarations and OpenAPI YAML syntax, security and future lifecycle assertions inside `OpenApiV1ContractTest`. Existing independent `IdentityLoginStarterContextTest` still verifies real authenticated HTTP behavior. These tests run in Java 25 CI.
+
+## POS-BE-008 discovery response (read-only)
+
+`GET /api/v1/auth/context` is a selection-only scope response with
+`userId` and `merchants[{id,name,role,stores[{id,code,name}]}]`.
+Unknown/inactive POS user => 403; anonymous/invalid JWT => 401.
+Stores are filtered by active merchant membership, active merchant and active store.
+CASHIER/AUDITOR are restricted to live store assignments in the same merchant.
+OWNER/MANAGER see their own active merchant stores according to existing RBAC.
+No activation, permission to transact, terminal enrollment, or login/registration
+endpoint is implied.
 
 ## Proposed, not implemented
 Schemas `ApiError`, `ExternalOutcome` and `FinancialOperationState`
