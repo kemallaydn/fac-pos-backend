@@ -1,0 +1,127 @@
+package com.fac.pos.synchronization.service;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.sql.DriverManager;
+import javax.sql.DataSource;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationContext;
+import org.springframework.core.env.Environment;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+/**
+ * Production profile uses app-only JDBC secrets. A separate migration
+ * principal runs Flyway BEFORE the Spring application is started.
+ */
+@Testcontainers
+@ActiveProfiles("production")
+@SpringBootTest(properties = {
+    "identity.login.jwt.secret=integration-test-secret-longer-than-32-characters",
+    "identity.login.web.enabled=false",
+    "identity.login.security.filter-enabled=false"
+})
+class ProductionMigrationBoundaryIntegrationTest {
+    @Container
+    static final PostgreSQLContainer POSTGRES =
+        new PostgreSQLContainer("postgres:16-alpine");
+
+    private static final String MIGRATOR = "pos_prod_migrator";
+    private static final String MIGRATION_PASSWORD = "test-migration-password";
+    private static final String RUNTIME = "pos_prod_runtime";
+    private static final String RUNTIME_PASSWORD = "test-runtime-password";
+    private static boolean initialized;
+
+    @DynamicPropertySource
+    static void configure(DynamicPropertyRegistry registry) {
+        initializeDatabase();
+        registry.add("DB_URL", POSTGRES::getJdbcUrl);
+        registry.add("DB_APP_USER", () -> RUNTIME);
+        registry.add("DB_APP_PASSWORD", () -> RUNTIME_PASSWORD);
+    }
+
+    private static synchronized void initializeDatabase() {
+        if (initialized) return;
+        if (!POSTGRES.isRunning()) POSTGRES.start();
+
+        // Bootstrap uses only Testcontainers admin; not a deployment script.
+        try (var admin = DriverManager.getConnection(POSTGRES.getJdbcUrl(),
+                POSTGRES.getUsername(), POSTGRES.getPassword());
+             var sql = admin.createStatement()) {
+            sql.execute("CREATE ROLE " + MIGRATOR
+                + " LOGIN PASSWORD '" + MIGRATION_PASSWORD + "'");
+            sql.execute("CREATE ROLE " + RUNTIME
+                + " LOGIN PASSWORD '" + RUNTIME_PASSWORD + "'");
+            sql.execute("ALTER SCHEMA public OWNER TO " + MIGRATOR);
+            sql.execute("GRANT USAGE ON SCHEMA public TO " + RUNTIME);
+        } catch (Exception exception) {
+            throw new IllegalStateException("Isolated production test role bootstrap failed", exception);
+        }
+
+        // The migrations run on an independent connection as a separate
+        // non-superuser principal. The application has no Flyway credentials.
+        Flyway.configure()
+            .dataSource(POSTGRES.getJdbcUrl(), MIGRATOR, MIGRATION_PASSWORD)
+            .locations("classpath:db/migration")
+            .load().migrate();
+
+        JdbcTemplate adminJdbc = new JdbcTemplate(new DriverManagerDataSource(
+            POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword()));
+        adminJdbc.execute("GRANT SELECT ON ALL TABLES IN SCHEMA public TO " + RUNTIME);
+        initialized = true;
+    }
+
+    @Autowired DataSource dataSource;
+    @Autowired ApplicationContext context;
+    @Autowired Environment environment;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired ProviderEvidenceDbRolePreflight evidenceGuard;
+
+    @Test
+    void productionUsesOnlyNonownerApplicationConnection() throws Exception {
+        try (var connection = dataSource.getConnection()) {
+            assertEquals(RUNTIME, connection.getMetaData().getUserName());
+            assertTrue(connection.isValid(2));
+        }
+        assertEquals(RUNTIME, jdbc.queryForObject("SELECT current_user", String.class));
+        assertEquals(Boolean.FALSE,
+            environment.getProperty("spring.flyway.enabled", Boolean.class));
+        assertTrue(context.getBeansOfType(Flyway.class).isEmpty(),
+            "Flyway must not be started inside production application JVM");
+        assertEquals(Boolean.TRUE, environment.getProperty(
+            "fac.pos.security.evidence-db-role-preflight-enabled", Boolean.class));
+        assertDoesNotThrow(evidenceGuard::verify);
+    }
+
+    @Test
+    void productionProfileStartsOnlyAgainstAlreadyMigratedSchema() {
+        assertEquals(14, jdbc.queryForObject("""
+            SELECT max(version::integer) FROM flyway_schema_history
+            WHERE success = true
+            """, Integer.class));
+        assertEquals(Boolean.FALSE, environment.getProperty(
+            "fac.pos.sales.provider-reference-vault-enabled", Boolean.class));
+        assertEquals(Boolean.FALSE, environment.getProperty(
+            "fac.pos.sales.reservation-enabled", Boolean.class));
+        assertEquals(Boolean.FALSE, environment.getProperty(
+            "fac.pos.sales.provider-v2-integrity-audit-enabled", Boolean.class));
+    }
+
+    @Test
+    void restrictedProductionUserCannotMutateImmutableEvidence() {
+        assertThrows(org.springframework.dao.DataAccessException.class, () ->
+            jdbc.execute("TRUNCATE TABLE pos_provider_v2_integrity_audit_events"));
+        assertThrows(org.springframework.dao.DataAccessException.class, () ->
+            jdbc.execute("DELETE FROM pos_provider_reference_write_policy"));
+        assertDoesNotThrow(evidenceGuard::verify);
+    }
+}
