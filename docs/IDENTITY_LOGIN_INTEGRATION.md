@@ -35,3 +35,7 @@ Run `mvn -B -ntp clean verify`. The Testcontainers startup test checks shared st
 - User registration/login endpoint exposure, password/OTP settings, auth rate limiting, complete security review and real provider integration. HTTP 401/403/200 JWT+POS account tests were added and passed in CI.
 - Real POS payment devices, fiscal compliance, retries, reconciliation.
 - **Do not merge** before CI and full endpoint/security verification.
+
+## POS-BE-012 scoped session admission
+
+This historical document predates the staging-only POS password adapter. See docs/POS_PASSWORD_SESSION_V1.md. The shared identity-login web controller remains disabled, production sign-in remains disabled, and session logout is POS-local only.

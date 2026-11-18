@@ -1,5 +1,10 @@
 # FAC POS Backend | Project status
 
+## POS-BE-012 / 2026-11-18
+
+New staging-only password-login/logout source; the shared identity-login web API remains closed. Sign-in is OFF by default and hard OFF in production. Pre-provisioned POS user check and rejected-session revocation, OpenAPI, authentication/CSRF allowlist and JWT/PostgreSQL tests staged. Exact-head CI NOT YET VERIFIED. See docs/POS_PASSWORD_SESSION_V1.md.
+
+
 ## 2026-11-18: POS-BE-008 landed and main verified
 
 - [x] Read-only `GET /api/v1/auth/context` merged as [PR #34](https://github.com/kemallaydn/fac-pos-backend/pull/34), main SHA `5cae46231cc9e4e5cc60f2ef33bb961bc3a94e7f`.
