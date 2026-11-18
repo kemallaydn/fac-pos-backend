@@ -82,8 +82,9 @@ class CurrentPosContextServiceTest {
     void ownerSeesOnlyActiveStoresInsideActiveMemberMerchant() {
         activeUser();
         activeMerchant();
+        MerchantMembership activeMembership = membership(MerchantRole.OWNER);
         when(memberships.findAllByUserIdAndActiveTrue(userId))
-            .thenReturn(List.of(membership(MerchantRole.OWNER)));
+            .thenReturn(List.of(activeMembership));
         Store zeta = store(UUID.randomUUID(), "Z", "Zeta");
         Store alpha = store(UUID.randomUUID(), "A", "Alpha");
         when(stores.findAllByMerchantIdAndStatus(merchantId, StoreStatus.ACTIVE))
@@ -102,11 +103,13 @@ class CurrentPosContextServiceTest {
     void cashierUsesDatabaseEnforcedAssignedStoresOnly() {
         activeUser();
         activeMerchant();
+        MerchantMembership activeMembership = membership(MerchantRole.CASHIER);
         when(memberships.findAllByUserIdAndActiveTrue(userId))
-            .thenReturn(List.of(membership(MerchantRole.CASHIER)));
+            .thenReturn(List.of(activeMembership));
         UUID assignedId = UUID.randomUUID();
+        Store assignedStore = store(assignedId, "SHOP-1", "Assigned Store");
         when(stores.findActiveAssignedStores(merchantId, userId, StoreStatus.ACTIVE))
-            .thenReturn(List.of(store(assignedId, "SHOP-1", "Assigned Store")));
+            .thenReturn(List.of(assignedStore));
 
         var result = service.forVerifiedIdentity("verified-principal");
         assertEquals(1, result.merchants().size());
@@ -120,8 +123,9 @@ class CurrentPosContextServiceTest {
     void cashierWithoutActiveStoreAssignmentDoesNotDiscoverMerchant() {
         activeUser();
         activeMerchant();
+        MerchantMembership activeMembership = membership(MerchantRole.CASHIER);
         when(memberships.findAllByUserIdAndActiveTrue(userId))
-            .thenReturn(List.of(membership(MerchantRole.CASHIER)));
+            .thenReturn(List.of(activeMembership));
         assertEquals(List.of(), service.forVerifiedIdentity("verified-principal").merchants());
     }
 
@@ -129,8 +133,9 @@ class CurrentPosContextServiceTest {
     void auditorAlsoNeedsExplicitStoreAssignment() {
         activeUser();
         activeMerchant();
+        MerchantMembership activeMembership = membership(MerchantRole.AUDITOR);
         when(memberships.findAllByUserIdAndActiveTrue(userId))
-            .thenReturn(List.of(membership(MerchantRole.AUDITOR)));
+            .thenReturn(List.of(activeMembership));
         assertEquals(List.of(), service.forVerifiedIdentity("verified-principal").merchants());
         verify(stores, never()).findAllByMerchantIdAndStatus(merchantId, StoreStatus.ACTIVE);
     }
@@ -138,8 +143,9 @@ class CurrentPosContextServiceTest {
     @Test
     void inactiveMerchantHasNoDataEvenWithActiveMembership() {
         activeUser();
+        MerchantMembership activeMembership = membership(MerchantRole.OWNER);
         when(memberships.findAllByUserIdAndActiveTrue(userId))
-            .thenReturn(List.of(membership(MerchantRole.OWNER)));
+            .thenReturn(List.of(activeMembership));
         assertEquals(List.of(), service.forVerifiedIdentity("verified-principal").merchants());
         verify(stores, never()).findAllByMerchantIdAndStatus(merchantId, StoreStatus.ACTIVE);
     }
