@@ -7,12 +7,17 @@ import com.fac.pos.audit.service.PosAuditService;
 import com.fac.pos.sales.repository.SaleIdempotencyKeyRepository;
 import com.fac.pos.synchronization.entity.SaleReconciliationCase;
 import com.fac.pos.synchronization.entity.SaleSyncOutbox;
+import com.fac.pos.synchronization.port.AcquirerStatusProbe;
+import com.fac.pos.synchronization.port.TmsStatusProbe;
+import com.fac.pos.synchronization.port.ReconciliationProbeContext;
+import com.fac.pos.synchronization.service.SaleStatusInquiryService;
 import com.fac.pos.synchronization.repository.SaleReconciliationCaseRepository;
 import com.fac.pos.synchronization.repository.SaleSyncOutboxRepository;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -50,6 +55,10 @@ class SaleReconciliationOutboxIntegrationTest {
     @Autowired PosAuditService audit;
     @Autowired PosAuditEventRepository audits;
     @Autowired PlatformTransactionManager transactionManager;
+    @Autowired AcquirerStatusProbe acquiringProbe;
+    @Autowired TmsStatusProbe tmsProbe;
+    @Autowired SaleStatusInquiryService statusInquiry;
+
 
     private record Scope(UUID merchant, UUID store, UUID terminal, UUID actor,
                          UUID clientTransaction, UUID saleKey, Instant createdAt) {}
@@ -72,6 +81,17 @@ class SaleReconciliationOutboxIntegrationTest {
         assertEquals(1, keys.insertIfAbsent(key, merchant, store, terminal,
             clientTransaction, "a".repeat(64), actor, instant));
         return new Scope(merchant, store, terminal, actor, clientTransaction, key, instant);
+    }
+
+    @Test
+    void springWiresFailClosedProviderProbesAndDefaultDeniedInquiry() {
+        var scope = new ReconciliationProbeContext(
+            UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+            UUID.randomUUID(), UUID.randomUUID());
+        assertEquals(AcquirerStatusProbe.Observation.UNKNOWN, acquiringProbe.lookup(scope));
+        assertEquals(TmsStatusProbe.Observation.UNKNOWN, tmsProbe.lookup(scope));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class, () ->
+            statusInquiry.inquire("unverified", scope.merchantId(), scope.storeId(), UUID.randomUUID()));
     }
 
     @Test
@@ -100,6 +120,34 @@ class SaleReconciliationOutboxIntegrationTest {
         audit.record(scope.merchant, scope.store, scope.terminal, scope.actor,
             "SALE_RECONCILIATION_OPENED", caseId, null);
         assertEquals(1, audits.findByMerchantIdOrderByCreatedAtDesc(scope.merchant).size());
+    }
+
+    @Test
+    @Transactional
+    void openCaseInventoryIsScopedToMerchantStoreAndPersistsAcrossQueries() {
+        Scope authorized = seed();
+        Scope otherMerchant = seed();
+        UUID firstCase = UUID.randomUUID();
+        UUID otherCase = UUID.randomUUID();
+
+        assertEquals(1, cases.insertIfAbsent(firstCase, authorized.merchant,
+            authorized.store, authorized.terminal, authorized.saleKey,
+            authorized.actor, "TMS_UNCERTAIN", authorized.createdAt));
+        assertEquals(1, cases.insertIfAbsent(otherCase, otherMerchant.merchant,
+            otherMerchant.store, otherMerchant.terminal, otherMerchant.saleKey,
+            otherMerchant.actor, "DEVICE_RECOVERY", otherMerchant.createdAt));
+
+        var own = cases.findByMerchantIdAndStoreIdAndStatus(
+            authorized.merchant, authorized.store, SaleReconciliationCase.Status.OPEN,
+            PageRequest.of(0, 1));
+        assertEquals(1, own.getNumberOfElements());
+        assertEquals(firstCase, own.getContent().getFirst().getId());
+        assertFalse(own.hasNext());
+
+        var wrongStore = cases.findByMerchantIdAndStoreIdAndStatus(
+            authorized.merchant, otherMerchant.store, SaleReconciliationCase.Status.OPEN,
+            PageRequest.of(0, 10));
+        assertTrue(wrongStore.isEmpty());
     }
 
     @Test

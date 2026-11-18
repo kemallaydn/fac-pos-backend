@@ -2,6 +2,8 @@ package com.fac.pos.synchronization.repository;
 
 import com.fac.pos.synchronization.entity.SaleReconciliationCase;
 import java.time.Instant;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -14,6 +16,9 @@ public interface SaleReconciliationCaseRepository extends JpaRepository<SaleReco
     Optional<SaleReconciliationCase> findByMerchantIdAndSaleKeyId(UUID merchantId, UUID saleKeyId);
     Optional<SaleReconciliationCase> findByMerchantIdAndStoreIdAndId(
         UUID merchantId, UUID storeId, UUID id);
+
+    Slice<SaleReconciliationCase> findByMerchantIdAndStoreIdAndStatus(
+        UUID merchantId, UUID storeId, SaleReconciliationCase.Status status, Pageable pageable);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
