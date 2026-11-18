@@ -11,7 +11,7 @@ Updated: 2026-11-15. Source of truth for actual runtime evidence is PROJECT_STAT
 - [x] POS-INT-002: OpenAPI 3.1 contract for shipped GET routes merged PR #12, feature CI #43725815700 passed (50 tests). Structured 401/403 response format remains separate work.
 - [ ] POS-BE-005: Legacy catalog mapper merged PR #10, internal gated HTTPS PMS getItem adapter merged PR #13 (64 tests, CI #43727108213). Disabled by default. Authorized staging connectivity, contract, price/stock authority and hardware attestation OPEN.
 - [ ] POS-BE-006: Sales state machine, amount units and transactional idempotency. V8 merchant-wide idempotency reservation foundation staged in `feat/pos-be-006-sale-idempotency`; NO payment or public sale API; CI #43761953330 PASS (109 tests). Amount/currency, payment lifecycle and server canonical payload still OPEN.
-- [ ] POS-BE-007: Durable outbox receiver and synchronization/reconciliation.
+- [ ] POS-BE-007: Durable outbox receiver and synchronization/reconciliation. V9 scoped reconciliation case + metadata-only PENDING outbox **foundation staged** in stacked feature branch, no worker/receiver/payment API; CI #43763284016 PASS (121 tests); remote provider status and settlement OPEN.
 - [ ] POS-BE-008: Provider-specific payment/refund/cancel status adapters; no actual charges before hardware and compliance approval.
 - [ ] POS-BE-009: Campaign/pricing and stock ownership policy.
 - [ ] POS-BE-010: Reports, settlement and end-of-day.
