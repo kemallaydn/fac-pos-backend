@@ -16,6 +16,9 @@ spring:
 
 fac:
   pos:
+    identity:
+      # The external password-auth admission is NOT approved for production.
+      password-login-enabled: false
     security:
       # Fail startup if the effective runtime DB user can alter immutable
       # provider evidence/policy records or bypass ownership restrictions.

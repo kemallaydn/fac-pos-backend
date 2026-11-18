@@ -20,9 +20,15 @@ public class SecurityConfiguration {
         return http
             .sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .addFilterBefore(identityFilter, AnonymousAuthenticationFilter.class)
+            // This is a stateless bearer-only API; grant CSRF exemption to
+            // exactly the admitted non-cookie authentication endpoints.
+            .csrf(csrf -> csrf.ignoringRequestMatchers(
+                "/api/v1/auth/password-login", "/api/v1/auth/logout"))
             .authorizeHttpRequests(authorize -> authorize
                 .requestMatchers("/actuator/health", "/api/v1/system/ping").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/auth/me", "/api/v1/auth/context").authenticated()
+                .requestMatchers(HttpMethod.POST, "/api/v1/auth/password-login").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout").authenticated()
                 .anyRequest().denyAll())
             .exceptionHandling(errors -> errors
                 .authenticationEntryPoint((request, response, failure) ->
