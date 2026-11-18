@@ -22,7 +22,7 @@ public class SecurityConfiguration {
             .addFilterBefore(identityFilter, AnonymousAuthenticationFilter.class)
             .authorizeHttpRequests(authorize -> authorize
                 .requestMatchers("/actuator/health", "/api/v1/system/ping").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/v1/auth/me").authenticated()
+                .requestMatchers(HttpMethod.GET, "/api/v1/auth/me", "/api/v1/auth/context").authenticated()
                 .anyRequest().denyAll())
             .exceptionHandling(errors -> errors
                 .authenticationEntryPoint((request, response, failure) ->

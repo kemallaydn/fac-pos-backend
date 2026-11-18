@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fac.pos.system.SystemController;
+import com.fac.pos.authorization.controller.CurrentPosContextController;
 import com.fac.pos.user.controller.CurrentPosUserController;
 import java.io.InputStream;
 import java.util.Map;
@@ -35,7 +36,7 @@ class OpenApiV1ContractTest {
         Map<?, ?> spec = contract();
         assertEquals("3.1.0", spec.get("openapi"));
         Map<?, ?> paths = map(spec.get("paths"));
-        assertEquals(Set.of("/api/v1/system/ping", "/api/v1/auth/me"), paths.keySet());
+        assertEquals(Set.of("/api/v1/system/ping", "/api/v1/auth/me", "/api/v1/auth/context"), paths.keySet());
         for (var path : paths.values()) {
             Map<?, ?> operations = map(path);
             assertEquals(Set.of("get"), operations.keySet(), "No unimplemented mutations in v1");
@@ -54,11 +55,18 @@ class OpenApiV1ContractTest {
 
         assertNotNull(systemRoot);
         assertNotNull(ping);
+        RequestMapping contextRoot = CurrentPosContextController.class.getAnnotation(RequestMapping.class);
+        GetMapping context = CurrentPosContextController.class.getMethod(
+            "context", Authentication.class).getAnnotation(GetMapping.class);
+
         assertNotNull(authRoot);
         assertNotNull(me);
+        assertNotNull(contextRoot);
+        assertNotNull(context);
         Set<String> annotatedRoutes = Set.of(
             systemRoot.value()[0] + ping.value()[0],
-            authRoot.value()[0] + me.value()[0]);
+            authRoot.value()[0] + me.value()[0],
+            contextRoot.value()[0] + context.value()[0]);
         assertEquals(map(contract().get("paths")).keySet(), annotatedRoutes);
     }
 
@@ -68,8 +76,11 @@ class OpenApiV1ContractTest {
         Map<?, ?> paths = map(spec.get("paths"));
         Map<?, ?> me = map(map(paths.get("/api/v1/auth/me")).get("get"));
         Map<?, ?> ping = map(map(paths.get("/api/v1/system/ping")).get("get"));
+        Map<?, ?> context = map(map(paths.get("/api/v1/auth/context")).get("get"));
         assertEquals(Map.of("bearerAuth", java.util.List.of()), ((java.util.List<?>) me.get("security")).getFirst());
         assertEquals(java.util.List.of(), ping.get("security"));
+        assertEquals(Map.of("bearerAuth", java.util.List.of()),
+            ((java.util.List<?>) context.get("security")).getFirst());
 
         Map<?, ?> responses = map(me.get("responses"));
         assertEquals(Set.of("200", "401", "403"), responses.keySet());
@@ -80,6 +91,8 @@ class OpenApiV1ContractTest {
         Map<?, ?> user = map(schemas.get("CurrentPosUser"));
         assertEquals(Set.of("id", "displayName"), Set.copyOf((java.util.List<?>) user.get("required")));
         assertEquals("uuid", map(map(user.get("properties")).get("id")).get("format"));
+        Map<?, ?> authorized = map(schemas.get("CurrentPosContext"));
+        assertEquals(Set.of("userId", "merchants"), Set.copyOf((java.util.List<?>) authorized.get("required")));
     }
 
     @Test

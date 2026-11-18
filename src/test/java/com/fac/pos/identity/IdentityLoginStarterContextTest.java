@@ -108,7 +108,8 @@ class IdentityLoginStarterContextTest {
         });
         assertEquals(Set.of(
             "GET /api/v1/system/ping",
-            "GET /api/v1/auth/me"), registeredRoutes,
+            "GET /api/v1/auth/me",
+            "GET /api/v1/auth/context"), registeredRoutes,
             "Unexpected FAC POS HTTP route: review authorization, threat model and OpenAPI first");
     }
 
@@ -136,12 +137,16 @@ class IdentityLoginStarterContextTest {
             .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/auth/me").header("X-Identity-Id", "owner"))
             .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/auth/context").header("X-Identity-Id", "owner"))
+            .andExpect(status().isUnauthorized());
     }
 
     @Test
     void authenticatedIdentityWithoutPosUserGetsForbidden() throws Exception {
         String jwt = activeToken("not-provisioned-" + UUID.randomUUID());
         mvc.perform(get("/api/v1/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt))
+            .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/auth/context").header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt))
             .andExpect(status().isForbidden());
     }
 

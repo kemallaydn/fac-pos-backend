@@ -27,6 +27,32 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SystemPing'
+  /api/v1/auth/context:
+    get:
+      tags: [Identity]
+      summary: List currently authorized active merchant and store selections
+      operationId: getCurrentPosContextV1
+      description: |
+        Requires the verified identity-login principal and an active POS user.
+        Returns only ACTIVE merchants with ACTIVE memberships. OWNER and MANAGER
+        list active stores of their merchant. CASHIER and AUDITOR list only
+        stores with an active same-merchant assignment. A staff member with no
+        assigned active stores receives no merchant entry.
+        This is NOT an authorization to activate a terminal, sell or charge.
+        No client tenant, store or terminal ID is accepted in this request.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Allowed merchant/store choices, possibly empty.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentPosContext'
+        '401':
+          description: Missing or invalid identity-login session. Body not standardized.
+        '403':
+          description: Identity not provisioned as an active POS user. Body not standardized.
   /api/v1/auth/me:
     get:
       tags: [Identity]
@@ -79,6 +105,54 @@ components:
           type: string
           minLength: 1
           maxLength: 160
+    CurrentPosContext:
+      type: object
+      additionalProperties: false
+      required: [userId, merchants]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        merchants:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuthorizedMerchant'
+    AuthorizedMerchant:
+      type: object
+      additionalProperties: false
+      required: [id, name, role, stores]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        role:
+          type: string
+          enum: [OWNER, MANAGER, CASHIER, AUDITOR]
+          description: Provisional business role. NOT proof of terminal activation.
+        stores:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuthorizedStore'
+    AuthorizedStore:
+      type: object
+      additionalProperties: false
+      required: [id, code, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          minLength: 1
+          maxLength: 40
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
     ApiError:
       x-fac-lifecycle: PROPOSED
       description: |
