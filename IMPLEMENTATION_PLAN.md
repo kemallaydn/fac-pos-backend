@@ -6,6 +6,7 @@ Updated: 2026-11-15. Source of truth for actual runtime evidence is PROJECT_STAT
 - [x] POS-BE-001: PostgreSQL 16 + Flyway + Testcontainers baseline, migrations V1-V3. Merged PRs #4/#7/#8; CI #43721325523 passed.
 - [x] POS-BE-002: Merchant/store/terminal/POS user and tenant-scoped authorization services. Merged PR #4; RBAC still provisional.
 - [x] POS-BE-003: Identity Login published starter 1.0.0 integration and protected GET /api/v1/auth/me. Merged PR #7; full registration/login remains disabled.
+- [ ] POS-BE-008: Authenticated read-only merchant/store discovery via GET /api/v1/auth/context; source implemented in branch, exact-head CI and post-merge security review pending. Terminal activation, login and financial operations remain disabled.
 - [x] POS-BE-004: Owner/bootstrap, last-owner protection, terminal pending/suspend/revoke, audit records. Merged PR #8; operational bootstrap and attested activation remain disabled/open.
 - [ ] POS-INT-001: Source-derived legacy HTTP contract inventory and sanitized fixtures. Observed call inventory and fail-closed status interpreter **merged in PR #9** (CI #43722837887 PASS); full real-provider fixtures and authority still OPEN.
 - [x] POS-INT-002: OpenAPI 3.1 contract for shipped GET routes merged PR #12, feature CI #43725815700 passed (50 tests). Structured 401/403 response format remains separate work.

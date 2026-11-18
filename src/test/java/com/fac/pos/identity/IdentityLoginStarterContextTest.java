@@ -13,6 +13,14 @@ import com.aes.identitylogin.core.model.TokenIssuance;
 import com.aes.identitylogin.core.port.LoginSessionStore;
 import com.aes.identitylogin.core.port.TokenService;
 import com.fac.pos.user.entity.PosUser;
+import com.fac.pos.authorization.entity.MerchantMembership;
+import com.fac.pos.authorization.entity.MerchantRole;
+import com.fac.pos.authorization.entity.StoreAssignment;
+import com.fac.pos.authorization.repository.MerchantMembershipRepository;
+import com.fac.pos.authorization.repository.StoreAssignmentRepository;
+import com.fac.pos.merchant.entity.Merchant;
+import com.fac.pos.store.entity.Store;
+import com.fac.pos.store.repository.StoreRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -83,6 +91,15 @@ class IdentityLoginStarterContextTest {
     @Autowired
     private PosUserRepository users;
 
+    @Autowired
+    private StoreRepository stores;
+
+    @Autowired
+    private MerchantMembershipRepository memberships;
+
+    @Autowired
+    private StoreAssignmentRepository assignments;
+
     /**
      * Inspect Spring's ACTUAL registered application routes, not only the
      * manually maintained OpenAPI document. Any newly exposed POS controller
@@ -108,7 +125,8 @@ class IdentityLoginStarterContextTest {
         });
         assertEquals(Set.of(
             "GET /api/v1/system/ping",
-            "GET /api/v1/auth/me"), registeredRoutes,
+            "GET /api/v1/auth/me",
+            "GET /api/v1/auth/context"), registeredRoutes,
             "Unexpected FAC POS HTTP route: review authorization, threat model and OpenAPI first");
     }
 
@@ -136,12 +154,16 @@ class IdentityLoginStarterContextTest {
             .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/auth/me").header("X-Identity-Id", "owner"))
             .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/auth/context").header("X-Identity-Id", "owner"))
+            .andExpect(status().isUnauthorized());
     }
 
     @Test
     void authenticatedIdentityWithoutPosUserGetsForbidden() throws Exception {
         String jwt = activeToken("not-provisioned-" + UUID.randomUUID());
         mvc.perform(get("/api/v1/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt))
+            .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/auth/context").header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt))
             .andExpect(status().isForbidden());
     }
 
@@ -155,6 +177,79 @@ class IdentityLoginStarterContextTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.id").value(user.getId().toString()))
             .andExpect(jsonPath("$.displayName").value("Test Cashier"));
+    }
+
+    @Test
+    void authorizedOwnerCanReadScopedActiveMerchantStoreContext() throws Exception {
+        Instant now = Instant.now();
+        String external = "context-owner-" + UUID.randomUUID();
+        PosUser user = users.saveAndFlush(new PosUser(UUID.randomUUID(), external, "Owner", now));
+        Merchant allowed = merchants.saveAndFlush(new Merchant(
+            UUID.randomUUID(), "M-" + UUID.randomUUID().toString().replace("-", ""), "Allowed Merchant", now));
+        Merchant unrelated = merchants.saveAndFlush(new Merchant(
+            UUID.randomUUID(), "M-" + UUID.randomUUID().toString().replace("-", ""), "Other Merchant", now));
+        Store authorized = stores.saveAndFlush(new Store(
+            UUID.randomUUID(), allowed.getId(), "STORE-A", "Authorized Store", now));
+        stores.saveAndFlush(new Store(
+            UUID.randomUUID(), unrelated.getId(), "STORE-B", "Private Store", now));
+        memberships.saveAndFlush(new MerchantMembership(
+            UUID.randomUUID(), allowed.getId(), user.getId(), MerchantRole.OWNER, now));
+
+        mvc.perform(get("/api/v1/auth/context")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + activeToken(external))
+                .header("X-Identity-Id", "forged-owner")
+                .param("merchantId", unrelated.getId().toString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.userId").value(user.getId().toString()))
+            .andExpect(jsonPath("$.merchants.length()").value(1))
+            .andExpect(jsonPath("$.merchants[0].id").value(allowed.getId().toString()))
+            .andExpect(jsonPath("$.merchants[0].role").value("OWNER"))
+            .andExpect(jsonPath("$.merchants[0].stores.length()").value(1))
+            .andExpect(jsonPath("$.merchants[0].stores[0].id").value(authorized.getId().toString()))
+            .andExpect(jsonPath("$.merchants[0].stores[0].name").value("Authorized Store"));
+    }
+
+    @Test
+    void cashierSeesOnlyActiveAssignedStoreNotOtherStoresOrMerchants() throws Exception {
+        Instant now = Instant.now();
+        String external = "context-cashier-" + UUID.randomUUID();
+        PosUser user = users.saveAndFlush(new PosUser(UUID.randomUUID(), external, "Cashier", now));
+        Merchant merchant = merchants.saveAndFlush(new Merchant(
+            UUID.randomUUID(), "M-" + UUID.randomUUID().toString().replace("-", ""), "Cashier Merchant", now));
+        Merchant unrelated = merchants.saveAndFlush(new Merchant(
+            UUID.randomUUID(), "M-" + UUID.randomUUID().toString().replace("-", ""), "Unassigned Merchant", now));
+        Store assigned = stores.saveAndFlush(new Store(
+            UUID.randomUUID(), merchant.getId(), "STORE-1", "Assigned Store", now));
+        stores.saveAndFlush(new Store(
+            UUID.randomUUID(), merchant.getId(), "STORE-2", "Unassigned Store", now));
+        stores.saveAndFlush(new Store(
+            UUID.randomUUID(), unrelated.getId(), "STORE-3", "Foreign Store", now));
+        memberships.saveAndFlush(new MerchantMembership(
+            UUID.randomUUID(), merchant.getId(), user.getId(), MerchantRole.CASHIER, now));
+        // An active merchant membership is insufficient for a cashier; store
+        // access is limited by the same-merchant active assignment query.
+        assignments.saveAndFlush(new StoreAssignment(
+            UUID.randomUUID(), merchant.getId(), assigned.getId(), user.getId(), now));
+
+        mvc.perform(get("/api/v1/auth/context")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + activeToken(external)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.merchants.length()").value(1))
+            .andExpect(jsonPath("$.merchants[0].role").value("CASHIER"))
+            .andExpect(jsonPath("$.merchants[0].stores.length()").value(1))
+            .andExpect(jsonPath("$.merchants[0].stores[0].id").value(assigned.getId().toString()));
+    }
+
+    @Test
+    void activePosUserWithoutMembershipGetsEmptyContextNotGlobalTenants() throws Exception {
+        String external = "context-without-tenant-" + UUID.randomUUID();
+        PosUser user = users.saveAndFlush(new PosUser(
+            UUID.randomUUID(), external, "No Membership", Instant.now()));
+        mvc.perform(get("/api/v1/auth/context")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + activeToken(external)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.userId").value(user.getId().toString()))
+            .andExpect(jsonPath("$.merchants.length()").value(0));
     }
 
     @Test

@@ -8,7 +8,7 @@ Java package and Maven groupId are **`com.fac.pos`**. Feature-first module packa
 ## Shared authentication
 The existing, independently released `identity-login-spring-boot-starter:1.0.0` is consumed **as a dependency**. Shared library source and interfaces are not changed for POS. Private GitHub Packages publication was successful: [run #43597458980](https://github.com/kemallaydn/identity-login/actions/runs/43597458980).
 
-The local `CurrentPosIdentity` adapter requires the library's verified principal. `GET /api/v1/auth/me` needs an active, explicitly provisioned POS user; additional business endpoints remain denied until reviewed. Self-service login/registration are currently disabled.
+The local `CurrentPosIdentity` adapter requires the library's verified principal. `GET /api/v1/auth/me` needs an active, explicitly provisioned POS user; an additional read-only `GET /api/v1/auth/context` is being introduced for strictly scoped merchant/store choices (requires the same verified POS user). All unlisted business endpoints remain denied. Self-service login/registration are currently disabled.
 
 ## Development prerequisites
 - Java 25, Maven, Docker and PostgreSQL 16 for integration tests
@@ -51,3 +51,8 @@ No external provider call or acknowledgment is implemented yet. See
 
 ## Terminal activation (V7 feature)
 The internal activation gate and sale authorization checks were verified by 97 Java25/PostgreSQL16 tests in Actions #43756071556. No activation HTTP route or live provider authority exists. Activation defaults OFF and no real terminals can be approved through current wiring.
+
+
+## POS-BE-008 scoped read-only merchant/store selection
+
+After identity-login has authenticated a token and the POS user exists and is active, `GET /api/v1/auth/context` returns `{userId, merchants: [{id, name, role, stores: [{id, code, name}]}]}`. Only authorized active merchants and stores can be listed. A cashier/auditor without an active same-merchant store assignment receives no merchant entry. A valid token alone cannot grant POS permission. This is discovery only; it does NOT activate a terminal, provision an identity, or enable sale/payment/capture/refund. Client-provided tenant, user and store IDs are ignored. No changes to `identity-login`.
