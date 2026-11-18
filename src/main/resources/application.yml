@@ -45,6 +45,11 @@ fac:
       # Requires a verified provider attestor and 32+ byte base64 HMAC key.
       provider-reference-binding-enabled: ${FAC_POS_PROVIDER_REFERENCE_BINDING_ENABLED:false}
       provider-reference-hmac-key: ${FAC_POS_PROVIDER_REFERENCE_HMAC_KEY:}
+      # Optional AES-256-GCM escrow, always disabled until approved provider attestation.
+      provider-reference-vault-enabled: ${FAC_POS_PROVIDER_REFERENCE_VAULT_ENABLED:false}
+      provider-reference-vault-key-v1: ${FAC_POS_PROVIDER_REFERENCE_VAULT_KEY_V1:}
+      # Separately gated server-internal read-only reference resolution.
+      provider-reference-resolution-enabled: ${FAC_POS_PROVIDER_REFERENCE_RESOLUTION_ENABLED:false}
     pms:
       enabled: ${FAC_POS_PMS_ENABLED:false}
       base-url: ${FAC_POS_PMS_BASE_URL:}

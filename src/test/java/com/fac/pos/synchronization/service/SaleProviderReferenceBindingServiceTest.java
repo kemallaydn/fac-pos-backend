@@ -50,10 +50,11 @@ class SaleProviderReferenceBindingServiceTest {
     private final SaleProviderReferenceBindingRepository bindings = mock(SaleProviderReferenceBindingRepository.class);
     private final ProviderReferenceAttestation verifier = mock(ProviderReferenceAttestation.class);
     private final PosAuditService audit = mock(PosAuditService.class);
+    private final ProviderReferenceVault vault = mock(ProviderReferenceVault.class);
 
     private SaleProviderReferenceBindingService service() {
         return new SaleProviderReferenceBindingService(authorization, saleKeys, bindings,
-            verifier, audit, true, KEY_BASE64, clock);
+            verifier, audit, vault, true, KEY_BASE64, clock);
     }
 
     private ReferenceScope scope() {
@@ -164,11 +165,11 @@ class SaleProviderReferenceBindingServiceTest {
     @Test
     void defaultDisabledOrMissingSecretCannotCallVerifierOrDatabase() {
         var disabled = new SaleProviderReferenceBindingService(
-            authorization, saleKeys, bindings, verifier, audit, false, "", clock);
+            authorization, saleKeys, bindings, verifier, audit, vault, false, "", clock);
         assertThrows(AccessDeniedException.class, () ->
             disabled.register("verified", merchant, store, terminal, transaction, Kind.TMS, SIGNATURE));
         var noSecret = new SaleProviderReferenceBindingService(
-            authorization, saleKeys, bindings, verifier, audit, true, "", clock);
+            authorization, saleKeys, bindings, verifier, audit, vault, true, "", clock);
         assertThrows(AccessDeniedException.class, () ->
             noSecret.register("verified", merchant, store, terminal, transaction, Kind.TMS, SIGNATURE));
         verifyNoInteractions(verifier, bindings, audit);
