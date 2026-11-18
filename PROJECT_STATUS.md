@@ -1,5 +1,15 @@
 # FAC POS Backend | Project status
 
+## 2026-11-18: POS-BE-008 landed and main verified
+
+- [x] Read-only `GET /api/v1/auth/context` merged as [PR #34](https://github.com/kemallaydn/fac-pos-backend/pull/34), main SHA `5cae46231cc9e4e5cc60f2ef33bb961bc3a94e7f`.
+- [x] [Exact feature CI #44328974282](https://github.com/kemallaydn/fac-pos-backend/actions/runs/44328974282): **267/267 tests**, no failures/errors/skips; Java 25/PostgreSQL16 full Testcontainers verified.
+- [x] [Post-merge main CI #44329578420](https://github.com/kemallaydn/fac-pos-backend/actions/runs/44329578420): **success** on same code SHA.
+- Scope: verified JWT principal + active provisioned POS user only; only scoped active merchant memberships and active assigned stores (when required by role). No terminal selection/attestation, no token issuance, no payment, sale, refund, fiscal or provider endpoints.
+- **Still blocked:** full identity-login entrypoint/session provisioning, independent authorization/security review before production release, operator owner/terminal provisioning and real-device attestation. Never infer SALE eligibility from successful context discovery.
+- Mobile typed client PR #9 integrated to `fac-pos-mobile` main, but real user-device-to-backend authenticated end-to-end testing remains NOT RUN.
+
+
 Updated: 2026-11-15
 Repository: kemallaydn/fac-pos-backend
 Production package + Maven group: `com.fac.pos` (DO NOT RENAME)
