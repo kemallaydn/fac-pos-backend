@@ -5,6 +5,49 @@ Repository: kemallaydn/fac-pos-backend
 Production package + Maven group: `com.fac.pos` (DO NOT RENAME)
 Baseline: Java 25, Spring Boot 4.1.2, PostgreSQL 16, Flyway.
 
+## Integration checkpoint — 2026-11-18 (authoritative over historical branch notes)
+
+**Main merge checkpoint:** `66c66f856b48cb1e327d1109fc84c4d67a7ad797`.
+The formerly stacked POS-BE-006 / POS-BE-007* backend PRs **#19 through #31
+are all merged into `main`**, in dependency order, with merge commits and
+the original code history retained. GitHub returned `merged=true` for all
+13 PRs; there are no open backend PRs at this checkpoint.
+
+**Testing:** Each PR's exact HEAD commit had a completed successful GitHub
+Actions check before integration. The last stacked HEAD PR #31 had Java 25,
+PostgreSQL 16, Flyway V1–V14 and **257/257 passing tests** (CI
+[#43976894744](https://github.com/kemallaydn/fac-pos-backend/actions/runs/43976894744)).
+The full combined `main` merge checkpoint is being independently checked by
+[Actions #44294168794](https://github.com/kemallaydn/fac-pos-backend/actions/runs/44294168794);
+the result was **PENDING at the time this section was written**.
+Do not claim the resulting `main` is green until that run (or its
+documentation-only successor on the final HEAD) actually succeeds.
+
+**Review exception / residual risk:** Owner explicitly requested immediate
+integration despite the documented requirement for independent human
+financial/security review. GitHub had **zero submitted PR reviews** on
+#19–31. This is **not** an independent security or payments sign-off.
+Track the still-open review and release gaps in
+[Issue #32](https://github.com/kemallaydn/fac-pos-backend/issues/32).
+A successful automated suite cannot replace that review.
+
+**Runtime posture:** All newly merged finance/provider/reference-vault
+functions remain default OFF, including payment status probes, reconciliation,
+vault rotation, global V2 integrity audit and sales reservation. There is no
+new public sale/payment/capture/refund/financial HTTP API. In
+`application-production.yml`, app Flyway remains disabled, requires a
+restricted runtime DB account and separate migration-only job.
+**No live database migration, production GRANT, credential rotation, bank
+transaction, terminal activation, vendor-signed reference validation, or
+fiscal certification was performed as part of merging.** A production
+release remains NO-GO until authorized external/human review, staging proof
+and deployment planning are complete.
+
+All older sections below are historical development records as of their
+respective dates; their statements about pending Draft PRs predate this
+merge checkpoint.
+
+
 ## Merged and verified
 - PR #1: Spring Boot application baseline and security.
 - PR #4: tenant-scoped merchant/store/terminal/user JPA and foreign keys.
