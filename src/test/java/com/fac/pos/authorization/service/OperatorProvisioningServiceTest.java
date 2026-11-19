@@ -98,6 +98,20 @@ class OperatorProvisioningServiceTest {
     }
 
     @Test
+    void nullStoreIdInMutableOrImmutableListFailsClosedWithoutRepositoryAccess() {
+        // List.of(storeId).contains(null) throws NPE in Java 25, so the guard
+        // must explicitly inspect each element without breaking the denial contract.
+        for (List<UUID> invalidStores : List.of(
+                java.util.Arrays.asList((UUID) null, storeId),
+                java.util.Arrays.asList(storeId, null))) {
+            assertThrows(AccessDeniedException.class,
+                () -> service.provision(command(MerchantRole.CASHIER, invalidStores)));
+        }
+        verifyNoInteractions(identities, methods, users, stores, members, owners,
+            assignments, audit);
+    }
+
+    @Test
     void cannotProvisionIdentityWithoutVerifiedEmailPassword() {
         allowedTarget(false);
         assertThrows(AccessDeniedException.class,
