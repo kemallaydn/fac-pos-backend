@@ -17,6 +17,7 @@ Legend: OBSERVED = legacy app source evidence, DESIGN = POS proposal, OPEN = una
 | BR-011 | DESIGN, OPEN | OWNER/MANAGER have all preliminary POS permissions; CASHIER catalog+sell; AUDITOR catalog+reports. Final RBAC requires approval. |
 | BR-012 | DESIGN | POS access must derive identity from server-side verified identity-login token/session; never trust an `identityId` from request body/header. |
 | BR-013 | DESIGN | Store membership+terminal status required for sale. Terminal enrollment must be reviewed separately; new terminal defaults to PENDING. |
+| BR-016 | DESIGN, STAGED | Operator onboarding is OWNER-only after server-verified identity and existing verified EMAIL/password method, only CASHIER/AUDITOR, active same-tenant store assignments in one audited transaction; no self-provisioning or public endpoint. |
 | BR-014 | OPEN | Campaign prioritization, stacking, quantity and voucher caps. |
 | BR-015 | OPEN | Refund/split tender, taxes, e-archive, reconciliation and fiscal device regulations. |
 

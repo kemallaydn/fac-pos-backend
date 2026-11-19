@@ -16,6 +16,9 @@ spring:
 
 fac:
   pos:
+    provisioning:
+      # Internal operator service is not approved for production activation.
+      operator-provisioning-enabled: false
     identity:
       # The external password-auth admission is NOT approved for production.
       password-login-enabled: false

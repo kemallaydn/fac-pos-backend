@@ -35,7 +35,8 @@ class FinancialSafetyDefaultsTest {
         "fac.pos.terminal.device-trust.registry-enabled",
         "fac.pos.terminal.device-trust.authority-enabled",
         "identity.login.web.enabled",
-        "fac.pos.identity.password-login-enabled"
+        "fac.pos.identity.password-login-enabled",
+        "fac.pos.provisioning.operator-provisioning-enabled"
     );
 
     @Test

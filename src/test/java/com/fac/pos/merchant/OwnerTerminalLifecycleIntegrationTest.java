@@ -6,11 +6,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.aes.identitylogin.core.model.IdentityStatus;
 import com.aes.identitylogin.core.model.LoginIdentity;
+import com.aes.identitylogin.core.model.LocalLoginMethod;
+import com.aes.identitylogin.core.model.LocalMethodType;
+import com.aes.identitylogin.core.port.LocalMethodStore;
 import com.aes.identitylogin.core.port.IdentityStore;
 import com.fac.pos.audit.repository.PosAuditEventRepository;
 import com.fac.pos.authorization.entity.MerchantRole;
 import com.fac.pos.authorization.repository.MerchantMembershipRepository;
 import com.fac.pos.authorization.service.OwnerMembershipService;
+import com.fac.pos.authorization.service.OperatorProvisioningService;
+import com.fac.pos.authorization.service.PosPermission;
+import com.fac.pos.authorization.repository.StoreAssignmentRepository;
+import com.fac.pos.user.repository.PosUserRepository;
+import com.fac.pos.store.repository.StoreRepository;
+import com.fac.pos.store.entity.Store;
 import com.fac.pos.authorization.service.PosAuthorizationService;
 import com.fac.pos.merchant.service.OwnerBootstrapService;
 import com.fac.pos.terminal.entity.TerminalStatus;
@@ -47,7 +56,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
     "identity.login.jwt.secret=integration-test-secret-longer-than-32-characters",
     "identity.login.web.enabled=false",
     "identity.login.security.filter-enabled=false",
-    "fac.pos.provisioning.owner-bootstrap-enabled=true"
+    "fac.pos.provisioning.owner-bootstrap-enabled=true",
+    "fac.pos.provisioning.operator-provisioning-enabled=true"
 })
 class OwnerTerminalLifecycleIntegrationTest {
     @Container
@@ -61,6 +71,11 @@ class OwnerTerminalLifecycleIntegrationTest {
     }
 
     @Autowired private IdentityStore identities;
+    @Autowired private LocalMethodStore localMethods;
+    @Autowired private PosUserRepository posUsers;
+    @Autowired private StoreRepository posStores;
+    @Autowired private StoreAssignmentRepository storeAssignments;
+    @Autowired private OperatorProvisioningService operatorProvisioning;
     @Autowired private OwnerBootstrapService bootstrap;
     @Autowired private OwnerMembershipService membershipService;
     @Autowired private MerchantMembershipRepository memberships;
@@ -256,6 +271,95 @@ class OwnerTerminalLifecycleIntegrationTest {
             .orElseThrow().getStatus());
         assertTrue(terminalActivations.findByMerchantIdAndStoreIdAndTerminalId(
             setup.merchantId(), setup.storeId(), terminalId).isEmpty());
+    }
+
+    @Test
+    void ownerProvisioningCreatesScopedCashierAndAuditInSingleTransaction() {
+        Instant now = Instant.now();
+        String ownerIdentity = "operator-owner-" + UUID.randomUUID();
+        String targetIdentity = "verified-cashier-" + UUID.randomUUID();
+        identities.save(new LoginIdentity(ownerIdentity, IdentityStatus.ACTIVE,
+            now, now, null, Map.of()));
+        identities.save(new LoginIdentity(targetIdentity, IdentityStatus.ACTIVE,
+            now, now, null, Map.of()));
+        localMethods.save(new LocalLoginMethod(UUID.randomUUID().toString(),
+            targetIdentity, LocalMethodType.EMAIL, "cashier-" + UUID.randomUUID() + "@example.test",
+            "cashier@example.test", true, "synthetic-hash-not-a-real-secret",
+            now, now, null, 0, null));
+
+        var created = bootstrap.provision(new OwnerBootstrapService.OwnerBootstrapCommand(
+            "OP-" + UUID.randomUUID().toString().substring(0, 8),
+            "Operator Merchant", "STORE-OP", "Primary Store",
+            ownerIdentity, "Main Owner", "OFFLINE-OWNER-APPROVAL"));
+        UUID otherStore = posStores.saveAndFlush(new Store(
+            UUID.randomUUID(), created.merchantId(), "STORE-OTHER", "Other Store", now))
+            .getId();
+
+        var provisioned = operatorProvisioning.provision(
+            new OperatorProvisioningService.ProvisionOperator(
+                ownerIdentity, created.merchantId(), targetIdentity,
+                "Assigned cashier", MerchantRole.CASHIER,
+                java.util.List.of(created.storeId()), "OFFLINE-CASHIER-APPROVAL"));
+
+        assertEquals(provisioned.userId(), posUsers.findByIdentityIdAndActiveTrue(
+            targetIdentity).orElseThrow().getId());
+        assertEquals(MerchantRole.CASHIER, memberships
+            .findByMerchantIdAndUserIdAndActiveTrue(
+                created.merchantId(), provisioned.userId()).orElseThrow().getRole());
+        assertTrue(storeAssignments.existsByMerchantIdAndStoreIdAndUserIdAndActiveTrue(
+            created.merchantId(), created.storeId(), provisioned.userId()));
+        assertEquals(provisioned.userId(), authorization.requireStorePermission(
+            targetIdentity, created.merchantId(), created.storeId(),
+            PosPermission.READ_CATALOG).userId());
+        assertThrows(org.springframework.security.access.AccessDeniedException.class, () ->
+            authorization.requireStorePermission(targetIdentity, created.merchantId(),
+                otherStore, PosPermission.READ_CATALOG));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class, () ->
+            authorization.requireActiveTerminalForSale(targetIdentity,
+                created.merchantId(), created.storeId(), UUID.randomUUID()));
+
+        var recorded = audit.findByMerchantIdOrderByCreatedAtDesc(created.merchantId());
+        assertTrue(recorded.stream().anyMatch(e -> e.getAction().equals("MEMBERSHIP_GRANTED")));
+        assertTrue(recorded.stream().anyMatch(e -> e.getAction().equals("STORE_ASSIGNED")));
+        assertTrue(recorded.stream().anyMatch(e -> e.getAction().equals("OPERATOR_PROVISIONED")));
+        assertThrows(IllegalStateException.class, () -> operatorProvisioning.provision(
+            new OperatorProvisioningService.ProvisionOperator(
+                ownerIdentity, created.merchantId(), targetIdentity,
+                "Assigned cashier", MerchantRole.CASHIER,
+                java.util.List.of(created.storeId()), "NO-DUPLICATE")));
+        assertEquals(recorded.size(),
+            audit.findByMerchantIdOrderByCreatedAtDesc(created.merchantId()).size());
+    }
+
+    @Test
+    void nonOwnerOperatorProvisioningRollsBackNewPosUserAndMembership() {
+        Instant now = Instant.now();
+        String ownerIdentity = "operator-owner-" + UUID.randomUUID();
+        String intruderIdentity = "intruder-" + UUID.randomUUID();
+        String targetIdentity = "rejected-target-" + UUID.randomUUID();
+        for (String value : java.util.List.of(ownerIdentity, intruderIdentity, targetIdentity)) {
+            identities.save(new LoginIdentity(value, IdentityStatus.ACTIVE,
+                now, now, null, Map.of()));
+        }
+        localMethods.save(new LocalLoginMethod(UUID.randomUUID().toString(),
+            targetIdentity, LocalMethodType.EMAIL,
+            "target-" + UUID.randomUUID() + "@example.test",
+            "target@example.test", true, "synthetic-hash-not-a-real-secret",
+            now, now, null, 0, null));
+        var owner = bootstrap.provision(new OwnerBootstrapService.OwnerBootstrapCommand(
+            "OP-NO-" + UUID.randomUUID().toString().substring(0, 8),
+            "Rollback Merchant", "STORE-ROLLBACK", "Rollback Store",
+            ownerIdentity, "Owner", "APPROVED-OFFLINE"));
+
+        assertThrows(org.springframework.security.access.AccessDeniedException.class, () ->
+            operatorProvisioning.provision(new OperatorProvisioningService.ProvisionOperator(
+                intruderIdentity, owner.merchantId(), targetIdentity,
+                "Not approved", MerchantRole.CASHIER,
+                java.util.List.of(owner.storeId()), "FORGED-APPROVAL")));
+        assertTrue(posUsers.findByIdentityId(targetIdentity).isEmpty(),
+            "Rejected ownership must roll back newly created POS user");
+        assertEquals(1, audit.findByMerchantIdOrderByCreatedAtDesc(owner.merchantId()).size(),
+            "No operator/membership/assignment audit on rejected provisioning");
     }
 
     @Test

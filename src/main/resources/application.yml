@@ -36,6 +36,9 @@ identity:
 # allowlisted HTTPS host, private credentials and terminal enrollment are verified.
 fac:
   pos:
+    provisioning:
+      # No HTTP/CLI entrypoint; internal verified-OWNER operator provisioning only.
+      operator-provisioning-enabled: ${FAC_POS_OPERATOR_PROVISIONING_ENABLED:false}
     identity:
       # Operator-provisioned EMAIL+password only, and staging opt-in only.
       # Never enables the upstream library's broad registration/OTP/social web controller.

@@ -73,3 +73,7 @@ Every staging-enabled password login checks atomic PostgreSQL16 V15 counters for
 ## POS-BE-013 verified main (2026-11-19)
 
 [PR #38](https://github.com/kemallaydn/fac-pos-backend/pull/38) merged as `bb464a44`; [Java25/PostgreSQL16 main CI #44509990150](https://github.com/kemallaydn/fac-pos-backend/actions/runs/44509990150) SUCCESS. Production login stays OFF. Test success is not perimeter security or POS/PSP approval.
+
+## POS-BE-014 internal operator provisioning (staged)
+
+`OperatorProvisioningService` is a non-HTTP, non-CLI server-internal service for a FUTURE reviewed trusted OWNER workflow. It requires a previously active identity-login identity and verified email/password local method, never signs up users or grants OWNER/MANAGER role. Only active same-tenant store assignments, CASHIER/AUDITOR and atomic audit are supported. Enabled only by `FAC_POS_OPERATOR_PROVISIONING_ENABLED=true` outside production after explicit approval; default and production profile remain OFF. This is **NOT** self-service registration or production readiness. See [operator provisioning rules](docs/POS_OPERATOR_PROVISIONING_V1.md).
