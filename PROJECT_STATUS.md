@@ -1,5 +1,16 @@
 # FAC POS Backend | Project status
 
+## 2026-11-19: POS-BE-013, database-backed staging password throttling (in PR)
+
+- Feature branch `feat/pos-be-013-db-login-throttle-20261119` adds Flyway **V15**, `PosLoginAttemptLimiter` and targeted Spring scheduling for pruning old pseudonymous rows.
+- Every enabled POS password-login call is gated BEFORE upstream password verification: max **8 attempts/60 seconds/account** and **30 attempts/60 seconds/socket source**, including correct passwords. PostgreSQL `INSERT ... ON CONFLICT DO UPDATE ... RETURNING` makes the counters atomic across application instances sharing a DB.
+- The keys are HMAC-SHA256 digests of normalized email and the trusted servlet socket remote address. The same strong shared 32+ byte base64 `FAC_POS_AUTH_RATE_LIMIT_HMAC_KEY` must be present on all participating staging instances; empty/invalid key or DB outage returns **503**, over-limit returns **429**, without creating identity sessions. No raw email/IP/password is persisted in the rate-limit table.
+- `application-production.yml` still hard-pins password login **OFF**, and no financial/terminal/registration endpoint is enabled.
+- Unit + PostgreSQL16 Testcontainers tests check account/source exhaustion, shared counters, counter reset, generic HTTP 429 and no limiter bypass; OpenAPI v1 publishes 429/503.
+- **Exact PR HEAD Java25/PostgreSQL16 CI PENDING** at author time; never report this as passed before inspecting run. Also still OPEN: perimeter ingress throttling/real client IP normalization, staging operator provisioning, independent human auth review, authenticated device E2E, payment/fiscal certification.
+- Operational details: `docs/POS_LOGIN_THROTTLE_V1.md`. Historical sections below may predate this feature.
+
+
 ## 2026-11-19 authoritative main checkpoint: POS-BE-012 completed in source, production gate CLOSED
 
 - [x] Backend PR [#36](https://github.com/kemallaydn/fac-pos-backend/pull/36) merged to main commit `02a7769e61a16d25df0a728d11a511cbf2fbaece` with staging-only `POST /api/v1/auth/password-login` and authenticated `POST /api/v1/auth/logout`, using unchanged identity-login 1.0.0.

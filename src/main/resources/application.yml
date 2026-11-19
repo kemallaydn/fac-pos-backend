@@ -40,6 +40,9 @@ fac:
       # Operator-provisioned EMAIL+password only, and staging opt-in only.
       # Never enables the upstream library's broad registration/OTP/social web controller.
       password-login-enabled: ${FAC_POS_PASSWORD_LOGIN_ENABLED:false}
+      # Shared, base64-encoded 32+ byte HMAC key required whenever staging login is enabled.
+      # Raw email and IP are NEVER stored in the login attempt database table.
+      rate-limit-hmac-key: ${FAC_POS_AUTH_RATE_LIMIT_HMAC_KEY:}
     security:
       # Separate app DB role from Flyway schema owner; false until grants reviewed.
       evidence-db-role-preflight-enabled: ${FAC_POS_EVIDENCE_DB_ROLE_PREFLIGHT_ENABLED:false}

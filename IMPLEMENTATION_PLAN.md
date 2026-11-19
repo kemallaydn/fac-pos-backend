@@ -5,6 +5,7 @@ Updated: 2026-11-15. Source of truth for actual runtime evidence is PROJECT_STAT
 - [x] POS-BE-000: Spring Boot 4.1.2 / Java 25 bootstrap. Merged PR #1.
 - [x] POS-BE-001: PostgreSQL 16 + Flyway + Testcontainers baseline, migrations V1-V3. Merged PRs #4/#7/#8; CI #43721325523 passed.
 - [x] POS-BE-002: Merchant/store/terminal/POS user and tenant-scoped authorization services. Merged PR #4; RBAC still provisional.
+- [ ] POS-BE-013: Atomic PostgreSQL16 account/source password throttle (8+30 per 60s), HMAC-only subject keys, 48h cleanup, 429/503 contracts, staging key fail-closed; feature branch staged, exact-head CI OPEN. Gateway rate limiting and independent review still OPEN.
 - [x] POS-BE-012: Narrow staging-only email/password login and verified logout via shared identity-login 1.0.0 merged PR #36; backend main 275/275 Java25/PostgreSQL16 CI #44337816478 PASS. Default/production OFF. Trusted operator provisioning and independent security review remain OPEN.
 - [x] POS-BE-003: Identity Login published starter 1.0.0 integration and protected GET /api/v1/auth/me. Merged PR #7; full registration/login remains disabled.
 - [x] POS-BE-008 (read-only auth context): GET /api/v1/auth/context merged PR #34, post-merge CI #44329578420 PASS. Terminal activation, payment and operator provisioning remain disabled; independent security review OPEN.

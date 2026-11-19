@@ -51,8 +51,10 @@ class OpenApiV1ContractTest {
         for (String path : Set.of("/api/v1/auth/password-login", "/api/v1/auth/logout")) {
             assertEquals(Set.of("post"), map(paths.get(path)).keySet());
         }
-        assertTrue(map(map(map(paths.get("/api/v1/auth/password-login")).get("post"))
-            .get("responses")).containsKey("503"), "Login must document its default-off gate");
+        Map<?, ?> loginResponses = map(map(map(paths.get("/api/v1/auth/password-login"))
+            .get("post")).get("responses"));
+        assertTrue(loginResponses.containsKey("429"), "Login rate limits must be published");
+        assertTrue(loginResponses.containsKey("503"), "Login must document fail-closed gates");
         assertTrue(map(map(map(paths.get("/api/v1/auth/logout")).get("post"))
             .get("responses")).containsKey("204"));
     }

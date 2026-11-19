@@ -4,10 +4,14 @@
 `src/main/resources/contracts/openapi/fac-pos-v1.yaml` is the OpenAPI 3.1.0
 source for **implemented public HTTP routes**. The file intentionally only
 documents `GET /api/v1/system/ping` (anonymous), `GET /api/v1/auth/me`
-(bearer token, POS account required), and `GET /api/v1/auth/context`
-(bearer token, active POS user, tenant/store-scoped read-only selection).
+and `GET /api/v1/auth/context` (verified bearer with active POS user),
+`POST /api/v1/auth/password-login` (staging-only gated password login)
+and `POST /api/v1/auth/logout` (verified session revocation).
+The optional staging password login remains hard OFF in production.
+POS-BE-013 adds 429 for atomic per-account/per-source throttle exhaustion
+and 503 for missing HMAC key/DB outage or disabled admission.
 
-Endpoint paths are compared with controller `@RequestMapping`/`@GetMapping` declarations and OpenAPI YAML syntax, security and future lifecycle assertions inside `OpenApiV1ContractTest`. Existing independent `IdentityLoginStarterContextTest` still verifies real authenticated HTTP behavior. These tests run in Java 25 CI.
+Endpoint paths are compared with controller `@RequestMapping`/`@GetMapping`/`@PostMapping` declarations and OpenAPI YAML syntax, security and future lifecycle assertions inside `OpenApiV1ContractTest`. Existing independent `IdentityLoginStarterContextTest` still verifies real authenticated HTTP behavior. These tests run in Java 25 CI.
 
 ## POS-BE-008 discovery response (read-only)
 
