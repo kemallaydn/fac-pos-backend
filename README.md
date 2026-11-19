@@ -15,6 +15,7 @@ The local `CurrentPosIdentity` adapter requires the library's verified principal
 - Private GitHub Package **read** access for `kemallaydn/identity-login` (Maven repository id `github-identity-login`)
 - `IDENTITY_LOGIN_JWT_SECRET` set to a random secret of at least 32 characters before app startup, not committed to source
 - `DB_URL`, `DB_USER`, `DB_PASSWORD` with a disposable local database
+- Staging password login only: `FAC_POS_AUTH_RATE_LIMIT_HMAC_KEY` is a shared, base64-encoded **32+ byte** random secret (e.g. generate privately with `openssl rand -base64 32`). Never commit a real key.
 
 ```sh
 docker compose up -d postgres
@@ -64,3 +65,7 @@ Two POS-local routes: POST /api/v1/auth/password-login (pre-provisioned verified
 ## 2026-11-19 code-main CI checkpoint
 
 Backend `main` `02a7769e` has Java25/PostgreSQL16 Testcontainers main CI [#44337816478](https://github.com/kemallaydn/fac-pos-backend/actions/runs/44337816478) **SUCCESS 275/275**. This proves source/test verification only: operator provisioning, ingress brute-force controls, staging device authentication, human security approval and payment/fiscal/provider release remain OPEN. See [status](PROJECT_STATUS.md) and [password session admission](docs/POS_PASSWORD_SESSION_V1.md).
+
+## POS-BE-013 staging password rate limits
+
+Every staging-enabled password login checks atomic PostgreSQL16 V15 counters for both normalized EMAIL (8/min) and servlet socket SOURCE (30/min). HMAC-SHA256 fingerprints prevent storage of raw e-mail and IP; no token, user password or customer data is saved in these rows. A bad/missing HMAC key or DB outage returns 503 *before* the password library is invoked, too many attempts return 429. Stale rate-limit rows are pruned after 48h on an hourly scheduled cleanup when login is explicitly enabled. Auth is still forcibly disabled in production. **These app-side limits do not replace trusted-ingress WAF/rate limits**, especially when proxies share an IP. See [login throttling runbook](docs/POS_LOGIN_THROTTLE_V1.md).

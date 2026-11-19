@@ -24,3 +24,7 @@ POST /api/v1/auth/logout uses only the verified server-side bearer session ID to
 - Exact-head CI status: PENDING until GitHub Actions result is checked. No production, provider, device or staging E2E was run.
 
 Next: pass exact PR HEAD tests, merge, then connect mobile login and read-only store picker.
+
+## POS-BE-013 additions (2026-11-19)
+
+Read `docs/POS_LOGIN_THROTTLE_V1.md` before enabling staging. The POS password service requires the shared `FAC_POS_AUTH_RATE_LIMIT_HMAC_KEY` base64 secret (32+ bytes), and V15 PostgreSQL schema. Login attempts are atomically capped at 8/60s per normalized email and 30/60s per actual servlet socket source. Counts include successes, failed passwords and non-POS identities. A limiter failure or missing key returns 503 before the upstream password verifier; exhausted buckets return generic 429 without creating a session. The broad shared identity-login web controller and production password gate remain OFF. Automated tests do not certify perimeter/gateway brute-force controls or real-device login.
