@@ -50,3 +50,7 @@ SUSPENDED -> REVOKED
 - Provider credentials **are not yet remotely revoked** and no ACK is
   generated; no provider integration exists at this stage.
 - See `docs/TERMINAL_REMOTE_REVOCATION.md`.
+
+## POS-BE-014 internal CASHIER/AUDITOR provisioning (staged)
+
+An approved future internal operator workflow can use `OperatorProvisioningService.provision` only with the operator service bean explicitly enabled (default/production OFF). It reuses `OwnerMembershipService.grant` to lock the merchant and verify active OWNER authority. The target must have existing ACTIVE shared identity, verified EMAIL local method and password hash, and an active POS user (or a new global POS user is created). Only CASHIER/AUDITOR, 1–16 active same-merchant stores and immutable existing-user display names are allowed. All writes and audit rows are atomic; no HTTP/CLI/registration endpoint or terminal permission is exposed. The offline `approvalReference` is a tracking field, not proof of approval. See `docs/POS_OPERATOR_PROVISIONING_V1.md`.
