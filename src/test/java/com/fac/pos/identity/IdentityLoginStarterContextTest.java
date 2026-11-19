@@ -422,6 +422,21 @@ class IdentityLoginStarterContextTest {
     }
 
     @Test
+    void theRealPasswordLoginRouteReturns429BeforeCheckingCredentials() throws Exception {
+        String email = "throttled-" + UUID.randomUUID() + "@example.test";
+        String servletSocketIp = "127.0.0.1";
+        for (int i = 0; i < 8; i++) {
+            loginLimiter.requireAllowed(email, servletSocketIp);
+        }
+        mvc.perform(post("/api/v1/auth/password-login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsBytes(Map.of(
+                    "email", email,
+                    "password", "wrong-password-no-identity"))))
+            .andExpect(status().isTooManyRequests());
+    }
+
+    @Test
     void upstreamRegistrationAndRefreshEndpointsRemainUnmappedAndForbidden() throws Exception {
         for (String path : List.of(
                 "/identity-login/registrations/email",
