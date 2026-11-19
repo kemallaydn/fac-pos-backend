@@ -1,5 +1,16 @@
 # FAC POS Backend | Project status
 
+## 2026-11-19 authoritative main checkpoint: POS-BE-012 completed in source, production gate CLOSED
+
+- [x] Backend PR [#36](https://github.com/kemallaydn/fac-pos-backend/pull/36) merged to main commit `02a7769e61a16d25df0a728d11a511cbf2fbaece` with staging-only `POST /api/v1/auth/password-login` and authenticated `POST /api/v1/auth/logout`, using unchanged identity-login 1.0.0.
+- [x] Exact pre-merge [CI #44335937282](https://github.com/kemallaydn/fac-pos-backend/actions/runs/44335937282) SUCCESS: **275/275 tests**. Post-merge [main CI #44337816478](https://github.com/kemallaydn/fac-pos-backend/actions/runs/44337816478) SUCCESS: **275/275 tests** with Java 25 and PostgreSQL16 Testcontainers.
+- [x] Read-only JWT-scoped `GET /api/v1/auth/context` remains in main (PR #34).
+- `fac.pos.identity.password-login-enabled` remains OFF by default and pinned OFF in `application-production.yml`; broad identity-login registration/OTP/social/refresh web API stays unexposed. No production deployment/auth enablement claimed.
+- Mobile PR [#11](https://github.com/kemallaydn/fac-pos-mobile/pull/11) merged on `58433e71`. Mobile main source tests [#44338111276](https://github.com/kemallaydn/fac-pos-mobile/actions/runs/44338111276) and JS/TypeScript/ESLint/Jest [#44338111528](https://github.com/kemallaydn/fac-pos-mobile/actions/runs/44338111528) were successful.
+- **Still OPEN:** trusted operator provisioning, gateway rate-limit/attack protection, independently reviewed auth/financial security, full authenticated mobile-staging E2E and physical terminal proof. Sale, payment, refunds, receipts, fiscal interfaces and provider credentials remain CLOSED. Existing [Issue #32](https://github.com/kemallaydn/fac-pos-backend/issues/32) records independent review gaps.
+- Older sections below are historical snapshots and may still read PENDING; this main checkpoint overrides them. Do not interpret automated test success as production release certification.
+
+
 ## POS-BE-012 / 2026-11-18
 
 New staging-only password-login/logout source; the shared identity-login web API remains closed. Sign-in is OFF by default and hard OFF in production. Pre-provisioned POS user check and rejected-session revocation, OpenAPI, authentication/CSRF allowlist and JWT/PostgreSQL tests staged. Exact-head CI NOT YET VERIFIED. See docs/POS_PASSWORD_SESSION_V1.md.
