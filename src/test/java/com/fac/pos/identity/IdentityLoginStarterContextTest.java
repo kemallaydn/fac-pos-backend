@@ -1,6 +1,7 @@
 package com.fac.pos.identity;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -17,6 +18,10 @@ import com.aes.identitylogin.core.port.LocalMethodStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import com.fac.pos.identity.service.PosLoginAttemptLimiter;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import com.aes.identitylogin.core.model.SessionStatus;
 import com.aes.identitylogin.core.model.TokenIssuance;
 import com.aes.identitylogin.core.port.LoginSessionStore;
@@ -98,6 +103,12 @@ class IdentityLoginStarterContextTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private PosLoginAttemptLimiter loginLimiter;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Autowired
     private LoginSessionStore sessions;
@@ -342,6 +353,72 @@ class IdentityLoginStarterContextTest {
                     "email", email, "password", "wrong-secret"))))
             .andExpect(status().isUnauthorized());
         assertEquals(List.of(), sessions.listActiveByIdentityId(external));
+    }
+
+
+    @Test
+    void postgresAccountThrottleSharedAcrossLimiterInstancesAndResetsAfterWindow() {
+        String account = "guard-" + UUID.randomUUID() + "@example.test";
+        String source = "192.0.2." + (10 + java.util.concurrent.ThreadLocalRandom.current().nextInt(190));
+        String sharedHmac = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=";
+        var anotherNode = new PosLoginAttemptLimiter(jdbc, sharedHmac);
+
+        for (int i = 0; i < 8; i++) {
+            (i % 2 == 0 ? loginLimiter : anotherNode).requireAllowed(account, source);
+        }
+        ResponseStatusException blocked = assertThrows(ResponseStatusException.class,
+            () -> anotherNode.requireAllowed(account, source));
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, blocked.getStatusCode());
+
+        // A database window expiration, not JVM restart, releases only the
+        // expired credential bucket. Other source counters retain history.
+        String digest = hmacForTest("EMAIL", account);
+        assertEquals(1, jdbc.update("""
+            UPDATE pos_auth_login_attempt_windows
+            SET window_started_at = clock_timestamp() - INTERVAL '61 seconds'
+            WHERE scope = 'EMAIL' AND subject_hmac = ?
+            """, digest));
+        loginLimiter.requireAllowed(account, source);
+        Integer attempts = jdbc.queryForObject("""
+            SELECT attempts FROM pos_auth_login_attempt_windows
+            WHERE scope = 'EMAIL' AND subject_hmac = ?
+            """, Integer.class, digest);
+        assertEquals(1, attempts);
+    }
+
+    @Test
+    void postgresSourceThrottleRejectsThirtyFirstDistinctEmailAndPersistsOnlyHmac() {
+        String source = "198.51.100." +
+            (10 + java.util.concurrent.ThreadLocalRandom.current().nextInt(190));
+        String prefix = "spray-" + UUID.randomUUID();
+        for (int i = 0; i < 30; i++) {
+            loginLimiter.requireAllowed(prefix + "-" + i + "@example.test", source);
+        }
+        var blocked = assertThrows(ResponseStatusException.class,
+            () -> loginLimiter.requireAllowed(prefix + "-31@example.test", source));
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, blocked.getStatusCode());
+        String hmac = hmacForTest("SOURCE", source);
+        assertEquals(31, jdbc.queryForObject("""
+            SELECT attempts FROM pos_auth_login_attempt_windows
+            WHERE scope = 'SOURCE' AND subject_hmac = ?
+            """, Integer.class, hmac));
+        assertEquals(0, jdbc.queryForObject("""
+            SELECT COUNT(*) FROM pos_auth_login_attempt_windows
+            WHERE subject_hmac LIKE '%@%' OR subject_hmac LIKE '%.%'
+            """, Integer.class));
+    }
+
+    private static String hmacForTest(String scope, String text) {
+        try {
+            byte[] key = java.util.Base64.getDecoder().decode(
+                "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=");
+            javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+            mac.init(new javax.crypto.spec.SecretKeySpec(key, "HmacSHA256"));
+            return java.util.HexFormat.of().formatHex(mac.doFinal(
+                (scope + ":" + text).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.security.GeneralSecurityException impossible) {
+            throw new AssertionError(impossible);
+        }
     }
 
     @Test
