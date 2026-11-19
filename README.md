@@ -8,7 +8,7 @@ Java package and Maven groupId are **`com.fac.pos`**. Feature-first module packa
 ## Shared authentication
 The existing, independently released `identity-login-spring-boot-starter:1.0.0` is consumed **as a dependency**. Shared library source and interfaces are not changed for POS. Private GitHub Packages publication was successful: [run #43597458980](https://github.com/kemallaydn/identity-login/actions/runs/43597458980).
 
-The local `CurrentPosIdentity` adapter requires the library's verified principal. `GET /api/v1/auth/me` needs an active, explicitly provisioned POS user; an additional read-only `GET /api/v1/auth/context` is being introduced for strictly scoped merchant/store choices (requires the same verified POS user). All unlisted business endpoints remain denied. Self-service login/registration are currently disabled.
+The local `CurrentPosIdentity` adapter requires the library's verified principal. `GET /api/v1/auth/me` needs an active, explicitly provisioned POS user; read-only `GET /api/v1/auth/context` supplies strictly scoped merchant/store choices. Pre-provisioned email/password login and session logout are merged as POS-BE-012 (PR #36), default OFF and production hard-OFF. Broad identity-login self-registration/OTP/social/refresh web endpoints remain disabled; all unlisted business routes are denied.
 
 ## Development prerequisites
 - Java 25, Maven, Docker and PostgreSQL 16 for integration tests
@@ -60,3 +60,7 @@ After identity-login has authenticated a token and the POS user exists and is ac
 ## POS-BE-012 password session (staging-only)
 
 Two POS-local routes: POST /api/v1/auth/password-login (pre-provisioned verified email, server-side POS admission; default OFF and hard OFF in production), POST /api/v1/auth/logout (verified bearer session revocation). No general identity-login web registration, OAuth, OTP, refresh, or public provisioning endpoints. Read docs/POS_PASSWORD_SESSION_V1.md before enabling staging. Access token is noncacheable; no refresh token is returned.
+
+## 2026-11-19 code-main CI checkpoint
+
+Backend `main` `02a7769e` has Java25/PostgreSQL16 Testcontainers main CI [#44337816478](https://github.com/kemallaydn/fac-pos-backend/actions/runs/44337816478) **SUCCESS 275/275**. This proves source/test verification only: operator provisioning, ingress brute-force controls, staging device authentication, human security approval and payment/fiscal/provider release remain OPEN. See [status](PROJECT_STATUS.md) and [password session admission](docs/POS_PASSWORD_SESSION_V1.md).
