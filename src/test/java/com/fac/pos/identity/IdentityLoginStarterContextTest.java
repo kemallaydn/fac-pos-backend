@@ -3,6 +3,7 @@ package com.fac.pos.identity;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -47,6 +48,8 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import com.fac.pos.identity.adapter.CurrentPosIdentity;
+import com.fac.pos.authorization.service.OperatorProvisioningService;
+import org.springframework.context.ApplicationContext;
 import com.fac.pos.merchant.repository.MerchantRepository;
 import com.fac.pos.user.repository.PosUserRepository;
 import org.junit.jupiter.api.Test;
@@ -118,6 +121,9 @@ class IdentityLoginStarterContextTest {
 
     @Autowired
     private CurrentPosIdentity identity;
+
+    @Autowired
+    private ApplicationContext applicationContext;
 
     @Autowired
     private MerchantRepository merchants;
@@ -484,6 +490,12 @@ class IdentityLoginStarterContextTest {
             status, now, now, now.plusSeconds(3600), null, Map.of()));
         return tokenService.issueTokens(
             new TokenIssuance(externalId, sessionId, subject, method, List.of())).accessToken();
+    }
+
+    @Test
+    void operatorProvisioningBeanIsDisabledByDefaultEvenWhenStagingPasswordIsEnabled() {
+        assertTrue(applicationContext.getBeansOfType(OperatorProvisioningService.class).isEmpty(),
+            "Default Spring context must not expose an operator provisioning service");
     }
 
     @Test
