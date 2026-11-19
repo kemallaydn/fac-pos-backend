@@ -69,3 +69,7 @@ Backend `main` `02a7769e` has Java25/PostgreSQL16 Testcontainers main CI [#44337
 ## POS-BE-013 staging password rate limits
 
 Every staging-enabled password login checks atomic PostgreSQL16 V15 counters for both normalized EMAIL (8/min) and servlet socket SOURCE (30/min). HMAC-SHA256 fingerprints prevent storage of raw e-mail and IP; no token, user password or customer data is saved in these rows. A bad/missing HMAC key or DB outage returns 503 *before* the password library is invoked, too many attempts return 429. Stale rate-limit rows are pruned after 48h on an hourly scheduled cleanup when login is explicitly enabled. Auth is still forcibly disabled in production. **These app-side limits do not replace trusted-ingress WAF/rate limits**, especially when proxies share an IP. See [login throttling runbook](docs/POS_LOGIN_THROTTLE_V1.md).
+
+## POS-BE-013 verified main (2026-11-19)
+
+[PR #38](https://github.com/kemallaydn/fac-pos-backend/pull/38) merged as `bb464a44`; [Java25/PostgreSQL16 main CI #44509990150](https://github.com/kemallaydn/fac-pos-backend/actions/runs/44509990150) SUCCESS. Production login stays OFF. Test success is not perimeter security or POS/PSP approval.

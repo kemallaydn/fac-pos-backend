@@ -1,5 +1,14 @@
 # FAC POS Backend | Project status
 
+## 2026-11-19: Authoritative POS-BE-013 main verification
+
+- [x] [PR #38](https://github.com/kemallaydn/fac-pos-backend/pull/38) merged to `main` SHA `bb464a4489dddd49b978fa009c3b85c863d71e13`. Flyway V15 and PostgreSQL-atomic account/source login limits: 8/60s and 30/60s, HMAC-only pseudonyms, fail-closed key/DB gate.
+- [x] Exact feature-HEAD Java25/PostgreSQL16 [CI #44509592159](https://github.com/kemallaydn/fac-pos-backend/actions/runs/44509592159): **286/286 tests PASS**.
+- [x] Post-merge `main` [CI #44509990150](https://github.com/kemallaydn/fac-pos-backend/actions/runs/44509990150): **SUCCESS**.
+- **Still OFF:** password login in production, broad identity-login web API, terminal activation and money-moving APIs. **OPEN:** ingress attack controls/source normalization, operator provisioning, independent security review and real-device authenticated staging E2E.
+- Earlier PENDING sections are historical. Production release is NOT approved.
+
+
 ## 2026-11-19: POS-BE-013, database-backed staging password throttling (in PR)
 
 - Feature branch `feat/pos-be-013-db-login-throttle-20261119` adds Flyway **V15**, `PosLoginAttemptLimiter` and targeted Spring scheduling for pruning old pseudonymous rows.
