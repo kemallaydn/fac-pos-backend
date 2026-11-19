@@ -7,4 +7,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface PosUserRepository extends JpaRepository<PosUser, UUID> {
     Optional<PosUser> findByIdentityIdAndActiveTrue(String identityId);
+    Optional<PosUser> findByIdentityId(String identityId);
 }
