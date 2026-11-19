@@ -80,7 +80,7 @@ public class OperatorProvisioningService {
                 || command.storeIds() == null
                 || command.storeIds().isEmpty()
                 || command.storeIds().size() > MAX_STORES
-                || command.storeIds().contains(null)
+                || command.storeIds().stream().anyMatch(id -> id == null)
                 || new HashSet<>(command.storeIds()).size() != command.storeIds().size()) {
             throw denied();
         }
