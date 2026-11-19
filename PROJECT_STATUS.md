@@ -7,7 +7,8 @@
 - Target identity must already be ACTIVE in shared `identity-login`, have a verified EMAIL local method with a nonblank password hash, and be associated with an active existing POS user or a newly created one. No password/OTP/session is created; an inactive POS user is never reactivated.
 - Provisioning of membership, up to 16 unique ACTIVE same-merchant stores, and tenant-scoped audit events is a single transaction. `STORE_ASSIGNED` and `OPERATOR_PROVISIONED` audit actions are recorded. Duplicate membership, cross-merchant/inactive/duplicate store and unauthorized OWNER cases fail closed.
 - New Mockito and PostgreSQL16 Testcontainers tests cover active verified user, read-only scoped store access, denial of unassigned store/terminal, audit, duplicate-grant rejection and rollback for non-owner. Existing app route inventory must not change.
-- **Exact feature-HEAD CI pending.** Trusted operator approval/session adapter, provisioning actual shared identities, staging auth E2E, production authorization review and physical terminal/finance remain OPEN. See `docs/POS_OPERATOR_PROVISIONING_V1.md`.
+- Initial CI [#44513000930](https://github.com/kemallaydn/fac-pos-backend/actions/runs/44513000930) failed: 296 tests, 6 failures and 3 errors. Root cause verified from Java 25 stack traces: `List.of(...).contains(null)` in the store-ID preflight threw an unexpected NPE before denial checks. Fixed using a null-safe stream predicate (`c9082afb`) and added both-position null-element denial tests (`de54cc71`). New exact-head CI [#44542373051](https://github.com/kemallaydn/fac-pos-backend/actions/runs/44542373051) triggered; **result must be checked, not assumed**.
+- Trusted operator approval/session adapter, provisioning actual shared identities, staging auth E2E, production authorization review and physical terminal/finance remain OPEN. See `docs/POS_OPERATOR_PROVISIONING_V1.md`.
 
 
 ## 2026-11-19: Authoritative POS-BE-013 main verification
