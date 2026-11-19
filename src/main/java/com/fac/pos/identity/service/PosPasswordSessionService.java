@@ -23,16 +23,19 @@ public class PosPasswordSessionService {
     private final LocalPasswordLoginService passwords;
     private final PosUserService posUsers;
     private final LogoutService logout;
+    private final PosLoginAttemptLimiter limiter;
     private final boolean enabled;
 
     public PosPasswordSessionService(
             LocalPasswordLoginService passwords,
             PosUserService posUsers,
             LogoutService logout,
+            PosLoginAttemptLimiter limiter,
             @Value("${fac.pos.identity.password-login-enabled:false}") boolean enabled) {
         this.passwords = passwords;
         this.posUsers = posUsers;
         this.logout = logout;
+        this.limiter = limiter;
         this.enabled = enabled;
     }
 
@@ -44,6 +47,9 @@ public class PosPasswordSessionService {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                 "POS password sign-in is disabled");
         }
+        // First enforce atomic cross-instance account/source throttles.
+        // No upstream credential verification or session issuance on 429/503.
+        limiter.requireAllowed(email, remoteAddress);
         // The upstream component owns Argon2 verification, lockout and session
         // issuance. Platform is informational, not device trust evidence.
         var result = passwords.login(new PasswordLoginCommand(

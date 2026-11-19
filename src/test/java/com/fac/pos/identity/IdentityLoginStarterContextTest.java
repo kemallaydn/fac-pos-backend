@@ -63,7 +63,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
     "identity.login.jwt.secret=integration-test-secret-longer-than-32-characters",
     "identity.login.web.enabled=false",
     "identity.login.security.filter-enabled=false",
-    "fac.pos.identity.password-login-enabled=true"
+    "fac.pos.identity.password-login-enabled=true",
+    "fac.pos.identity.rate-limit-hmac-key=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
 })
 class IdentityLoginStarterContextTest {
     @Container

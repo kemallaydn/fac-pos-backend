@@ -64,8 +64,11 @@ paths:
         Uses released identity-login v1.0.0 EMAIL password verification, account
         lockout and JWT session issuance. Only active, provisioned POS users
         receive a short-lived access token. No refresh token is returned and
-        no registration, OTP or social routes are exposed. This does NOT
-        authorize any terminal, merchant transaction or payment.
+        no registration, OTP or social routes are exposed. All attempts are
+        limited by atomic PostgreSQL 60-second EMAIL and socket SOURCE counters
+        (8/account, 30/source). The limiter requires a shared base64 HMAC key
+        and never stores raw e-mail or remote IP in database rows.
+        This does NOT authorize any terminal, merchant transaction or payment.
       security: []
       requestBody:
         required: true
@@ -91,8 +94,10 @@ paths:
           description: Invalid credentials or identity without active POS user; generic response prevents account enumeration.
         '403':
           description: Reserved for future separate POS authorization policy; admission currently returns generic 401.
+        '429':
+          description: Too many password attempts for account or socket source; generic response.
         '503':
-          description: Staging feature gate is disabled, including production.
+          description: Feature disabled, HMAC limiter unconfigured or shared DB unavailable; fails closed before password verification.
   /api/v1/auth/logout:
     post:
       tags: [Identity]
