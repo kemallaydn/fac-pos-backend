@@ -1,7 +1,7 @@
 # POS-BE-018 | Non-monetary, persisted product identity drafts
 
 ## Actual endpoints
-- POST `/api/v1/identity-drafts`: idempotently create a **non-financial** draft with `draftId`, `merchantId`, `storeId`, `terminalId`, `items[]`, and no `expectedVersion`. Same ID+author+scope+canonical lines at v1 returns v1, other replay returns 409.
+- POST `/api/v1/identity-drafts`: idempotently create a **non-financial** draft with `draftId`, `merchantId`, `storeId`, `terminalId`, `items[]`, and no `expectedVersion`. Omitting \`draftId\` securely generates one server-side (no insecure JS random UUID); a lost response is ambiguous and cannot safely be auto-retried without an ID. Supplying a stable UUID enables identical ID+author+scope+lines replay at v1; other replay returns 409.
 - GET `/api/v1/identity-drafts/{id}?merchantId=...&storeId=...&terminalId=...`: retrieve only own same-store/same-terminal draft.
 - PUT `/api/v1/identity-drafts/{id}`: optimistic CAS update with `expectedVersion >= 1` and path/body ID equality. Stale, changed actor/store/terminal, or unknown draft is conflict, not overwrite.
 - Response: `{draftId,merchantId,storeId,terminalId,version,status:"UNPRICED",items:[{barcode,stockCode,description,quantity}],updatedAt}`.
