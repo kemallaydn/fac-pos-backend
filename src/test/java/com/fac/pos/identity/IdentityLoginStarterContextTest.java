@@ -168,6 +168,7 @@ class IdentityLoginStarterContextTest {
             "GET /api/v1/auth/me",
             "GET /api/v1/auth/context",
             "GET /api/v1/catalog/items/lookup",
+            "GET /api/v1/terminals/eligible",
             "POST /api/v1/auth/password-login",
             "POST /api/v1/auth/logout"), registeredRoutes,
             "Unexpected FAC POS HTTP route: review authorization, threat model and OpenAPI first");
@@ -198,6 +199,11 @@ class IdentityLoginStarterContextTest {
         mvc.perform(get("/api/v1/auth/me").header("X-Identity-Id", "owner"))
             .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/auth/context").header("X-Identity-Id", "owner"))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/terminals/eligible")
+                .param("merchantId", UUID.randomUUID().toString())
+                .param("storeId", UUID.randomUUID().toString())
+                .header("X-Identity-Id", "owner"))
             .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/catalog/items/lookup")
                 .param("merchantId", UUID.randomUUID().toString())
