@@ -132,6 +132,34 @@ paths:
           description: Merchant/store/terminal/trusted-key access denied.
         '409':
           description: Draft idempotency/scope conflict.
+  /api/v1/identity-drafts/recent:
+    get:
+      tags: [Non-monetary Drafts]
+      operationId: getRecentIdentityDraftV1
+      summary: Restore the most recent own, same-store/terminal UNPRICED draft
+      description: |
+        Freshly authorizes identity-login JWT, active store SELL permission and
+        still trusted/activated terminal. Selects only the caller's most recently
+        updated nonmonetary draft by merchant/store/terminal/user; never enumerates
+        or reveals another user's drafts. All returned identity fields are
+        display-only, not priced product quotes or stock reservations.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: terminalId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Most recently saved own unpriced draft.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdentityDraftResponse'
+        '400': { description: Invalid scope. }
+        '401': { description: No verified JWT. }
+        '403': { description: Store/terminal authorization denied. }
+        '404': { description: No previously saved draft in this scope. }
   /api/v1/identity-drafts/{id}:
     get:
       tags: [Non-monetary Drafts]
