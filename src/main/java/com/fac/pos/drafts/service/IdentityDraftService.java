@@ -82,7 +82,7 @@ public class IdentityDraftService {
     @Transactional(readOnly = true)
     public IdentityDraftResponse get(String identity, UUID merchant, UUID store, UUID terminal, UUID draftId) {
         if (merchant == null || store == null || terminal == null || draftId == null) {
-            throw new IllegalArgumentException("Missing draft context");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Missing draft context");
         }
         UUID user = authorize(identity, merchant, store, terminal);
         Row row = repository.find(merchant, draftId)
@@ -115,7 +115,7 @@ public class IdentityDraftService {
                     : command.expectedVersion() != null)
                 || command.items() == null || command.items().isEmpty()
                 || command.items().size() > 80) {
-            throw new IllegalArgumentException("Invalid identity draft");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid identity draft");
         }
         Set<String> barcodes = new HashSet<>();
         for (IdentityDraftLine line : command.items()) {
@@ -125,7 +125,7 @@ public class IdentityDraftService {
                     || !validText(line.description(), 300)
                     || line.quantity() == null || line.quantity() < 1 || line.quantity() > 999
                     || !barcodes.add(line.barcode())) {
-                throw new IllegalArgumentException("Invalid identity draft line");
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid identity draft line");
             }
         }
     }
