@@ -60,6 +60,7 @@ class OpenApiV1ContractTest {
         }
         assertEquals(Set.of("post"), map(paths.get("/api/v1/identity-drafts")).keySet());
         assertEquals(Set.of("get", "put"), map(paths.get("/api/v1/identity-drafts/{id}")).keySet());
+        assertEquals(Set.of("get"), map(paths.get("/api/v1/identity-drafts/recent")).keySet());
         for (String action : Set.of("post")) {
             assertTrue(map(map(map(paths.get("/api/v1/identity-drafts")).get(action))
                 .get("responses")).containsKey("200"));
