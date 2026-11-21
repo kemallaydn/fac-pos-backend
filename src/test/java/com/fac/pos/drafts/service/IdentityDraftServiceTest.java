@@ -146,6 +146,17 @@ class IdentityDraftServiceTest {
     }
 
     @Test
+    void mostRecentDraftIsResolvedOnlyAfterActiveTerminalAuthorization() {
+        when(repository.latest(merchant, store, terminal, author))
+            .thenReturn(Optional.of(row(5, author, store, lines)));
+        assertEquals(5, service.latest("verified-user", merchant, store, terminal).version());
+        verify(repository).latest(merchant, store, terminal, author);
+        when(repository.latest(merchant, store, terminal, author)).thenReturn(Optional.empty());
+        assertEquals(404, assertThrows(ResponseStatusException.class,
+            () -> service.latest("verified-user", merchant, store, terminal)).getStatusCode().value());
+    }
+
+    @Test
     void readIsStrictlyOwnerAndStoreScopedAfterFreshTerminalCheck() {
         when(repository.find(merchant, draft)).thenReturn(Optional.of(row(3, author, store, lines)));
         assertEquals(3, service.get("verified-user", merchant, store, terminal, draft).version());
