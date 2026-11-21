@@ -199,6 +199,13 @@ class IdentityLoginStarterContextTest {
             .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/auth/context").header("X-Identity-Id", "owner"))
             .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/catalog/items/lookup")
+                .param("merchantId", UUID.randomUUID().toString())
+                .param("storeId", UUID.randomUUID().toString())
+                .param("terminalId", UUID.randomUUID().toString())
+                .param("barcode", "8690123456789")
+                .header("X-Identity-Id", "owner"))
+            .andExpect(status().isUnauthorized());
     }
 
     @Test
