@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fac.pos.system.SystemController;
+import com.fac.pos.catalog.controller.CatalogLookupController;
+import java.util.UUID;
 import com.fac.pos.authorization.controller.CurrentPosContextController;
 import com.fac.pos.identity.controller.PosPasswordSessionController;
 import com.fac.pos.identity.dto.request.PosPasswordLoginRequest;
@@ -42,8 +44,10 @@ class OpenApiV1ContractTest {
         Map<?, ?> paths = map(spec.get("paths"));
         assertEquals(Set.of(
             "/api/v1/system/ping", "/api/v1/auth/me", "/api/v1/auth/context",
-            "/api/v1/auth/password-login", "/api/v1/auth/logout"), paths.keySet());
-        for (String path : Set.of("/api/v1/system/ping", "/api/v1/auth/me", "/api/v1/auth/context")) {
+            "/api/v1/auth/password-login", "/api/v1/auth/logout",
+            "/api/v1/catalog/items/lookup"), paths.keySet());
+        for (String path : Set.of("/api/v1/system/ping", "/api/v1/auth/me", "/api/v1/auth/context",
+                "/api/v1/catalog/items/lookup")) {
             Map<?, ?> operations = map(paths.get(path));
             assertEquals(Set.of("get"), operations.keySet());
             assertTrue(map(map(operations.get("get")).get("responses")).containsKey("200"));
@@ -86,12 +90,19 @@ class OpenApiV1ContractTest {
         assertNotNull(sessionRoot);
         assertNotNull(signIn);
         assertNotNull(logout);
+        RequestMapping catalogRoot = CatalogLookupController.class.getAnnotation(RequestMapping.class);
+        GetMapping catalogLookup = CatalogLookupController.class.getMethod(
+            "lookup", Authentication.class, UUID.class, UUID.class, UUID.class, String.class)
+            .getAnnotation(GetMapping.class);
+        assertNotNull(catalogRoot);
+        assertNotNull(catalogLookup);
         Set<String> annotatedRoutes = Set.of(
             systemRoot.value()[0] + ping.value()[0],
             authRoot.value()[0] + me.value()[0],
             contextRoot.value()[0] + context.value()[0],
             sessionRoot.value()[0] + signIn.value()[0],
-            sessionRoot.value()[0] + logout.value()[0]);
+            sessionRoot.value()[0] + logout.value()[0],
+            catalogRoot.value()[0] + catalogLookup.value()[0]);
         assertEquals(map(contract().get("paths")).keySet(), annotatedRoutes);
     }
 
@@ -104,6 +115,9 @@ class OpenApiV1ContractTest {
         Map<?, ?> context = map(map(paths.get("/api/v1/auth/context")).get("get"));
         Map<?, ?> signIn = map(map(paths.get("/api/v1/auth/password-login")).get("post"));
         Map<?, ?> logout = map(map(paths.get("/api/v1/auth/logout")).get("post"));
+        Map<?, ?> catalog = map(map(paths.get("/api/v1/catalog/items/lookup")).get("get"));
+        assertEquals(Map.of("bearerAuth", java.util.List.of()),
+            ((java.util.List<?>) catalog.get("security")).getFirst());
         assertEquals(Map.of("bearerAuth", java.util.List.of()), ((java.util.List<?>) me.get("security")).getFirst());
         assertEquals(java.util.List.of(), ping.get("security"));
         assertEquals(Map.of("bearerAuth", java.util.List.of()),
@@ -124,6 +138,11 @@ class OpenApiV1ContractTest {
         assertEquals("uuid", map(map(user.get("properties")).get("id")).get("format"));
         Map<?, ?> authorized = map(schemas.get("CurrentPosContext"));
         assertEquals(Set.of("userId", "merchants"), Set.copyOf((java.util.List<?>) authorized.get("required")));
+        Map<?, ?> lookupSchema = map(schemas.get("CatalogLookupResult"));
+        assertEquals(Set.of("status", "item"), Set.copyOf((java.util.List<?>) lookupSchema.get("required")));
+        Map<?, ?> catalogStatus = map(map(lookupSchema.get("properties")).get("status"));
+        assertEquals(Set.of("FOUND", "NOT_FOUND", "UNKNOWN"),
+            Set.copyOf((java.util.List<?>) catalogStatus.get("enum")));
         Map<?, ?> loginSchema = map(schemas.get("PosPasswordLoginResponse"));
         assertEquals(Set.of("accessToken", "accessTokenExpiresAt", "user"),
             Set.copyOf((java.util.List<?>) loginSchema.get("required")));
