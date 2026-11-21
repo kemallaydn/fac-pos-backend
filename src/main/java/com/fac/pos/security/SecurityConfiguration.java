@@ -26,7 +26,8 @@ public class SecurityConfiguration {
                 "/api/v1/auth/password-login", "/api/v1/auth/logout"))
             .authorizeHttpRequests(authorize -> authorize
                 .requestMatchers("/actuator/health", "/api/v1/system/ping").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/v1/auth/me", "/api/v1/auth/context").authenticated()
+                .requestMatchers(HttpMethod.GET, "/api/v1/auth/me", "/api/v1/auth/context",
+                    "/api/v1/catalog/items/lookup").authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/v1/auth/password-login").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout").authenticated()
                 .anyRequest().denyAll())
