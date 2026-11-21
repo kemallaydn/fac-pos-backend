@@ -5,7 +5,7 @@ info:
   description: |
     Versioned public contract of **currently implemented** FAC POS HTTP routes.
     This is intentionally not a specification of the legacy PMS/TMS/PSP endpoints.
-    Financial, admin-provisioning and terminal APIs remain CLOSED until
+    Financial, admin-provisioning and terminal-activation APIs remain CLOSED until
     authorization, provider and financial invariants are verified.
   x-fac-lifecycle: IMPLEMENTED_FOR_LISTED_PATHS
 tags:
@@ -15,6 +15,8 @@ tags:
     description: Existing authenticated POS user, mapped from identity-login.
   - name: Catalog
     description: Verified read-only barcode identity lookup, no prices.
+  - name: Terminal Selection
+    description: Read-only eligible, attested terminal identifiers; no activation or payment.
 paths:
   /api/v1/system/ping:
     get:
@@ -60,6 +62,36 @@ paths:
           description: Missing or invalid token.
         '403':
           description: Unauthorized membership or terminal.
+  /api/v1/terminals/eligible:
+    get:
+      tags: [Terminal Selection]
+      summary: List active and independently verified eligible terminals for a SELL operator/store
+      operationId: getEligibleTerminalsV1
+      description: |
+        Requires verified bearer identity, active merchant/store and SELL role.
+        Each terminal must pass the same current trusted-key, activation and
+        credential-expiry validation as catalog lookup. Only up to 100 scoped
+        ACTIVE terminal candidates are examined in deterministic code order.
+        Client selectors NEVER grant permission or prove physical device possession.
+        No activation, enrollment, payment capability or credential is exposed.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Zero or more currently eligible terminals (NOT checkout authorization).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EligibleTerminalResponse'
+        '400':
+          description: Invalid UUID.
+        '401':
+          description: No verified bearer identity.
+        '403':
+          description: User has no scoped SELL permission.
   /api/v1/auth/context:
     get:
       tags: [Identity]
@@ -196,6 +228,23 @@ components:
           oneOf:
             - $ref: '#/components/schemas/CatalogItemSnapshot'
             - type: 'null'
+    EligibleTerminalResponse:
+      type: object
+      additionalProperties: false
+      required: [terminals]
+      properties:
+        terminals:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/EligibleTerminalSummary'
+    EligibleTerminalSummary:
+      type: object
+      additionalProperties: false
+      required: [id, code]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string, maxLength: 40 }
     SystemPing:
       type: object
       additionalProperties: false
