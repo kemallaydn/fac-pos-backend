@@ -52,8 +52,16 @@ public class PmsCatalogLookupService {
             terminalId, merchantId, storeId, TerminalStatus.ACTIVE)
             .orElseThrow(PmsCatalogLookupService::denied);
 
-        return client.lookup(new PmsLookupRequest(
+        CatalogLookupResult result = client.lookup(new PmsLookupRequest(
             store.getCode(), terminal.getCode(), providerId, barcode));
+        // Some legacy envelopes claim SUCCESSFUL for an unrelated/synthetic
+        // record. Never let a scanned barcode add a DIFFERENT product.
+        // This is an identity guard, not price/stock or sale authorization.
+        if (result == null || (result.item() != null
+                && !barcode.equals(result.item().barcode()))) {
+            return CatalogLookupResult.unknown();
+        }
+        return result;
     }
 
     private static AccessDeniedException denied() {

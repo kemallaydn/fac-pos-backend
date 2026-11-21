@@ -8,6 +8,7 @@ import static org.mockito.Mockito.*;
 import com.fac.pos.authorization.entity.MerchantRole;
 import com.fac.pos.authorization.service.PosAuthorizationService;
 import com.fac.pos.catalog.model.CatalogLookupResult;
+import com.fac.pos.catalog.model.CatalogItemSnapshot;
 import com.fac.pos.catalog.model.CatalogLookupStatus;
 import com.fac.pos.catalog.model.PmsLookupRequest;
 import com.fac.pos.catalog.port.PmsCatalogPort;
@@ -87,5 +88,40 @@ class PmsCatalogLookupServiceTest {
         assertThrows(IllegalArgumentException.class, () ->
             service.lookup("user-1", merchantId, storeId, terminalId, "/api/internal"));
         verifyNoInteractions(authorization, stores, terminals, client);
+    }
+
+    @Test
+    void rejectsProviderSubstitutionWhenReturnedBarcodeDiffersFromScan() {
+        when(authorization.requireActiveTerminalForSale("user-1", merchantId, storeId, terminalId))
+            .thenReturn(new PosAuthorizationService.AuthorizedStore(
+                userId, merchantId, storeId, MerchantRole.CASHIER));
+        Store store = mock(Store.class);
+        when(store.getCode()).thenReturn("STORE-9");
+        when(stores.findByIdAndMerchantIdAndStatus(storeId, merchantId, StoreStatus.ACTIVE))
+            .thenReturn(Optional.of(store));
+        Terminal terminal = mock(Terminal.class);
+        when(terminal.getCode()).thenReturn("POS-3");
+        when(terminals.findByIdAndMerchantIdAndStoreIdAndStatus(
+            terminalId, merchantId, storeId, TerminalStatus.ACTIVE))
+            .thenReturn(Optional.of(terminal));
+
+        when(client.lookup(any(PmsLookupRequest.class)))
+            .thenReturn(CatalogLookupResult.found(
+                new CatalogItemSnapshot("8690009999999", "OTHER-SKU", "Other product")));
+        var rejected = service.lookup("user-1", merchantId, storeId, terminalId, "8690000000001");
+        assertEquals(CatalogLookupStatus.UNKNOWN, rejected.status());
+        org.junit.jupiter.api.Assertions.assertNull(rejected.item());
+
+        when(client.lookup(any(PmsLookupRequest.class)))
+            .thenReturn(CatalogLookupResult.found(
+                new CatalogItemSnapshot("8690000000001", "MATCH-SKU", "Matching product")));
+        var accepted = service.lookup("user-1", merchantId, storeId, terminalId, "8690000000001");
+        assertEquals(CatalogLookupStatus.FOUND, accepted.status());
+        assertEquals("MATCH-SKU", accepted.item().stockCode());
+
+        when(client.lookup(any(PmsLookupRequest.class))).thenReturn(null);
+        assertEquals(CatalogLookupStatus.UNKNOWN,
+            service.lookup("user-1", merchantId, storeId, terminalId, "8690000000001").status());
+        verify(client, times(3)).lookup(any(PmsLookupRequest.class));
     }
 }
