@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fac.pos.system.SystemController;
 import com.fac.pos.catalog.controller.CatalogLookupController;
+import com.fac.pos.terminal.controller.EligibleTerminalController;
 import java.util.UUID;
 import com.fac.pos.authorization.controller.CurrentPosContextController;
 import com.fac.pos.identity.controller.PosPasswordSessionController;
@@ -45,9 +46,9 @@ class OpenApiV1ContractTest {
         assertEquals(Set.of(
             "/api/v1/system/ping", "/api/v1/auth/me", "/api/v1/auth/context",
             "/api/v1/auth/password-login", "/api/v1/auth/logout",
-            "/api/v1/catalog/items/lookup"), paths.keySet());
+            "/api/v1/catalog/items/lookup", "/api/v1/terminals/eligible"), paths.keySet());
         for (String path : Set.of("/api/v1/system/ping", "/api/v1/auth/me", "/api/v1/auth/context",
-                "/api/v1/catalog/items/lookup")) {
+                "/api/v1/catalog/items/lookup", "/api/v1/terminals/eligible")) {
             Map<?, ?> operations = map(paths.get(path));
             assertEquals(Set.of("get"), operations.keySet());
             assertTrue(map(map(operations.get("get")).get("responses")).containsKey("200"));
@@ -96,13 +97,20 @@ class OpenApiV1ContractTest {
             .getAnnotation(GetMapping.class);
         assertNotNull(catalogRoot);
         assertNotNull(catalogLookup);
+        RequestMapping terminalRoot = EligibleTerminalController.class.getAnnotation(RequestMapping.class);
+        GetMapping terminalList = EligibleTerminalController.class.getMethod(
+            "eligible", Authentication.class, UUID.class, UUID.class)
+            .getAnnotation(GetMapping.class);
+        assertNotNull(terminalRoot);
+        assertNotNull(terminalList);
         Set<String> annotatedRoutes = Set.of(
             systemRoot.value()[0] + ping.value()[0],
             authRoot.value()[0] + me.value()[0],
             contextRoot.value()[0] + context.value()[0],
             sessionRoot.value()[0] + signIn.value()[0],
             sessionRoot.value()[0] + logout.value()[0],
-            catalogRoot.value()[0] + catalogLookup.value()[0]);
+            catalogRoot.value()[0] + catalogLookup.value()[0],
+            terminalRoot.value()[0] + terminalList.value()[0]);
         assertEquals(map(contract().get("paths")).keySet(), annotatedRoutes);
     }
 
@@ -116,6 +124,9 @@ class OpenApiV1ContractTest {
         Map<?, ?> signIn = map(map(paths.get("/api/v1/auth/password-login")).get("post"));
         Map<?, ?> logout = map(map(paths.get("/api/v1/auth/logout")).get("post"));
         Map<?, ?> catalog = map(map(paths.get("/api/v1/catalog/items/lookup")).get("get"));
+        Map<?, ?> terminal = map(map(paths.get("/api/v1/terminals/eligible")).get("get"));
+        assertEquals(Map.of("bearerAuth", java.util.List.of()),
+            ((java.util.List<?>) terminal.get("security")).getFirst());
         assertEquals(Map.of("bearerAuth", java.util.List.of()),
             ((java.util.List<?>) catalog.get("security")).getFirst());
         assertEquals(Map.of("bearerAuth", java.util.List.of()), ((java.util.List<?>) me.get("security")).getFirst());
@@ -138,6 +149,13 @@ class OpenApiV1ContractTest {
         assertEquals("uuid", map(map(user.get("properties")).get("id")).get("format"));
         Map<?, ?> authorized = map(schemas.get("CurrentPosContext"));
         assertEquals(Set.of("userId", "merchants"), Set.copyOf((java.util.List<?>) authorized.get("required")));
+        Map<?, ?> terminalSchema = map(schemas.get("EligibleTerminalResponse"));
+        assertEquals(Set.of("terminals"),
+            Set.copyOf((java.util.List<?>) terminalSchema.get("required")));
+        Map<?, ?> terminalItemSchema = map(schemas.get("EligibleTerminalSummary"));
+        assertEquals(Set.of("id", "code"),
+            Set.copyOf((java.util.List<?>) terminalItemSchema.get("required")));
+        assertFalse(map(terminalItemSchema.get("properties")).containsKey("credential"));
         Map<?, ?> lookupSchema = map(schemas.get("CatalogLookupResult"));
         assertEquals(Set.of("status", "item"), Set.copyOf((java.util.List<?>) lookupSchema.get("required")));
         Map<?, ?> catalogStatus = map(map(lookupSchema.get("properties")).get("status"));
