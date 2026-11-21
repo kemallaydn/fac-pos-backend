@@ -1,5 +1,12 @@
 # FAC POS Backend | Project status
 
+## POS-BE-016: Read-only verified terminal picker (2026-11-21)
+
+- New GET /api/v1/terminals/eligible with independently scoped SELL authorization and bounded ACTIVE terminal selection; rechecks activation, key, revocation and expiry before adding each terminal.
+- Only terminal ID and code are returned; no enrollment, activation, secret or payment authority. OpenAPI, security allowlist, controller/service and integration route checks added.
+- Actual Java25/PostgreSQL16 CI PENDING on source branch at author time; producer/mobile dependency documented in docs/POS_TERMINAL_SELECTION_V1.md.
+
+
 ## POS-BE-015: Scoped read-only barcode catalog HTTP feature (2026-11-21)
 
 - New authenticated GET /api/v1/catalog/items/lookup routes verified identity + merchant/store/terminal UUID selectors to existing tenant/terminal-attested PMS service. Client IDs are not authority; external store/POS numbers derive from persisted tenant-scoped records.
