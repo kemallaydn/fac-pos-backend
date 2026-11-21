@@ -170,6 +170,7 @@ class IdentityLoginStarterContextTest {
             "GET /api/v1/catalog/items/lookup",
             "GET /api/v1/terminals/eligible",
             "GET /api/v1/identity-drafts/{id}",
+            "GET /api/v1/identity-drafts/recent",
             "POST /api/v1/identity-drafts",
             "PUT /api/v1/identity-drafts/{id}",
             "POST /api/v1/auth/password-login",
