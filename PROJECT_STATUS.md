@@ -1,5 +1,12 @@
 # FAC POS Backend | Project status
 
+## POS-BE-017: Barcode identity binding (2026-11-21)
+
+- PMS FOUND result is accepted only when its barcode exactly equals the requested scanned barcode; mismatched or null provider results yield UNKNOWN, never a substituted basket product.
+- No extra PMS call, provider retries or sale/payment routes; only pure service semantics changed. Added regression tests for mismatched/matched/null outcomes.
+- Source CI pending at author time. Authorized PMS price/currency/tax authority and active certified terminal remain OPEN.
+
+
 ## POS-BE-016: Read-only verified terminal picker (2026-11-21)
 
 - New GET /api/v1/terminals/eligible with independently scoped SELL authorization and bounded ACTIVE terminal selection; rechecks activation, key, revocation and expiry before adding each terminal.
