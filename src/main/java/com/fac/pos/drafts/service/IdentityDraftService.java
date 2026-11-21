@@ -47,10 +47,14 @@ public class IdentityDraftService {
         validate(request, false);
         UUID user = authorize(identity, request.merchantId(), request.storeId(), request.terminalId());
         Instant at = clock.instant();
-        int inserted = repository.insert(request.draftId(), request.merchantId(), request.storeId(),
+        // Mobile JS runtimes need no insecure Math.random UUID fallback.
+        // An omitted draft ID is issued by the server. A supplied ID provides
+        // stable idempotency for clients with approved secure UUID generation.
+        UUID draftId = request.draftId() == null ? UUID.randomUUID() : request.draftId();
+        int inserted = repository.insert(draftId, request.merchantId(), request.storeId(),
             request.terminalId(), user, List.copyOf(request.items()), at);
         if (inserted != 0 && inserted != 1) throw new IllegalStateException("Draft insert failed");
-        Row row = repository.find(request.merchantId(), request.draftId()).orElseThrow(
+        Row row = repository.find(request.merchantId(), draftId).orElseThrow(
             () -> new ResponseStatusException(HttpStatus.CONFLICT, "Draft identifier collision"));
         // Create replays are idempotent ONLY when the full owner/scope/identity list matches.
         if (!sameScope(row, request.storeId(), request.terminalId(), user)
@@ -109,7 +113,8 @@ public class IdentityDraftService {
     }
 
     private static void validate(IdentityDraftCommand command, boolean update) {
-        if (command == null || command.draftId() == null || command.merchantId() == null
+        if (command == null || (update && command.draftId() == null)
+                || command.merchantId() == null
                 || command.storeId() == null || command.terminalId() == null
                 || (update ? command.expectedVersion() == null || command.expectedVersion() < 1
                     : command.expectedVersion() != null)
