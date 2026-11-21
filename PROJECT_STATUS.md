@@ -1,5 +1,13 @@
 # FAC POS Backend | Project status
 
+## POS-BE-015: Scoped read-only barcode catalog HTTP feature (2026-11-21)
+
+- New authenticated GET /api/v1/catalog/items/lookup routes verified identity + merchant/store/terminal UUID selectors to existing tenant/terminal-attested PMS service. Client IDs are not authority; external store/POS numbers derive from persisted tenant-scoped records.
+- Explicit FOUND/NOT_FOUND/UNKNOWN identity-only response. Never invent price, VAT, stock quantity or finance readiness. Existing PMS adapter is default OFF; no payment endpoints, terminal activation or migration.
+- Security allowlist, OpenAPI, controller regression tests and real MVC route/anonymous denial tests updated. Exact-head Java25/PostgreSQL16 CI **PENDING at authoring time**; payment/physical POS/certified terminal remains NO-GO.
+- See docs/POS_CATALOG_LOOKUP_V1.md.
+
+
 ## POS-BE-014: Internal verified operator + scoped-store provisioning (2026-11-19)
 
 - New `OperatorProvisioningService` requires the explicit `fac.pos.provisioning.operator-provisioning-enabled` property and has **no HTTP, CLI, scheduler or public entrypoint**. Default and production profiles hard pin it OFF.
