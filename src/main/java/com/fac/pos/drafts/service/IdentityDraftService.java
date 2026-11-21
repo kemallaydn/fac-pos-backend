@@ -1,0 +1,136 @@
+package com.fac.pos.drafts.service;
+
+import com.fac.pos.authorization.service.PosAuthorizationService;
+import com.fac.pos.drafts.model.IdentityDraftCommand;
+import com.fac.pos.drafts.model.IdentityDraftLine;
+import com.fac.pos.drafts.model.IdentityDraftResponse;
+import com.fac.pos.drafts.repository.IdentityDraftRepository;
+import com.fac.pos.drafts.repository.IdentityDraftRepository.Row;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * Save/retrieve an UNPRICED display-only product identity list.
+ * No sale, settlement, inventory reservation or money calculations.
+ * Every operation independently reauthorizes the currently trusted terminal,
+ * and only the original author can read/update their draft.
+ */
+@Service
+public class IdentityDraftService {
+    private static final String BARCODE_REGEX = "[A-Za-z0-9._-]{1,64}";
+    private final PosAuthorizationService authorization;
+    private final IdentityDraftRepository repository;
+    private final Clock clock;
+
+    public IdentityDraftService(PosAuthorizationService authorization, IdentityDraftRepository repository) {
+        this(authorization, repository, Clock.systemUTC());
+    }
+
+    IdentityDraftService(PosAuthorizationService authorization, IdentityDraftRepository repository, Clock clock) {
+        this.authorization = Objects.requireNonNull(authorization);
+        this.repository = Objects.requireNonNull(repository);
+        this.clock = Objects.requireNonNull(clock);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public IdentityDraftResponse create(String identity, IdentityDraftCommand request) {
+        validate(request, false);
+        UUID user = authorize(identity, request.merchantId(), request.storeId(), request.terminalId());
+        Instant at = clock.instant();
+        int inserted = repository.insert(request.draftId(), request.merchantId(), request.storeId(),
+            request.terminalId(), user, List.copyOf(request.items()), at);
+        if (inserted != 0 && inserted != 1) throw new IllegalStateException("Draft insert failed");
+        Row row = repository.find(request.merchantId(), request.draftId()).orElseThrow(
+            () -> new ResponseStatusException(HttpStatus.CONFLICT, "Draft identifier collision"));
+        // Create replays are idempotent ONLY when the full owner/scope/identity list matches.
+        if (!sameScope(row, request.storeId(), request.terminalId(), user)
+                || !row.items().equals(request.items()) || row.version() != 1) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Draft identifier conflict");
+        }
+        return toResponse(row);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public IdentityDraftResponse update(String identity, IdentityDraftCommand request) {
+        validate(request, true);
+        UUID user = authorize(identity, request.merchantId(), request.storeId(), request.terminalId());
+        int updated = repository.update(request.draftId(), request.merchantId(), request.storeId(),
+            request.terminalId(), user, request.expectedVersion(), List.copyOf(request.items()),
+            clock.instant());
+        // Optimistic version CAS prevents two cashiers/tabs silently overwriting each other.
+        if (updated != 1) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Draft version/scope conflict");
+        }
+        Row row = repository.find(request.merchantId(), request.draftId())
+            .orElseThrow(() -> new IllegalStateException("Updated draft unavailable"));
+        if (!sameScope(row, request.storeId(), request.terminalId(), user)) {
+            throw new IllegalStateException("Updated draft scope changed");
+        }
+        return toResponse(row);
+    }
+
+    @Transactional(readOnly = true)
+    public IdentityDraftResponse get(String identity, UUID merchant, UUID store, UUID terminal, UUID draftId) {
+        if (merchant == null || store == null || terminal == null || draftId == null) {
+            throw new IllegalArgumentException("Missing draft context");
+        }
+        UUID user = authorize(identity, merchant, store, terminal);
+        Row row = repository.find(merchant, draftId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Draft not found"));
+        if (!sameScope(row, store, terminal, user)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Draft not found");
+        }
+        return toResponse(row);
+    }
+
+    private UUID authorize(String identity, UUID merchant, UUID store, UUID terminal) {
+        return authorization.requireActiveTerminalForSale(
+            identity, merchant, store, terminal).userId();
+    }
+
+    private static boolean sameScope(Row row, UUID store, UUID terminal, UUID user) {
+        return store.equals(row.storeId()) && terminal.equals(row.terminalId())
+            && user.equals(row.userId());
+    }
+
+    private static IdentityDraftResponse toResponse(Row row) {
+        return new IdentityDraftResponse(row.id(), row.merchantId(), row.storeId(),
+            row.terminalId(), row.version(), "UNPRICED", row.items(), row.updatedAt());
+    }
+
+    private static void validate(IdentityDraftCommand command, boolean update) {
+        if (command == null || command.draftId() == null || command.merchantId() == null
+                || command.storeId() == null || command.terminalId() == null
+                || (update ? command.expectedVersion() == null || command.expectedVersion() < 1
+                    : command.expectedVersion() != null)
+                || command.items() == null || command.items().isEmpty()
+                || command.items().size() > 80) {
+            throw new IllegalArgumentException("Invalid identity draft");
+        }
+        Set<String> barcodes = new HashSet<>();
+        for (IdentityDraftLine line : command.items()) {
+            if (line == null || line.barcode() == null
+                    || !line.barcode().matches(BARCODE_REGEX)
+                    || !validText(line.stockCode(), 100)
+                    || !validText(line.description(), 300)
+                    || line.quantity() == null || line.quantity() < 1 || line.quantity() > 999
+                    || !barcodes.add(line.barcode())) {
+                throw new IllegalArgumentException("Invalid identity draft line");
+            }
+        }
+    }
+
+    private static boolean validText(String s, int maxLength) {
+        return s != null && !s.isBlank() && s.length() <= maxLength;
+    }
+}
