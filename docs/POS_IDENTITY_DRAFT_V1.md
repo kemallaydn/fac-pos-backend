@@ -1,5 +1,8 @@
 # POS-BE-018 | Non-monetary, persisted product identity drafts
 
+## Recovery across application restart
+GET `/api/v1/identity-drafts/recent?merchantId=UUID&storeId=UUID&terminalId=UUID` returns ONLY the current verified caller's last saved draft on that same trusted terminal, ordered by most recent update; 404 if none exists. No client-stored identifier or insecure random generator is required.
+
 ## Actual endpoints
 - POST `/api/v1/identity-drafts`: idempotently create a **non-financial** draft with `draftId`, `merchantId`, `storeId`, `terminalId`, `items[]`, and no `expectedVersion`. Omitting \`draftId\` securely generates one server-side (no insecure JS random UUID); a lost response is ambiguous and cannot safely be auto-retried without an ID. Supplying a stable UUID enables identical ID+author+scope+lines replay at v1; other replay returns 409.
 - GET `/api/v1/identity-drafts/{id}?merchantId=...&storeId=...&terminalId=...`: retrieve only own same-store/same-terminal draft.
