@@ -49,3 +49,8 @@ Implement `integration.legacy` adapters for external contracts. New internal API
 - Only an explicitly configured HTTPS URL is permitted, with redirects disabled, bounded timeout and 256 KiB maximum successful JSON response. One `getItem` attempt per lookup; timeout or malformed status -> `UNKNOWN`.
 - Product `FOUND`, synthetic `NOT_FOUND` and `UNKNOWN` still follow the strict `LegacyPmsCatalogMapper`. No currency, unit price, tax or stock authority claimed.
 - External deployment requires verified PMS host/credentials/contract and active attested POS terminal. Production provider connectivity has NOT been tested.
+
+
+## POS-BE-015 read-only barcode identity lookup (2026-11-21)
+
+`GET /api/v1/catalog/items/lookup` accepts merchantId/storeId/terminalId (UUID) and barcode. Requires a verified identity-login bearer, active tenant/store assignment and trusted activated terminal. Returns {status: FOUND|NOT_FOUND|UNKNOWN, item: {barcode, stockCode, description}|null}. UNKNOWN is never NOT_FOUND or a zero-price offer. No price, tax or inventory authority; no sale/checkout action. PMS disabled by default. See `docs/POS_CATALOG_LOOKUP_V1.md`.
