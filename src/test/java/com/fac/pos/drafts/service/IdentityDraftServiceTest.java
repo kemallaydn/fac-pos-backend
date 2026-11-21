@@ -50,6 +50,24 @@ class IdentityDraftServiceTest {
     }
 
     @Test
+    void createsServerIssuedUuidForMobileWithoutInsecureJavascriptRandomness() {
+        when(repository.insert(any(UUID.class), eq(merchant), eq(store), eq(terminal),
+            eq(author), eq(lines), eq(instant))).thenReturn(1);
+        when(repository.find(eq(merchant), any(UUID.class))).thenAnswer(invocation -> {
+            UUID generated = invocation.getArgument(1);
+            return Optional.of(new Row(generated, merchant, store, terminal,
+                author, 1, lines, instant));
+        });
+        var command = new IdentityDraftCommand(null, merchant, store, terminal, null, lines);
+        var created = service.create("verified-user", command);
+        assertNotNull(created.draftId());
+        assertEquals(1, created.version());
+        assertEquals("UNPRICED", created.status());
+        verify(repository).insert(eq(created.draftId()), eq(merchant), eq(store),
+            eq(terminal), eq(author), eq(lines), eq(instant));
+    }
+
+    @Test
     void createsIdempotentlyWithoutMoneyOrExternalProviderCalls() {
         when(repository.insert(draft, merchant, store, terminal, author, lines, instant)).thenReturn(1);
         when(repository.find(merchant, draft)).thenReturn(Optional.of(row(1, author, store, lines)));
