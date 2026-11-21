@@ -75,6 +75,9 @@ class IdentityDraftRepositoryIntegrationTest {
         assertEquals("array", jdbc.queryForObject(
             "SELECT jsonb_typeof(items_json) FROM pos_identity_drafts WHERE id=?", String.class, draft));
         assertTrue(drafts.find(UUID.randomUUID(), draft).isEmpty());
+        assertEquals(draft, drafts.latest(merchant, store, terminal, user).orElseThrow().id());
+        assertTrue(drafts.latest(merchant, store, terminal, UUID.randomUUID()).isEmpty());
+        assertTrue(drafts.latest(merchant, UUID.randomUUID(), terminal, user).isEmpty());
 
         var modified = List.of(new IdentityDraftLine("0869000000001", "SKU-001", "Ürün", 4));
         assertEquals(0, drafts.update(draft, merchant, store, terminal, UUID.randomUUID(), 1,
