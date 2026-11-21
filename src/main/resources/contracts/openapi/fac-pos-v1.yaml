@@ -5,7 +5,7 @@ info:
   description: |
     Versioned public contract of **currently implemented** FAC POS HTTP routes.
     This is intentionally not a specification of the legacy PMS/TMS/PSP endpoints.
-    Financial, admin-provisioning, catalog and terminal APIs remain CLOSED until
+    Financial, admin-provisioning and terminal APIs remain CLOSED until
     authorization, provider and financial invariants are verified.
   x-fac-lifecycle: IMPLEMENTED_FOR_LISTED_PATHS
 tags:
@@ -13,6 +13,8 @@ tags:
     description: Stateless connectivity check. Not financial or merchant readiness.
   - name: Identity
     description: Existing authenticated POS user, mapped from identity-login.
+  - name: Catalog
+    description: Read-only barcode identity lookup; no money, price or inventory authorization.
 paths:
   /api/v1/system/ping:
     get:
@@ -27,6 +29,322 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SystemPing'
+  /api/v1/catalog/items/lookup:
+    get:
+      tags: [Catalog]
+      summary: Read-only barcode product identity, NOT price or sale quote
+      operationId: getCatalogBarcodeIdentityV1
+      description: |
+        Requires verified JWT and active merchant/store/terminal authorization,
+        including trusted sale-terminal activation. Client IDs are selectors
+        and never proof of authority. Outbound store and POS codes derive from
+        persisted scoped rows. PMS is disabled by default. UNKNOWN never
+        indicates that an item is absent or free. This returns no price, tax,
+        stock count, payment or receipt information.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: terminalId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: barcode, in: query, required: true, schema: { type: string, pattern: '^[A-Za-z0-9._-]{1,64}
+    get:
+      tags: [Identity]
+      summary: List currently authorized active merchant and store selections
+      operationId: getCurrentPosContextV1
+      description: |
+        Requires the verified identity-login principal and an active POS user.
+        Returns only ACTIVE merchants with ACTIVE memberships. OWNER and MANAGER
+        list active stores of their merchant. CASHIER and AUDITOR list only
+        stores with an active same-merchant assignment. A staff member with no
+        assigned active stores receives no merchant entry.
+        This is NOT an authorization to activate a terminal, sell or charge.
+        No client tenant, store or terminal ID is accepted in this request.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Allowed merchant/store choices, possibly empty.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentPosContext'
+        '401':
+          description: Missing or invalid identity-login session. Body not standardized.
+        '403':
+          description: Identity not provisioned as an active POS user. Body not standardized.
+  /api/v1/auth/password-login:
+    post:
+      tags: [Identity]
+      summary: Staging-only, opt-in email/password sign-in for pre-provisioned POS users
+      operationId: postPosPasswordLoginV1
+      x-fac-feature-flag: fac.pos.identity.password-login-enabled
+      description: |
+        Denied with 503 unless explicitly enabled in nonproduction staging.
+        Uses released identity-login v1.0.0 EMAIL password verification, account
+        lockout and JWT session issuance. Only active, provisioned POS users
+        receive a short-lived access token. No refresh token is returned and
+        no registration, OTP or social routes are exposed. All attempts are
+        limited by atomic PostgreSQL 60-second EMAIL and socket SOURCE counters
+        (8/account, 30/source). The limiter requires a shared base64 HMAC key
+        and never stores raw e-mail or remote IP in database rows.
+        This does NOT authorize any terminal, merchant transaction or payment.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PosPasswordLoginRequest'
+      responses:
+        '200':
+          description: Access token and POS user only, with no refresh token.
+          headers:
+            Cache-Control:
+              description: Response must not be cached by gateways or clients.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PosPasswordLoginResponse'
+        '400':
+          description: Malformed request.
+        '401':
+          description: Invalid credentials or identity without active POS user; generic response prevents account enumeration.
+        '403':
+          description: Reserved for future separate POS authorization policy; admission currently returns generic 401.
+        '429':
+          description: Too many password attempts for account or socket source; generic response.
+        '503':
+          description: Feature disabled, HMAC limiter unconfigured or shared DB unavailable; fails closed before password verification.
+  /api/v1/auth/logout:
+    post:
+      tags: [Identity]
+      summary: Revoke currently authenticated identity-login session
+      operationId: postPosLogoutV1
+      description: |
+        Requires a verified bearer token and uses server-verified sessionId.
+        Revokes session and its refresh-token family. No user-supplied IDs.
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Session revoked; no response body.
+        '401':
+          description: No valid identity-login session.
+  /api/v1/auth/me:
+    get:
+      tags: [Identity]
+      summary: Get the current provisioned POS user
+      operationId: getCurrentPosUserV1
+      description: |
+        Requires a server-verified identity-login bearer session and a provisioned,
+        active POS user. Caller-supplied identity, merchant and store IDs are ignored
+        as authentication proof. A valid token does not guarantee merchant permissions.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: An active, provisioned POS user was found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentPosUser'
+        '401':
+          description: No valid identity-login session. Response body is not yet standardized.
+        '403':
+          description: Valid identity but no active POS user. Response body is not yet standardized.
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: identity-login 1.0.0 access token; token and session are validated server-side.
+  schemas:
+    CatalogItemSnapshot:
+      type: object
+      additionalProperties: false
+      required: [barcode, stockCode, description]
+      properties:
+        barcode: { type: string }
+        stockCode: { type: string }
+        description: { type: string }
+    CatalogLookupResult:
+      type: object
+      additionalProperties: false
+      required: [status, item]
+      properties:
+        status:
+          type: string
+          enum: [FOUND, NOT_FOUND, UNKNOWN]
+        item:
+          oneOf:
+            - $ref: '#/components/schemas/CatalogItemSnapshot'
+            - type: 'null'
+    SystemPing:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          const: UP
+          example: UP
+    CurrentPosUser:
+      type: object
+      additionalProperties: false
+      required: [id, displayName]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: POS-local user UUID, not the external identity-login string ID.
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 160
+    CurrentPosContext:
+      type: object
+      additionalProperties: false
+      required: [userId, merchants]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        merchants:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuthorizedMerchant'
+    AuthorizedMerchant:
+      type: object
+      additionalProperties: false
+      required: [id, name, role, stores]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        role:
+          type: string
+          enum: [OWNER, MANAGER, CASHIER, AUDITOR]
+          description: Provisional business role. NOT proof of terminal activation.
+        stores:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuthorizedStore'
+    AuthorizedStore:
+      type: object
+      additionalProperties: false
+      required: [id, code, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          minLength: 1
+          maxLength: 40
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+    PosPasswordLoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          minLength: 1
+          maxLength: 256
+          writeOnly: true
+    PosPasswordLoginResponse:
+      type: object
+      additionalProperties: false
+      required: [accessToken, accessTokenExpiresAt, user]
+      properties:
+        accessToken:
+          type: string
+          description: Short-lived access token, not stored persistently by mobile.
+        accessTokenExpiresAt:
+          type: string
+          format: date-time
+        user:
+          $ref: '#/components/schemas/CurrentPosUser'
+    ApiError:
+      x-fac-lifecycle: PROPOSED
+      description: |
+        Proposed future error envelope ONLY. Currently implemented 401/403
+        responses do not promise this JSON shape. Do not generate production
+        expectations for this schema until a separate implementation PR passes.
+      type: object
+      additionalProperties: false
+      required: [code, message, retryable]
+      properties:
+        code:
+          type: string
+          enum:
+            - AUTHENTICATION_REQUIRED
+            - ACCESS_DENIED
+            - VALIDATION_FAILED
+            - RESOURCE_NOT_FOUND
+            - CONFLICT
+            - EXTERNAL_OUTCOME_UNKNOWN
+            - RECONCILIATION_REQUIRED
+            - INTERNAL_ERROR
+        message:
+          type: string
+        retryable:
+          type: boolean
+          description: Advisory only; never authorizes repeating a money-moving operation.
+        requestId:
+          type: string
+          description: Correlation identifier, not a credential or financial transaction ID.
+    ExternalOutcome:
+      x-fac-lifecycle: PROPOSED
+      description: |
+        Conceptual normalized external-provider response. UNKNOWN must not
+        imply the provider declined or it is safe to charge again.
+      type: string
+      enum: [SUCCESS, REJECTED, PENDING, UNKNOWN]
+    FinancialOperationState:
+      x-fac-lifecycle: PROPOSED
+      description: |
+        Planned internal ledger state for future sales/payment use cases;
+        no money-moving endpoint or state machine is implemented by this API.
+      type: string
+      enum:
+        - CREATED
+        - PAYMENT_PENDING
+        - PAYMENT_CONFIRMED
+        - RECORD_PENDING
+        - RECORDED
+        - RECEIPT_PENDING
+        - COMPLETE
+        - RECONCILIATION_REQUIRED
+ } }
+      responses:
+        '200':
+          description: Explicit FOUND, NOT_FOUND, UNKNOWN result; only FOUND includes item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogLookupResult'
+        '400':
+          description: Malformed UUID or barcode.
+        '401':
+          description: JWT missing or invalid.
+        '403':
+          description: Invalid membership, store, terminal or attestation.
   /api/v1/auth/context:
     get:
       tags: [Identity]
