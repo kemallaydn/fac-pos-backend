@@ -37,7 +37,7 @@ public class IdentityDraftRepository {
                     cast(:items as jsonb), 1, :at, :at)
             ON CONFLICT (id) DO NOTHING
             """, params(id, merchantId, storeId, terminalId, userId)
-                .addValue("items", json(items)).addValue("at", at));
+                .addValue("items", json(items)).addValue("at", java.sql.Timestamp.from(at)));
     }
 
     public int update(UUID id, UUID merchantId, UUID storeId, UUID terminalId,
@@ -52,7 +52,7 @@ public class IdentityDraftRepository {
                AND version = :version
             """, params(id, merchantId, storeId, terminalId, userId)
                 .addValue("version", expectedVersion)
-                .addValue("items", json(items)).addValue("at", at));
+                .addValue("items", json(items)).addValue("at", java.sql.Timestamp.from(at)));
     }
 
     public Optional<Row> find(UUID merchantId, UUID id) {
