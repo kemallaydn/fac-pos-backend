@@ -1,0 +1,100 @@
+package com.fac.pos.drafts.repository;
+
+import com.fac.pos.drafts.model.IdentityDraftLine;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Repository;
+
+/** Only writes nonmonetary item identity JSON; no payment transition exists. */
+@Repository
+public class IdentityDraftRepository {
+    public record Row(
+        UUID id, UUID merchantId, UUID storeId, UUID terminalId, UUID userId,
+        int version, List<IdentityDraftLine> items, Instant updatedAt) {}
+
+    private final NamedParameterJdbcTemplate sql;
+    private final ObjectMapper mapper;
+
+    public IdentityDraftRepository(NamedParameterJdbcTemplate sql, ObjectMapper mapper) {
+        this.sql = sql;
+        this.mapper = mapper;
+    }
+
+    public int insert(UUID id, UUID merchantId, UUID storeId, UUID terminalId,
+            UUID userId, List<IdentityDraftLine> items, Instant at) {
+        return sql.update("""
+            INSERT INTO pos_identity_drafts
+              (id, merchant_id, store_id, terminal_id, created_by_user_id,
+               items_json, version, created_at, updated_at)
+            VALUES (:id, :merchant, :store, :terminal, :user,
+                    cast(:items as jsonb), 1, :at, :at)
+            ON CONFLICT (id) DO NOTHING
+            """, params(id, merchantId, storeId, terminalId, userId)
+                .addValue("items", json(items)).addValue("at", at));
+    }
+
+    public int update(UUID id, UUID merchantId, UUID storeId, UUID terminalId,
+            UUID userId, int expectedVersion, List<IdentityDraftLine> items, Instant at) {
+        return sql.update("""
+            UPDATE pos_identity_drafts
+               SET items_json = cast(:items as jsonb),
+                   version = version + 1,
+                   updated_at = :at
+             WHERE id = :id AND merchant_id = :merchant AND store_id = :store
+               AND terminal_id = :terminal AND created_by_user_id = :user
+               AND version = :version
+            """, params(id, merchantId, storeId, terminalId, userId)
+                .addValue("version", expectedVersion)
+                .addValue("items", json(items)).addValue("at", at));
+    }
+
+    public Optional<Row> find(UUID merchantId, UUID id) {
+        var rows = sql.query("""
+            SELECT id, merchant_id, store_id, terminal_id, created_by_user_id,
+                   version, items_json::text AS items_json, updated_at
+              FROM pos_identity_drafts WHERE merchant_id = :merchant AND id = :id
+            """, new MapSqlParameterSource().addValue("merchant", merchantId).addValue("id", id),
+            (rs, row) -> new Row(
+                rs.getObject("id", UUID.class),
+                rs.getObject("merchant_id", UUID.class),
+                rs.getObject("store_id", UUID.class),
+                rs.getObject("terminal_id", UUID.class),
+                rs.getObject("created_by_user_id", UUID.class),
+                rs.getInt("version"), parse(rs.getString("items_json")),
+                rs.getTimestamp("updated_at").toInstant()));
+        return rows.stream().findFirst();
+    }
+
+    private MapSqlParameterSource params(
+            UUID id, UUID merchant, UUID store, UUID terminal, UUID user) {
+        return new MapSqlParameterSource()
+            .addValue("id", id)
+            .addValue("merchant", merchant)
+            .addValue("store", store)
+            .addValue("terminal", terminal)
+            .addValue("user", user);
+    }
+
+    private String json(List<IdentityDraftLine> items) {
+        try {
+            return mapper.writeValueAsString(items);
+        } catch (JsonProcessingException ex) {
+            throw new IllegalArgumentException("Invalid identity draft payload", ex);
+        }
+    }
+
+    private List<IdentityDraftLine> parse(String json) {
+        try {
+            return mapper.readValue(json, new TypeReference<List<IdentityDraftLine>>() {});
+        } catch (JsonProcessingException ex) {
+            throw new IllegalStateException("Persisted identity draft is invalid", ex);
+        }
+    }
+}
