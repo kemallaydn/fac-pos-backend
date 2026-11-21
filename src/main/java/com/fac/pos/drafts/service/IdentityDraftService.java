@@ -105,6 +105,9 @@ public class IdentityDraftService {
         UUID user = authorize(identity, merchant, store, terminal);
         Row row = repository.latest(merchant, store, terminal, user)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Draft not found"));
+        if (!merchant.equals(row.merchantId()) || !sameScope(row, store, terminal, user)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Draft not found");
+        }
         return toResponse(row);
     }
 
