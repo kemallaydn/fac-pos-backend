@@ -101,6 +101,9 @@ paths:
       operationId: createIdentityDraftV1
       description: |
         Saves only barcode, stockCode, description and positive integer quantity.
+        An absent draftId is generated server-side using UUID.randomUUID;
+        this create path is not retry-idempotent until a returned ID is known.
+        A supplied stable draftId supports exact replay idempotency.
         Requires verified JWT and currently activated/trusted same-tenant SALE
         terminal. User and merchant/store/terminal are checked server-side.
         Repeated exact same draftId/payload/user/scope returns identical v1.
@@ -345,7 +348,7 @@ components:
     IdentityDraftCommand:
       type: object
       additionalProperties: false
-      required: [draftId, merchantId, storeId, terminalId, items]
+      required: [merchantId, storeId, terminalId, items]
       properties:
         draftId: { type: string, format: uuid }
         merchantId: { type: string, format: uuid }
