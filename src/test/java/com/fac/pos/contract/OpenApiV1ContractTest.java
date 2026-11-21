@@ -50,7 +50,8 @@ class OpenApiV1ContractTest {
             "/api/v1/system/ping", "/api/v1/auth/me", "/api/v1/auth/context",
             "/api/v1/auth/password-login", "/api/v1/auth/logout",
             "/api/v1/catalog/items/lookup", "/api/v1/terminals/eligible",
-            "/api/v1/identity-drafts", "/api/v1/identity-drafts/{id}"), paths.keySet());
+            "/api/v1/identity-drafts", "/api/v1/identity-drafts/{id}",
+            "/api/v1/identity-drafts/recent"), paths.keySet());
         for (String path : Set.of("/api/v1/system/ping", "/api/v1/auth/me", "/api/v1/auth/context",
                 "/api/v1/catalog/items/lookup", "/api/v1/terminals/eligible")) {
             Map<?, ?> operations = map(paths.get(path));
@@ -114,6 +115,10 @@ class OpenApiV1ContractTest {
         assertNotNull(terminalRoot);
         assertNotNull(terminalList);
         RequestMapping draftRoot = IdentityDraftController.class.getAnnotation(RequestMapping.class);
+        GetMapping draftLatest = IdentityDraftController.class.getMethod(
+            "latest", Authentication.class, UUID.class, UUID.class, UUID.class)
+            .getAnnotation(GetMapping.class);
+        assertNotNull(draftLatest);
         PostMapping draftCreate = IdentityDraftController.class.getMethod(
             "create", Authentication.class, JsonNode.class).getAnnotation(PostMapping.class);
         GetMapping draftGet = IdentityDraftController.class.getMethod(
@@ -135,7 +140,8 @@ class OpenApiV1ContractTest {
             catalogRoot.value()[0] + catalogLookup.value()[0],
             terminalRoot.value()[0] + terminalList.value()[0],
             draftRoot.value()[0] + draftCreate.value()[0],
-            draftRoot.value()[0] + draftGet.value()[0]);
+            draftRoot.value()[0] + draftGet.value()[0],
+            draftRoot.value()[0] + draftLatest.value()[0]);
         assertEquals(map(contract().get("paths")).keySet(), annotatedRoutes);
     }
 
