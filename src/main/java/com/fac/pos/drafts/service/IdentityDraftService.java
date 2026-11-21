@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -32,6 +33,7 @@ public class IdentityDraftService {
     private final IdentityDraftRepository repository;
     private final Clock clock;
 
+    @Autowired
     public IdentityDraftService(PosAuthorizationService authorization, IdentityDraftRepository repository) {
         this(authorization, repository, Clock.systemUTC());
     }
