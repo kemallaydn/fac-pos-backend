@@ -3,7 +3,7 @@
 ## POS-BE-018: Persisted identity-only drafts (2026-11-21)
 
 - V16 PostgreSQL JSONB and bounded non-monetary item lines; verified JWT + active trusted terminal + author/scope checks on POST, GET, PUT /api/v1/identity-drafts.
-- POST is idempotent at version 1 for same exact author/scope/lines. PUT uses expectedVersion optimistic compare-and-set, 409 on conflict. Draft GET never reveals another author's items. Strict input rejects unrecognized/nested money fields.
+- POST accepts an optional draftId: server generates a secure UUID if absent. Stable provided IDs are idempotent at version 1 for same exact author/scope/lines. PUT uses expectedVersion optimistic compare-and-set, 409 on conflict. Draft GET never reveals another author's items. Strict input rejects unrecognized/nested money fields.
 - No price, tax, inventory reservation, acquiring, TMS, receipt or actual sale. A saved draft has only status UNPRICED. No provider calls. Source CI PENDING at authoring time; see docs/POS_IDENTITY_DRAFT_V1.md.
 - Previous POS-BE-017 main Java/PostgreSQL CI successful #44898017128.
 
