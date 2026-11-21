@@ -167,6 +167,7 @@ class IdentityLoginStarterContextTest {
             "GET /api/v1/system/ping",
             "GET /api/v1/auth/me",
             "GET /api/v1/auth/context",
+            "GET /api/v1/catalog/items/lookup",
             "POST /api/v1/auth/password-login",
             "POST /api/v1/auth/logout"), registeredRoutes,
             "Unexpected FAC POS HTTP route: review authorization, threat model and OpenAPI first");
