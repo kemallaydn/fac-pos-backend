@@ -97,6 +97,17 @@ public class IdentityDraftService {
         return toResponse(row);
     }
 
+    @Transactional(readOnly = true)
+    public IdentityDraftResponse latest(String identity, UUID merchant, UUID store, UUID terminal) {
+        if (merchant == null || store == null || terminal == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Missing draft context");
+        }
+        UUID user = authorize(identity, merchant, store, terminal);
+        Row row = repository.latest(merchant, store, terminal, user)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Draft not found"));
+        return toResponse(row);
+    }
+
     private UUID authorize(String identity, UUID merchant, UUID store, UUID terminal) {
         return authorization.requireActiveTerminalForSale(
             identity, merchant, store, terminal).userId();
