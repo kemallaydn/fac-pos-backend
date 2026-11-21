@@ -72,6 +72,30 @@ public class IdentityDraftRepository {
         return rows.stream().findFirst();
     }
 
+    /** Latest owned, same-tenant terminal draft; no cross-user draft enumeration. */
+    public Optional<Row> latest(UUID merchant, UUID store, UUID terminal, UUID user) {
+        var rows = sql.query("""
+            SELECT id, merchant_id, store_id, terminal_id, created_by_user_id,
+                   version, items_json::text AS items_json, updated_at
+              FROM pos_identity_drafts
+             WHERE merchant_id = :merchant AND store_id = :store
+               AND terminal_id = :terminal AND created_by_user_id = :user
+             ORDER BY updated_at DESC, id DESC
+             LIMIT 1
+            """, new MapSqlParameterSource().addValue("merchant", merchant)
+                .addValue("store", store).addValue("terminal", terminal)
+                .addValue("user", user),
+            (rs, index) -> new Row(
+                rs.getObject("id", UUID.class),
+                rs.getObject("merchant_id", UUID.class),
+                rs.getObject("store_id", UUID.class),
+                rs.getObject("terminal_id", UUID.class),
+                rs.getObject("created_by_user_id", UUID.class),
+                rs.getInt("version"), parse(rs.getString("items_json")),
+                rs.getTimestamp("updated_at").toInstant()));
+        return rows.stream().findFirst();
+    }
+
     private MapSqlParameterSource params(
             UUID id, UUID merchant, UUID store, UUID terminal, UUID user) {
         return new MapSqlParameterSource()
