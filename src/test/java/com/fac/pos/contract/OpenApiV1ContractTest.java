@@ -7,6 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fac.pos.system.SystemController;
 import com.fac.pos.catalog.controller.CatalogLookupController;
+import com.fac.pos.drafts.controller.IdentityDraftController;
+import com.fasterxml.jackson.databind.JsonNode;
+import org.springframework.web.bind.annotation.PutMapping;
 import com.fac.pos.terminal.controller.EligibleTerminalController;
 import java.util.UUID;
 import com.fac.pos.authorization.controller.CurrentPosContextController;
@@ -46,12 +49,19 @@ class OpenApiV1ContractTest {
         assertEquals(Set.of(
             "/api/v1/system/ping", "/api/v1/auth/me", "/api/v1/auth/context",
             "/api/v1/auth/password-login", "/api/v1/auth/logout",
-            "/api/v1/catalog/items/lookup", "/api/v1/terminals/eligible"), paths.keySet());
+            "/api/v1/catalog/items/lookup", "/api/v1/terminals/eligible",
+            "/api/v1/identity-drafts", "/api/v1/identity-drafts/{id}"), paths.keySet());
         for (String path : Set.of("/api/v1/system/ping", "/api/v1/auth/me", "/api/v1/auth/context",
                 "/api/v1/catalog/items/lookup", "/api/v1/terminals/eligible")) {
             Map<?, ?> operations = map(paths.get(path));
             assertEquals(Set.of("get"), operations.keySet());
             assertTrue(map(map(operations.get("get")).get("responses")).containsKey("200"));
+        }
+        assertEquals(Set.of("post"), map(paths.get("/api/v1/identity-drafts")).keySet());
+        assertEquals(Set.of("get", "put"), map(paths.get("/api/v1/identity-drafts/{id}")).keySet());
+        for (String action : Set.of("post")) {
+            assertTrue(map(map(map(paths.get("/api/v1/identity-drafts")).get(action))
+                .get("responses")).containsKey("200"));
         }
         for (String path : Set.of("/api/v1/auth/password-login", "/api/v1/auth/logout")) {
             assertEquals(Set.of("post"), map(paths.get(path)).keySet());
@@ -103,6 +113,19 @@ class OpenApiV1ContractTest {
             .getAnnotation(GetMapping.class);
         assertNotNull(terminalRoot);
         assertNotNull(terminalList);
+        RequestMapping draftRoot = IdentityDraftController.class.getAnnotation(RequestMapping.class);
+        PostMapping draftCreate = IdentityDraftController.class.getMethod(
+            "create", Authentication.class, JsonNode.class).getAnnotation(PostMapping.class);
+        GetMapping draftGet = IdentityDraftController.class.getMethod(
+            "get", Authentication.class, UUID.class, UUID.class, UUID.class, UUID.class)
+            .getAnnotation(GetMapping.class);
+        PutMapping draftUpdate = IdentityDraftController.class.getMethod(
+            "update", Authentication.class, UUID.class, JsonNode.class)
+            .getAnnotation(PutMapping.class);
+        assertNotNull(draftRoot);
+        assertNotNull(draftCreate);
+        assertNotNull(draftGet);
+        assertNotNull(draftUpdate);
         Set<String> annotatedRoutes = Set.of(
             systemRoot.value()[0] + ping.value()[0],
             authRoot.value()[0] + me.value()[0],
@@ -110,7 +133,9 @@ class OpenApiV1ContractTest {
             sessionRoot.value()[0] + signIn.value()[0],
             sessionRoot.value()[0] + logout.value()[0],
             catalogRoot.value()[0] + catalogLookup.value()[0],
-            terminalRoot.value()[0] + terminalList.value()[0]);
+            terminalRoot.value()[0] + terminalList.value()[0],
+            draftRoot.value()[0] + draftCreate.value()[0],
+            draftRoot.value()[0] + draftGet.value()[0]);
         assertEquals(map(contract().get("paths")).keySet(), annotatedRoutes);
     }
 
@@ -161,6 +186,17 @@ class OpenApiV1ContractTest {
         Map<?, ?> catalogStatus = map(map(lookupSchema.get("properties")).get("status"));
         assertEquals(Set.of("FOUND", "NOT_FOUND", "UNKNOWN"),
             Set.copyOf((java.util.List<?>) catalogStatus.get("enum")));
+        Map<?, ?> draftSchema = map(schemas.get("IdentityDraftResponse"));
+        assertEquals(Set.of("draftId", "merchantId", "storeId", "terminalId",
+            "version", "status", "items", "updatedAt"),
+            Set.copyOf((java.util.List<?>) draftSchema.get("required")));
+        assertEquals("UNPRICED",
+            map(map(draftSchema.get("properties")).get("status")).get("const"));
+        assertFalse(map(draftSchema.get("properties")).containsKey("total"));
+        Map<?, ?> lineSchema = map(schemas.get("IdentityDraftLine"));
+        assertEquals(Set.of("barcode", "stockCode", "description", "quantity"),
+            Set.copyOf((java.util.List<?>) lineSchema.get("required")));
+        assertFalse(map(lineSchema.get("properties")).containsKey("price"));
         Map<?, ?> loginSchema = map(schemas.get("PosPasswordLoginResponse"));
         assertEquals(Set.of("accessToken", "accessTokenExpiresAt", "user"),
             Set.copyOf((java.util.List<?>) loginSchema.get("required")));
