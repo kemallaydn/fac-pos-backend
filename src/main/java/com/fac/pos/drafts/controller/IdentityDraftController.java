@@ -54,6 +54,12 @@ public class IdentityDraftController {
         return drafts.update(principal.requireIdentityId(authentication), command);
     }
 
+    @GetMapping("/recent")
+    public IdentityDraftResponse latest(Authentication authentication,
+            @RequestParam UUID merchantId, @RequestParam UUID storeId, @RequestParam UUID terminalId) {
+        return drafts.latest(principal.requireIdentityId(authentication), merchantId, storeId, terminalId);
+    }
+
     @GetMapping("/{id}")
     public IdentityDraftResponse get(Authentication authentication, @PathVariable UUID id,
             @RequestParam UUID merchantId, @RequestParam UUID storeId, @RequestParam UUID terminalId) {
