@@ -106,7 +106,7 @@ class IdentityDraftRepositoryIntegrationTest {
         assertTrue(drafts.history(merchant, store, terminal, UUID.randomUUID(), 10).isEmpty());
         assertTrue(drafts.history(merchant, UUID.randomUUID(), terminal, user, 10).isEmpty());
         assertTrue(drafts.history(UUID.randomUUID(), store, terminal, user, 10).isEmpty());
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(org.springframework.dao.InvalidDataAccessApiUsageException.class,
             () -> drafts.history(merchant, store, terminal, user, 21));
     }
 }
