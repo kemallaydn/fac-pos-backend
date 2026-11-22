@@ -2,6 +2,8 @@ package com.fac.pos.drafts.service;
 
 import com.fac.pos.authorization.service.PosAuthorizationService;
 import com.fac.pos.drafts.model.IdentityDraftCommand;
+import com.fac.pos.drafts.model.IdentityDraftHistoryResponse;
+import com.fac.pos.drafts.model.IdentityDraftHistoryResponse.IdentityDraftSummary;
 import com.fac.pos.drafts.model.IdentityDraftLine;
 import com.fac.pos.drafts.model.IdentityDraftResponse;
 import com.fac.pos.drafts.repository.IdentityDraftRepository;
@@ -111,6 +113,21 @@ public class IdentityDraftService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Draft not found");
         }
         return toResponse(row);
+    }
+
+    /** Lists only current caller's bounded same-terminal drafts after fresh device trust check. */
+    @Transactional(readOnly = true)
+    public IdentityDraftHistoryResponse history(
+            String identity, UUID merchant, UUID store, UUID terminal, int limit) {
+        if (merchant == null || store == null || terminal == null || limit < 1 || limit > 20) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid draft history scope or limit");
+        }
+        UUID user = authorize(identity, merchant, store, terminal);
+        var summaries = repository.history(merchant, store, terminal, user, limit).stream()
+            .map(row -> new IdentityDraftSummary(
+                row.id(), row.version(), row.itemCount(), "UNPRICED", row.updatedAt()))
+            .toList();
+        return new IdentityDraftHistoryResponse(summaries);
     }
 
     private UUID authorize(String identity, UUID merchant, UUID store, UUID terminal) {
