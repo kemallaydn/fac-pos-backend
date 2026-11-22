@@ -25,6 +25,39 @@ jobs:
       GITHUB_TOKEN: ${{ github.token }}
       TESTCONTAINERS_RYUK_DISABLED: "false"
     steps:
+      - name: Repair missing Node 24 action runtime on trusted macOS runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          # GitHub runner 2.338.x can force JavaScript actions to use node24.
+          # Recover only the missing runner executable from the locally installed
+          # Homebrew node@24. Never install/download binaries during a PR job.
+          : "${RUNNER_WORKSPACE:?Expected self-hosted RUNNER_WORKSPACE}"
+          root="$(dirname "$RUNNER_WORKSPACE")"
+          target="$root/externals/node24/bin/node"
+          if [ -x "$target" ]; then
+            "$target" --version
+            exit 0
+          fi
+          source=""
+          for candidate in /opt/homebrew/opt/node@24/bin/node /usr/local/opt/node@24/bin/node; do
+            if [ -x "$candidate" ] && "$candidate" -e 'process.exit(Number(process.versions.node.split(".")[0]) === 24 ? 0 : 1)'; then
+              source="$candidate"
+              break
+            fi
+          done
+          if [ -z "$source" ]; then
+            echo "::error::Node 24 runtime missing in runner and Homebrew. Restore the official GitHub runner installation."
+            exit 1
+          fi
+          if [ -e "$target" ] && [ ! -x "$target" ]; then
+            echo "::error::Existing runner node24 is not executable. Restore the runner installation."
+            exit 1
+          fi
+          mkdir -p "$(dirname "$target")"
+          ln -sfn "$source" "$target"
+          "$target" --version
+          echo "::notice::Restored missing runner node24 executable using locally installed Node 24."
       - uses: actions/checkout@v4
       - name: Set up Java 25 and private Maven registry
         uses: actions/setup-java@v4
