@@ -63,4 +63,21 @@ class IdentityDraftControllerTest {
             () -> controller.create(authentication, valid()));
         verifyNoInteractions(service);
     }
+
+    @Test
+    void listHistoryUsesOnlyVerifiedUserAndNeverQueriesForForgedIdentity() {
+        UUID merchant = UUID.randomUUID();
+        UUID store = UUID.randomUUID();
+        UUID terminal = UUID.randomUUID();
+        when(principal.requireIdentityId(authentication)).thenReturn("verified-user");
+        controller.history(authentication, merchant, store, terminal, 10);
+        verify(service).history("verified-user", merchant, store, terminal, 10);
+
+        clearInvocations(service);
+        when(principal.requireIdentityId(authentication))
+            .thenThrow(new AuthenticationCredentialsNotFoundException("missing JWT"));
+        assertThrows(AuthenticationCredentialsNotFoundException.class,
+            () -> controller.history(authentication, merchant, store, terminal, 10));
+        verifyNoInteractions(service);
+    }
 }

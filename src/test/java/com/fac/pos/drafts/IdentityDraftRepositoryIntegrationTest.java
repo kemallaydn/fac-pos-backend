@@ -90,5 +90,23 @@ class IdentityDraftRepositoryIntegrationTest {
             items, now.plusSeconds(2)));
         assertEquals(2, drafts.find(merchant, draft).orElseThrow().version());
         assertEquals(modified, drafts.find(merchant, draft).orElseThrow().items());
+
+        UUID newer = UUID.randomUUID();
+        assertEquals(1, drafts.insert(newer, merchant, store, terminal, user,
+            List.of(new IdentityDraftLine("0869000000002", "SKU-002", "Diğer ürün", 5)),
+            now.plusSeconds(5)));
+        var history = drafts.history(merchant, store, terminal, user, 10);
+        assertEquals(2, history.size());
+        assertEquals(newer, history.getFirst().id());
+        assertEquals(draft, history.get(1).id());
+        assertEquals(1, history.getFirst().itemCount());
+        assertEquals(2, history.get(1).version());
+        assertEquals(List.of(newer), drafts.history(merchant, store, terminal, user, 1)
+            .stream().map(IdentityDraftRepository.Summary::id).toList());
+        assertTrue(drafts.history(merchant, store, terminal, UUID.randomUUID(), 10).isEmpty());
+        assertTrue(drafts.history(merchant, UUID.randomUUID(), terminal, user, 10).isEmpty());
+        assertTrue(drafts.history(UUID.randomUUID(), store, terminal, user, 10).isEmpty());
+        assertThrows(org.springframework.dao.InvalidDataAccessApiUsageException.class,
+            () -> drafts.history(merchant, store, terminal, user, 21));
     }
 }

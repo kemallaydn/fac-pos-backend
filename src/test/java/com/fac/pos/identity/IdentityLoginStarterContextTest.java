@@ -171,6 +171,7 @@ class IdentityLoginStarterContextTest {
             "GET /api/v1/terminals/eligible",
             "GET /api/v1/identity-drafts/{id}",
             "GET /api/v1/identity-drafts/recent",
+            "GET /api/v1/identity-drafts",
             "POST /api/v1/identity-drafts",
             "PUT /api/v1/identity-drafts/{id}",
             "POST /api/v1/auth/password-login",
@@ -209,6 +210,12 @@ class IdentityLoginStarterContextTest {
                 .param("storeId", UUID.randomUUID().toString())
                 .param("terminalId", UUID.randomUUID().toString())
                 .header("X-Identity-Id", "owner"))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/identity-drafts")
+                .param("merchantId", UUID.randomUUID().toString())
+                .param("storeId", UUID.randomUUID().toString())
+                .param("terminalId", UUID.randomUUID().toString())
+                .header("X-Identity-Id", "forged-owner"))
             .andExpect(status().isUnauthorized());
         mvc.perform(post("/api/v1/identity-drafts")
                 .header("X-Identity-Id", "owner")

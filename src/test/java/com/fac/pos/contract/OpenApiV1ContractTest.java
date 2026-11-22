@@ -58,7 +58,7 @@ class OpenApiV1ContractTest {
             assertEquals(Set.of("get"), operations.keySet());
             assertTrue(map(map(operations.get("get")).get("responses")).containsKey("200"));
         }
-        assertEquals(Set.of("post"), map(paths.get("/api/v1/identity-drafts")).keySet());
+        assertEquals(Set.of("get", "post"), map(paths.get("/api/v1/identity-drafts")).keySet());
         assertEquals(Set.of("get", "put"), map(paths.get("/api/v1/identity-drafts/{id}")).keySet());
         assertEquals(Set.of("get"), map(paths.get("/api/v1/identity-drafts/recent")).keySet());
         for (String action : Set.of("post")) {
@@ -120,6 +120,10 @@ class OpenApiV1ContractTest {
             "latest", Authentication.class, UUID.class, UUID.class, UUID.class)
             .getAnnotation(GetMapping.class);
         assertNotNull(draftLatest);
+        GetMapping draftHistory = IdentityDraftController.class.getMethod(
+            "history", Authentication.class, UUID.class, UUID.class, UUID.class, int.class)
+            .getAnnotation(GetMapping.class);
+        assertNotNull(draftHistory);
         PostMapping draftCreate = IdentityDraftController.class.getMethod(
             "create", Authentication.class, JsonNode.class).getAnnotation(PostMapping.class);
         GetMapping draftGet = IdentityDraftController.class.getMethod(
@@ -132,6 +136,7 @@ class OpenApiV1ContractTest {
         assertNotNull(draftCreate);
         assertNotNull(draftGet);
         assertNotNull(draftUpdate);
+        assertEquals(0, draftHistory.value().length);
         assertEquals(0, draftCreate.value().length,
             "POST maps directly to the controller root, without a subpath");
         assertEquals(draftGet.value()[0], draftUpdate.value()[0],
@@ -197,6 +202,13 @@ class OpenApiV1ContractTest {
         Map<?, ?> catalogStatus = map(map(lookupSchema.get("properties")).get("status"));
         assertEquals(Set.of("FOUND", "NOT_FOUND", "UNKNOWN"),
             Set.copyOf((java.util.List<?>) catalogStatus.get("enum")));
+        Map<?, ?> historySchema = map(schemas.get("IdentityDraftHistoryResponse"));
+        assertEquals(Set.of("drafts"), Set.copyOf((java.util.List<?>) historySchema.get("required")));
+        Map<?, ?> summarySchema = map(schemas.get("IdentityDraftSummary"));
+        assertEquals(Set.of("draftId", "version", "itemCount", "status", "updatedAt"),
+            Set.copyOf((java.util.List<?>) summarySchema.get("required")));
+        assertFalse(map(summarySchema.get("properties")).containsKey("items"));
+        assertFalse(map(summarySchema.get("properties")).containsKey("total"));
         Map<?, ?> draftSchema = map(schemas.get("IdentityDraftResponse"));
         assertEquals(Set.of("draftId", "merchantId", "storeId", "terminalId",
             "version", "status", "items", "updatedAt"),

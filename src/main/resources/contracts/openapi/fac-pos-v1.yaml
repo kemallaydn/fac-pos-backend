@@ -95,6 +95,34 @@ paths:
         '403':
           description: User has no scoped SELL permission.
   /api/v1/identity-drafts:
+    get:
+      tags: [Non-monetary Drafts]
+      operationId: listOwnIdentityDraftsV1
+      summary: List up to 20 own drafts for the verified user and trusted terminal
+      description: |
+        Every call reauthorizes the current JWT, SELL permission and activated
+        trusted terminal. Results are filtered in SQL by merchant, store,
+        terminal and the currently verified POS user. The response contains
+        only UNPRICED metadata, never line content, price, tax or payment data.
+        Use the already implemented GET /identity-drafts/{id} to load a draft.
+        An empty list is valid. No cursor/pagination beyond bounded 20 items.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: terminalId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 20, default: 10 } }
+      responses:
+        '200':
+          description: Bounded own UNPRICED draft summaries, possibly empty.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdentityDraftHistoryResponse'
+        '400': { description: Invalid scope or limit. }
+        '401': { description: No verified bearer identity. }
+        '403': { description: Store or terminal not authorized or revoked. }
     post:
       tags: [Non-monetary Drafts]
       summary: Save an UNPRICED product identity draft idempotently
@@ -389,6 +417,26 @@ components:
           maxItems: 80
           items:
             $ref: '#/components/schemas/IdentityDraftLine'
+    IdentityDraftHistoryResponse:
+      type: object
+      additionalProperties: false
+      required: [drafts]
+      properties:
+        drafts:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/IdentityDraftSummary'
+    IdentityDraftSummary:
+      type: object
+      additionalProperties: false
+      required: [draftId, version, itemCount, status, updatedAt]
+      properties:
+        draftId: { type: string, format: uuid }
+        version: { type: integer, minimum: 1 }
+        itemCount: { type: integer, minimum: 1, maximum: 80 }
+        status: { type: string, const: UNPRICED }
+        updatedAt: { type: string, format: date-time }
     IdentityDraftResponse:
       type: object
       additionalProperties: false
