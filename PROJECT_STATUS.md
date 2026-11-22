@@ -1,5 +1,12 @@
 # FAC POS Backend | Project status
 
+## POS-BE-019: Own draft history (2026-11-22)
+
+- GET /api/v1/identity-drafts lists up to 20 author/merchant/store/terminal-scoped UNPRICED summaries with fresh SELL/trusted-key authorization, without exposing basket lines or financial fields.
+- PostgreSQL scoped order/limit, controller authentication, negative authorization and exact OpenAPI/route tests added. Exact HEAD CI pending at author time.
+- See docs/POS_IDENTITY_DRAFT_HISTORY_V1.md; this does not enable sale/receipt/price/stock.
+
+
 ## POS-BE-018: Persisted identity-only drafts (2026-11-21)
 
 - V16 PostgreSQL JSONB and bounded non-monetary item lines; verified JWT + active trusted terminal + author/scope checks on POST, GET, PUT /api/v1/identity-drafts.
