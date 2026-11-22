@@ -54,6 +54,15 @@ public class IdentityDraftController {
         return drafts.update(principal.requireIdentityId(authentication), command);
     }
 
+    @GetMapping
+    public com.fac.pos.drafts.model.IdentityDraftHistoryResponse history(
+            Authentication authentication, @RequestParam UUID merchantId,
+            @RequestParam UUID storeId, @RequestParam UUID terminalId,
+            @RequestParam(defaultValue = "10") int limit) {
+        return drafts.history(principal.requireIdentityId(authentication),
+            merchantId, storeId, terminalId, limit);
+    }
+
     @GetMapping("/recent")
     public IdentityDraftResponse latest(Authentication authentication,
             @RequestParam UUID merchantId, @RequestParam UUID storeId, @RequestParam UUID terminalId) {
