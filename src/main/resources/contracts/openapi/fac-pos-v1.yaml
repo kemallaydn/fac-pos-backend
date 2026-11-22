@@ -17,6 +17,8 @@ tags:
     description: Verified read-only barcode identity lookup, no prices.
   - name: Terminal Selection
     description: Read-only eligible, attested terminal identifiers; no activation or payment.
+  - name: Non-monetary Drafts
+    description: Unpriced per-user product identity list storage; explicitly NOT sale/payment.
 paths:
   /api/v1/system/ping:
     get:
@@ -92,6 +94,123 @@ paths:
           description: No verified bearer identity.
         '403':
           description: User has no scoped SELL permission.
+  /api/v1/identity-drafts:
+    post:
+      tags: [Non-monetary Drafts]
+      summary: Save an UNPRICED product identity draft idempotently
+      operationId: createIdentityDraftV1
+      description: |
+        Saves only barcode, stockCode, description and positive integer quantity.
+        An absent draftId is generated server-side using UUID.randomUUID;
+        this create path is not retry-idempotent until a returned ID is known.
+        A supplied stable draftId supports exact replay idempotency.
+        Requires verified JWT and currently activated/trusted same-tenant SALE
+        terminal. User and merchant/store/terminal are checked server-side.
+        Repeated exact same draftId/payload/user/scope returns identical v1.
+        Replaying with changed payload/scope or stale v2 yields 409.
+        Does NOT authorize product, price, tax, stock, payment or fiscal receipt.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdentityDraftCommand'
+      responses:
+        '200':
+          description: Saved unpriced draft; no financial side effects.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdentityDraftResponse'
+        '400':
+          description: Invalid quantity/barcode, duplicate barcode or unknown money field.
+        '401':
+          description: Missing verified identity JWT.
+        '403':
+          description: Merchant/store/terminal/trusted-key access denied.
+        '409':
+          description: Draft idempotency/scope conflict.
+  /api/v1/identity-drafts/recent:
+    get:
+      tags: [Non-monetary Drafts]
+      operationId: getRecentIdentityDraftV1
+      summary: Restore the most recent own, same-store/terminal UNPRICED draft
+      description: |
+        Freshly authorizes identity-login JWT, active store SELL permission and
+        still trusted/activated terminal. Selects only the caller's most recently
+        updated nonmonetary draft by merchant/store/terminal/user; never enumerates
+        or reveals another user's drafts. All returned identity fields are
+        display-only, not priced product quotes or stock reservations.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: terminalId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Most recently saved own unpriced draft.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdentityDraftResponse'
+        '400': { description: Invalid scope. }
+        '401': { description: No verified JWT. }
+        '403': { description: Store/terminal authorization denied. }
+        '404': { description: No previously saved draft in this scope. }
+  /api/v1/identity-drafts/{id}:
+    get:
+      tags: [Non-monetary Drafts]
+      operationId: getIdentityDraftV1
+      summary: Read the calling operator's same-scope unpriced draft
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: terminalId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Only author + active terminal + scoped draft can retrieve.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdentityDraftResponse'
+        '401': { description: Missing JWT. }
+        '403': { description: Current store/terminal unauthorized. }
+        '404': { description: Draft not found in caller's authorized ownership scope. }
+    put:
+      tags: [Non-monetary Drafts]
+      operationId: updateIdentityDraftV1
+      summary: Atomically replace unpriced draft lines using expectedVersion CAS
+      description: |
+        Requires ID in path equal to body draftId. expectedVersion must match
+        current row. Only the original author under still-trusted same terminal
+        may mutate. Conflict returns 409; no provider call, price or sale.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdentityDraftCommand'
+      responses:
+        '200':
+          description: New unpriced draft revision.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdentityDraftResponse'
+        '400': { description: Invalid request/extra fields/id mismatch. }
+        '401': { description: Missing JWT. }
+        '403': { description: Current store/terminal unauthorized. }
+        '409': { description: Concurrent edit/ownership/scope/version conflict. }
   /api/v1/auth/context:
     get:
       tags: [Identity]
@@ -245,6 +364,49 @@ components:
       properties:
         id: { type: string, format: uuid }
         code: { type: string, maxLength: 40 }
+    IdentityDraftLine:
+      type: object
+      additionalProperties: false
+      required: [barcode, stockCode, description, quantity]
+      properties:
+        barcode: { type: string, pattern: '^[A-Za-z0-9._-]{1,64}$' }
+        stockCode: { type: string, minLength: 1, maxLength: 100 }
+        description: { type: string, minLength: 1, maxLength: 300 }
+        quantity: { type: integer, minimum: 1, maximum: 999 }
+    IdentityDraftCommand:
+      type: object
+      additionalProperties: false
+      required: [merchantId, storeId, terminalId, items]
+      properties:
+        draftId: { type: string, format: uuid }
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        terminalId: { type: string, format: uuid }
+        expectedVersion: { type: [integer, 'null'], minimum: 1 }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 80
+          items:
+            $ref: '#/components/schemas/IdentityDraftLine'
+    IdentityDraftResponse:
+      type: object
+      additionalProperties: false
+      required: [draftId, merchantId, storeId, terminalId, version, status, items, updatedAt]
+      properties:
+        draftId: { type: string, format: uuid }
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        terminalId: { type: string, format: uuid }
+        version: { type: integer, minimum: 1 }
+        status: { type: string, const: UNPRICED }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 80
+          items:
+            $ref: '#/components/schemas/IdentityDraftLine'
+        updatedAt: { type: string, format: date-time }
     SystemPing:
       type: object
       additionalProperties: false

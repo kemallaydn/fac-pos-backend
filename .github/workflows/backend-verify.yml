@@ -25,6 +25,46 @@ jobs:
       GITHUB_TOKEN: ${{ github.token }}
       TESTCONTAINERS_RYUK_DISABLED: "false"
     steps:
+      - name: Repair missing Node 24 action runtime on trusted macOS runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          # GitHub runner 2.338.x can force JavaScript actions to use node24.
+          # Recover only the missing runner executable from the locally installed
+          # Homebrew node@24. Never install/download binaries during a PR job.
+          : "${RUNNER_WORKSPACE:?Expected self-hosted RUNNER_WORKSPACE}"
+          case "$RUNNER_WORKSPACE" in
+            */_work/*) root="${RUNNER_WORKSPACE%%/_work/*}" ;;
+            *) echo "::error::Unexpected runner workspace layout"; exit 1 ;;
+          esac
+          test -d "$root/externals" || {
+            echo "::error::Runner root has no externals directory: $root"
+            exit 1
+          }
+          target="$root/externals/node24/bin/node"
+          if [ -x "$target" ]; then
+            "$target" --version
+            exit 0
+          fi
+          source=""
+          for candidate in /opt/homebrew/opt/node@24/bin/node /usr/local/opt/node@24/bin/node; do
+            if [ -x "$candidate" ] && "$candidate" -e 'process.exit(Number(process.versions.node.split(".")[0]) === 24 ? 0 : 1)'; then
+              source="$candidate"
+              break
+            fi
+          done
+          if [ -z "$source" ]; then
+            echo "::error::Node 24 runtime missing in runner and Homebrew. Restore the official GitHub runner installation."
+            exit 1
+          fi
+          if [ -e "$target" ] && [ ! -x "$target" ]; then
+            echo "::error::Existing runner node24 is not executable. Restore the runner installation."
+            exit 1
+          fi
+          mkdir -p "$(dirname "$target")"
+          ln -sfn "$source" "$target"
+          "$target" --version
+          echo "::notice::Restored missing runner node24 executable using locally installed Node 24."
       - uses: actions/checkout@v4
       - name: Set up Java 25 and private Maven registry
         uses: actions/setup-java@v4
@@ -34,6 +74,43 @@ jobs:
           server-id: github-identity-login
           server-username: GITHUB_ACTOR
           server-password: GITHUB_TOKEN
+      - name: Verify complete Java 25 JDK or use an already installed fallback
+        shell: bash
+        run: |
+          set -euo pipefail
+          healthy_jdk() {
+            [ -n "$1" ] && [ -x "$1/bin/java" ] && [ -x "$1/bin/javac" ] &&
+              [ -s "$1/lib/modules" ] &&
+              "$1/bin/java" -version >/dev/null 2>&1 &&
+              "$1/bin/javac" -version >/dev/null 2>&1 &&
+              "$1/bin/java" -XshowSettings:properties -version 2>&1 |
+                grep -E 'java.version = 25([. ]|$)' >/dev/null
+          }
+          if healthy_jdk "${JAVA_HOME:-}"; then
+            echo "Java 25 tool-cache is complete."
+            exit 0
+          fi
+          echo "::warning::Cached Java 25 runtime is incomplete; checking installed local JDKs."
+          candidates=(
+            /Library/Java/JavaVirtualMachines/temurin-25.jdk/Contents/Home
+            /Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home
+            /opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home
+            /usr/local/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home
+          )
+          if [ -x /usr/libexec/java_home ]; then
+            found="$(/usr/libexec/java_home -v 25 2>/dev/null || true)"
+            if [ -n "$found" ]; then candidates+=("$found"); fi
+          fi
+          for home in "${candidates[@]}"; do
+            if healthy_jdk "$home"; then
+              echo "JAVA_HOME=$home" >> "$GITHUB_ENV"
+              echo "$home/bin" >> "$GITHUB_PATH"
+              echo "::notice::Using validated installed Java 25 runtime."
+              exit 0
+            fi
+          done
+          echo "::error::No complete Java 25 JDK found on runner. Restore a full JDK; compiler and PostgreSQL tests will not be skipped."
+          exit 1
       - name: Discover Maven and Docker CLI paths on macOS
         shell: bash
         run: |

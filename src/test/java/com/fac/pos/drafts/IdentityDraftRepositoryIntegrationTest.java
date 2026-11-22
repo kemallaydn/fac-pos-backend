@@ -1,0 +1,94 @@
+package com.fac.pos.drafts;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.fac.pos.drafts.model.IdentityDraftLine;
+import com.fac.pos.drafts.repository.IdentityDraftRepository;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.annotation.Transactional;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+/** Tests the actual V16 migration and atomic draft repository on PostgreSQL 16. */
+@Testcontainers
+@SpringBootTest(properties = {
+    "identity.login.jwt.secret=integration-test-secret-longer-than-32-characters",
+    "identity.login.web.enabled=false",
+    "identity.login.security.filter-enabled=false"
+})
+class IdentityDraftRepositoryIntegrationTest {
+    @Container
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    @DynamicPropertySource
+    static void postgres(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+    }
+
+    @Autowired private JdbcTemplate jdbc;
+    @Autowired private IdentityDraftRepository drafts;
+
+    @Test
+    @Transactional
+    void insertsJsonbWithTenantForeignKeysAndVersionedCompareAndSet() {
+        Instant now = Instant.parse("2026-11-21T12:00:00Z");
+        Timestamp at = Timestamp.from(now);
+        UUID merchant = UUID.randomUUID();
+        UUID store = UUID.randomUUID();
+        UUID terminal = UUID.randomUUID();
+        UUID user = UUID.randomUUID();
+        UUID draft = UUID.randomUUID();
+
+        jdbc.update("INSERT INTO pos_merchants (id,code,name,status,created_at,updated_at) " +
+            "VALUES (?,?,?,'ACTIVE',?,?)",
+            merchant, "M-" + merchant, "Merchant", at, at);
+        jdbc.update("INSERT INTO pos_stores (id,merchant_id,code,name,status,created_at,updated_at) " +
+            "VALUES (?,?,?,?,'ACTIVE',?,?)",
+            store, merchant, "S-" + store, "Store", at, at);
+        jdbc.update("INSERT INTO pos_terminals (id,merchant_id,store_id,code,status,created_at,updated_at) " +
+            "VALUES (?,?,?,?,'PENDING',?,?)",
+            terminal, merchant, store, "T-" + terminal, at, at);
+        jdbc.update("INSERT INTO pos_users (id,identity_id,display_name,active,created_at,updated_at) " +
+            "VALUES (?,?,?,true,?,?)",
+            user, "draft-integration-" + user, "Operator", at, at);
+
+        var items = List.of(new IdentityDraftLine("0869000000001", "SKU-001", "Ürün", 2));
+        assertEquals(1, drafts.insert(draft, merchant, store, terminal, user, items, now));
+        assertEquals(0, drafts.insert(draft, merchant, store, terminal, user, items, now));
+        var original = drafts.find(merchant, draft).orElseThrow();
+        assertEquals(1, original.version());
+        assertEquals(items, original.items());
+        assertEquals(user, original.userId());
+        assertEquals(terminal, original.terminalId());
+        assertEquals("array", jdbc.queryForObject(
+            "SELECT jsonb_typeof(items_json) FROM pos_identity_drafts WHERE id=?", String.class, draft));
+        assertTrue(drafts.find(UUID.randomUUID(), draft).isEmpty());
+        assertEquals(draft, drafts.latest(merchant, store, terminal, user).orElseThrow().id());
+        assertTrue(drafts.latest(merchant, store, terminal, UUID.randomUUID()).isEmpty());
+        assertTrue(drafts.latest(merchant, UUID.randomUUID(), terminal, user).isEmpty());
+
+        var modified = List.of(new IdentityDraftLine("0869000000001", "SKU-001", "Ürün", 4));
+        assertEquals(0, drafts.update(draft, merchant, store, terminal, UUID.randomUUID(), 1,
+            modified, now.plusSeconds(1)));
+        assertEquals(0, drafts.update(draft, merchant, store, terminal, user, 2,
+            modified, now.plusSeconds(1)));
+        assertEquals(1, drafts.update(draft, merchant, store, terminal, user, 1,
+            modified, now.plusSeconds(1)));
+        assertEquals(0, drafts.update(draft, merchant, store, terminal, user, 1,
+            items, now.plusSeconds(2)));
+        assertEquals(2, drafts.find(merchant, draft).orElseThrow().version());
+        assertEquals(modified, drafts.find(merchant, draft).orElseThrow().items());
+    }
+}
