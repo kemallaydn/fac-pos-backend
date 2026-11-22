@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -52,6 +54,16 @@ public class IdentityDraftController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Draft id mismatch");
         }
         return drafts.update(principal.requireIdentityId(authentication), command);
+    }
+
+    /** Discard only an owned nonmonetary draft at the exact saved revision. */
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(Authentication authentication, @PathVariable UUID id,
+            @RequestParam UUID merchantId, @RequestParam UUID storeId,
+            @RequestParam UUID terminalId, @RequestParam int expectedVersion) {
+        drafts.delete(principal.requireIdentityId(authentication),
+            merchantId, storeId, terminalId, id, expectedVersion);
     }
 
     @GetMapping
