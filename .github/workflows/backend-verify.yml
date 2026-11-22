@@ -33,7 +33,14 @@ jobs:
           # Recover only the missing runner executable from the locally installed
           # Homebrew node@24. Never install/download binaries during a PR job.
           : "${RUNNER_WORKSPACE:?Expected self-hosted RUNNER_WORKSPACE}"
-          root="$(dirname "$RUNNER_WORKSPACE")"
+          case "$RUNNER_WORKSPACE" in
+            */_work/*) root="${RUNNER_WORKSPACE%%/_work/*}" ;;
+            *) echo "::error::Unexpected runner workspace layout"; exit 1 ;;
+          esac
+          test -d "$root/externals" || {
+            echo "::error::Runner root has no externals directory: $root"
+            exit 1
+          }
           target="$root/externals/node24/bin/node"
           if [ -x "$target" ]; then
             "$target" --version
