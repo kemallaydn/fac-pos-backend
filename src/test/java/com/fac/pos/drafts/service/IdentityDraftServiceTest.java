@@ -167,4 +167,31 @@ class IdentityDraftServiceTest {
         assertEquals(404, assertThrows(ResponseStatusException.class,
             () -> service.get("verified-user", merchant, store, terminal, draft)).getStatusCode().value());
     }
+
+    @Test
+    void historyAuthorizesBeforeAnyEnumerationAndReturnsBoundedOwnMetadata() {
+        var repoRows = List.of(
+            new IdentityDraftRepository.Summary(draft, 2, 1, instant),
+            new IdentityDraftRepository.Summary(UUID.randomUUID(), 1, 3, instant.minusSeconds(30)));
+        when(repository.history(merchant, store, terminal, author, 10)).thenReturn(repoRows);
+        var response = service.history("verified-user", merchant, store, terminal, 10);
+        assertEquals(2, response.drafts().size());
+        assertEquals(draft, response.drafts().getFirst().draftId());
+        assertEquals("UNPRICED", response.drafts().getFirst().status());
+        assertEquals(1, response.drafts().getFirst().itemCount());
+        assertEquals(2, response.drafts().getFirst().version());
+        verify(repository).history(merchant, store, terminal, author, 10);
+
+        for (int limit : new int[] {0, 21, -1}) {
+            assertEquals(400, assertThrows(ResponseStatusException.class,
+                () -> service.history("verified-user", merchant, store, terminal, limit))
+                .getStatusCode().value());
+        }
+        clearInvocations(repository);
+        when(authorization.requireActiveTerminalForSale("verified-user", merchant, store, terminal))
+            .thenThrow(new AccessDeniedException("revoked"));
+        assertThrows(AccessDeniedException.class,
+            () -> service.history("verified-user", merchant, store, terminal, 10));
+        verifyNoInteractions(repository);
+    }
 }
