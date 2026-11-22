@@ -132,6 +132,10 @@ class OpenApiV1ContractTest {
         assertNotNull(draftCreate);
         assertNotNull(draftGet);
         assertNotNull(draftUpdate);
+        assertEquals(0, draftCreate.value().length,
+            "POST maps directly to the controller root, without a subpath");
+        assertEquals(draftGet.value()[0], draftUpdate.value()[0],
+            "GET and PUT must address the same versioned draft resource");
         Set<String> annotatedRoutes = Set.of(
             systemRoot.value()[0] + ping.value()[0],
             authRoot.value()[0] + me.value()[0],
@@ -140,7 +144,7 @@ class OpenApiV1ContractTest {
             sessionRoot.value()[0] + logout.value()[0],
             catalogRoot.value()[0] + catalogLookup.value()[0],
             terminalRoot.value()[0] + terminalList.value()[0],
-            draftRoot.value()[0] + draftCreate.value()[0],
+            draftRoot.value()[0],
             draftRoot.value()[0] + draftGet.value()[0],
             draftRoot.value()[0] + draftLatest.value()[0]);
         assertEquals(map(contract().get("paths")).keySet(), annotatedRoutes);
