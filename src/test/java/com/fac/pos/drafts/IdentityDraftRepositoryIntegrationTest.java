@@ -55,7 +55,7 @@ class IdentityDraftRepositoryIntegrationTest {
             "VALUES (?,?,?,'ACTIVE',?,?)",
             merchant, "M-" + merchant, "Merchant", at, at);
         jdbc.update("INSERT INTO pos_stores (id,merchant_id,code,name,status,created_at,updated_at) " +
-            "VALUES (?,?,?,'ACTIVE',?,?)",
+            "VALUES (?,?,?,?,'ACTIVE',?,?)",
             store, merchant, "S-" + store, "Store", at, at);
         jdbc.update("INSERT INTO pos_terminals (id,merchant_id,store_id,code,status,created_at,updated_at) " +
             "VALUES (?,?,?,?,'PENDING',?,?)",
