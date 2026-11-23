@@ -417,6 +417,17 @@ class IdentityLoginStarterContextTest {
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerJwt)
                 .contentType(MediaType.APPLICATION_JSON).content("{}"))
             .andExpect(status().isForbidden());
+
+        // A signed but still-unexpired bearer stops working immediately after
+        // the owner's tenant role is removed, including during pagination.
+        MerchantMembership formerOwner = memberships.findByMerchantIdAndUserId(
+            merchant.getId(), owner.getId()).orElseThrow();
+        formerOwner.changeRole(MerchantRole.MANAGER, Instant.now());
+        memberships.saveAndFlush(formerOwner);
+        mvc.perform(get("/api/v1/merchants/" + merchant.getId() + "/operators")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerJwt)
+                .param("limit", "1").param("afterUserId", after))
+            .andExpect(status().isForbidden());
     }
 
     @Test
