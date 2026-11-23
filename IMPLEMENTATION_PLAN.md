@@ -1,5 +1,8 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-021: OWNER read-only staff/assignment roster, verified JWT, bounded UUID cursor and no-store response. Backend source/tests/docs implemented in independent feature branch; exact-head Java25/PostgreSQL16 CI and a mobile OWNER review UI remain open. No operator provisioning action exposed.
+
+
 Updated: 2026-11-15. Source of truth for actual runtime evidence is PROJECT_STATUS.md.
 
 - [x] POS-BE-000: Spring Boot 4.1.2 / Java 25 bootstrap. Merged PR #1.

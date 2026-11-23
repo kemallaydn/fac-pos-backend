@@ -356,6 +356,11 @@ class IdentityLoginStarterContextTest {
             UUID.randomUUID(), merchant.getId(), cashier.getId(), MerchantRole.CASHIER, now));
         assignments.saveAndFlush(new StoreAssignment(
             UUID.randomUUID(), merchant.getId(), store.getId(), cashier.getId(), now));
+        // The roster rechecks shared identity ACTIVE state, not merely a POS row.
+        identityStore.save(new LoginIdentity(
+            ownerIdentity, IdentityStatus.ACTIVE, now, now, null, Map.of()));
+        identityStore.save(new LoginIdentity(
+            cashierIdentity, IdentityStatus.ACTIVE, now, now, null, Map.of()));
         String ownerJwt = activeToken(ownerIdentity);
         String cashierJwt = activeToken(cashierIdentity);
 
@@ -371,7 +376,32 @@ class IdentityLoginStarterContextTest {
             .andExpect(jsonPath("$.operators[0].identityId").doesNotExist())
             .andExpect(jsonPath("$.operators[0].email").doesNotExist())
             .andExpect(jsonPath("$.operators[0].passwordHash").doesNotExist())
-            .andExpect(jsonPath("$.nextAfterUserId").isEmpty());
+            .andExpect(jsonPath("$.nextAfterUserId").value(
+                org.hamcrest.Matchers.nullValue()));
+
+        // Real PostgreSQL cursor/order test. The first page includes an
+        // exclusive last UUID, and the second page must contain only the other
+        // same-merchant member, never leaking a foreign tenant row.
+        String firstPage = mvc.perform(get("/api/v1/merchants/" + merchant.getId() + "/operators")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerJwt)
+                .param("limit", "1"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.operators.length()").value(1))
+            .andExpect(jsonPath("$.nextAfterUserId").isNotEmpty())
+            .andReturn().getResponse().getContentAsString();
+        JsonNode first = objectMapper.readTree(firstPage);
+        String after = first.path("nextAfterUserId").asText();
+        String firstId = first.path("operators").get(0).path("userId").asText();
+        String secondPage = mvc.perform(get("/api/v1/merchants/" + merchant.getId() + "/operators")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerJwt)
+                .param("limit", "1").param("afterUserId", after))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.operators.length()").value(1))
+            .andReturn().getResponse().getContentAsString();
+        JsonNode second = objectMapper.readTree(secondPage);
+        String secondId = second.path("operators").get(0).path("userId").asText();
+        assertEquals(Set.of(owner.getId().toString(), cashier.getId().toString()),
+            Set.of(firstId, secondId));
 
         mvc.perform(get("/api/v1/merchants/" + merchant.getId() + "/operators")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + cashierJwt))
