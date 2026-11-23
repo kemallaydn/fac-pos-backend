@@ -10,7 +10,7 @@ import com.fac.pos.merchant.entity.MerchantStatus;
 import com.fac.pos.merchant.repository.MerchantRepository;
 import com.fac.pos.user.entity.PosUser;
 import com.fac.pos.user.repository.PosUserRepository;
-import java.sql.Timestamp;
+import java.time.ZoneOffset;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -87,7 +87,10 @@ public class OwnerAuditHistoryService {
             .addValue("actions", VISIBLE_ACTIONS)
             .addValue("fetchLimit", limit + 1);
         if (beforeAt != null) {
-            parameters.addValue("beforeAt", Timestamp.from(beforeAt));
+            // Bind an explicit TIMESTAMPTZ UTC value. java.sql.Timestamp may
+            // otherwise depend on JVM/session timezone when a driver infers
+            // the comparison parameter type.
+            parameters.addValue("beforeAt", beforeAt.atOffset(ZoneOffset.UTC));
             parameters.addValue("beforeId", beforeId);
         }
         List<Entry> fetched = jdbc.query(

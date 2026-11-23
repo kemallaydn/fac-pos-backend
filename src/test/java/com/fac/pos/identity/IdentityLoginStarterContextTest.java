@@ -506,6 +506,20 @@ class IdentityLoginStarterContextTest {
             .andExpect(jsonPath("$.events.length()").value(1))
             .andReturn().getResponse().getContentAsString();
         JsonNode secondJson = objectMapper.readTree(second);
+        // The keyset must also work when the same instant is supplied
+        // with a different explicit timezone offset, independent of runner TZ.
+        String offsetCursor = Instant.parse(nextAt)
+            .atOffset(java.time.ZoneOffset.ofHours(3)).toString();
+        String sameInstantPage = mvc.perform(
+            get("/api/v1/merchants/" + merchant.getId() + "/audit-events")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer)
+                .param("limit", "1").param("beforeAt", offsetCursor).param("beforeId", nextId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.events.length()").value(1))
+            .andReturn().getResponse().getContentAsString();
+        assertEquals(secondJson.path("events").get(0).path("eventId").asText(),
+            objectMapper.readTree(sameInstantPage).path("events").get(0)
+                .path("eventId").asText());
         assertEquals(Set.of(firstId.toString(), secondId.toString()),
             Set.of(firstJson.path("events").get(0).path("eventId").asText(),
                 secondJson.path("events").get(0).path("eventId").asText()));
