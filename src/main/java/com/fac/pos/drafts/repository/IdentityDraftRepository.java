@@ -55,6 +55,18 @@ public class IdentityDraftRepository {
                 .addValue("items", json(items)).addValue("at", java.sql.Timestamp.from(at)));
     }
 
+    /** Hard delete only the exact author/terminal-scoped row and version. */
+    public int delete(UUID id, UUID merchantId, UUID storeId, UUID terminalId,
+            UUID userId, int expectedVersion) {
+        return sql.update("""
+            DELETE FROM pos_identity_drafts
+             WHERE id = :id AND merchant_id = :merchant AND store_id = :store
+               AND terminal_id = :terminal AND created_by_user_id = :user
+               AND version = :version
+            """, params(id, merchantId, storeId, terminalId, userId)
+                .addValue("version", expectedVersion));
+    }
+
     public Optional<Row> find(UUID merchantId, UUID id) {
         var rows = sql.query("""
             SELECT id, merchant_id, store_id, terminal_id, created_by_user_id,

@@ -87,6 +87,22 @@ public class IdentityDraftService {
         return toResponse(row);
     }
 
+    /** Atomic compare-and-delete after fresh authorization of the trusted terminal. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void delete(String identity, UUID merchant, UUID store, UUID terminal,
+            UUID draftId, int expectedVersion) {
+        if (merchant == null || store == null || terminal == null || draftId == null
+                || expectedVersion < 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid draft delete");
+        }
+        UUID user = authorize(identity, merchant, store, terminal);
+        int deleted = repository.delete(draftId, merchant, store, terminal, user, expectedVersion);
+        if (deleted != 1) {
+            // The same 409 covers stale/deleted/other-author: do not leak existence.
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Draft version/scope conflict");
+        }
+    }
+
     @Transactional(readOnly = true)
     public IdentityDraftResponse get(String identity, UUID merchant, UUID store, UUID terminal, UUID draftId) {
         if (merchant == null || store == null || terminal == null || draftId == null) {
