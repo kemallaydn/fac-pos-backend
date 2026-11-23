@@ -436,6 +436,13 @@ class IdentityLoginStarterContextTest {
     @Test
     void ownerAuditExcludesProviderEventsAndSecretApprovalAndPreservesSameTimeCursor()
             throws Exception {
+        // Flyway V17 is needed for bounded keyset reads at a large tenant.
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pg_indexes
+            WHERE schemaname = current_schema()
+              AND tablename = 'pos_audit_events'
+              AND indexname = 'idx_pos_audit_merchant_created_id'
+            """, Integer.class));
         Instant now = Instant.now();
         Instant auditAt = Instant.parse("2026-11-22T10:00:00Z");
         String ownerIdentity = "audit-owner-" + UUID.randomUUID();
