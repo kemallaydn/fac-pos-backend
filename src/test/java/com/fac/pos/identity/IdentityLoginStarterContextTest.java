@@ -5,8 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.aes.identitylogin.security.IdentityLoginAuthenticationFilter;
@@ -170,6 +170,7 @@ class IdentityLoginStarterContextTest {
             "GET /api/v1/auth/context",
             "GET /api/v1/catalog/items/lookup",
             "GET /api/v1/terminals/eligible",
+            "GET /api/v1/merchants/{merchantId}/operators",
             "GET /api/v1/identity-drafts/{id}",
             "GET /api/v1/identity-drafts/recent",
             "GET /api/v1/identity-drafts",
@@ -229,6 +230,9 @@ class IdentityLoginStarterContextTest {
         mvc.perform(post("/api/v1/identity-drafts")
                 .header("X-Identity-Id", "owner")
                 .contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/merchants/" + UUID.randomUUID() + "/operators")
+                .header("X-Identity-Id", "forged-owner"))
             .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/terminals/eligible")
                 .param("merchantId", UUID.randomUUID().toString())
@@ -336,6 +340,103 @@ class IdentityLoginStarterContextTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.userId").value(user.getId().toString()))
             .andExpect(jsonPath("$.merchants.length()").value(0));
+    }
+
+    @Test
+    void onlyCurrentMerchantOwnerCanListRosterWithoutSecretsOrCrossTenantData() throws Exception {
+        Instant now = Instant.now();
+        String ownerIdentity = "roster-owner-" + UUID.randomUUID();
+        String cashierIdentity = "roster-cashier-" + UUID.randomUUID();
+        PosUser owner = users.saveAndFlush(new PosUser(
+            UUID.randomUUID(), ownerIdentity, "Owner", now));
+        PosUser cashier = users.saveAndFlush(new PosUser(
+            UUID.randomUUID(), cashierIdentity, "Employee", now));
+        Merchant merchant = merchants.saveAndFlush(new Merchant(
+            UUID.randomUUID(), "M-" + UUID.randomUUID().toString().replace("-", ""),
+            "Roster Merchant", now));
+        Merchant other = merchants.saveAndFlush(new Merchant(
+            UUID.randomUUID(), "M-" + UUID.randomUUID().toString().replace("-", ""),
+            "Private Merchant", now));
+        Store store = stores.saveAndFlush(new Store(
+            UUID.randomUUID(), merchant.getId(), "ROSTER-1", "Staff Store", now));
+        memberships.saveAndFlush(new MerchantMembership(
+            UUID.randomUUID(), merchant.getId(), owner.getId(), MerchantRole.OWNER, now));
+        memberships.saveAndFlush(new MerchantMembership(
+            UUID.randomUUID(), merchant.getId(), cashier.getId(), MerchantRole.CASHIER, now));
+        assignments.saveAndFlush(new StoreAssignment(
+            UUID.randomUUID(), merchant.getId(), store.getId(), cashier.getId(), now));
+        // The roster rechecks shared identity ACTIVE state, not merely a POS row.
+        identityStore.save(new LoginIdentity(
+            ownerIdentity, IdentityStatus.ACTIVE, now, now, null, Map.of()));
+        identityStore.save(new LoginIdentity(
+            cashierIdentity, IdentityStatus.ACTIVE, now, now, null, Map.of()));
+        String ownerJwt = activeToken(ownerIdentity);
+        String cashierJwt = activeToken(cashierIdentity);
+
+        mvc.perform(get("/api/v1/merchants/" + merchant.getId() + "/operators")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerJwt)
+                .header("X-Identity-Id", "forged-cashier"))
+            .andExpect(status().isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                .header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.merchantId").value(merchant.getId().toString()))
+            .andExpect(jsonPath("$.operators.length()").value(2))
+            .andExpect(jsonPath("$.operators[0].displayName").exists())
+            .andExpect(jsonPath("$.operators[0].identityId").doesNotExist())
+            .andExpect(jsonPath("$.operators[0].email").doesNotExist())
+            .andExpect(jsonPath("$.operators[0].passwordHash").doesNotExist())
+            .andExpect(jsonPath("$.nextAfterUserId").value(
+                org.hamcrest.Matchers.nullValue()));
+
+        // Real PostgreSQL cursor/order test. The first page includes an
+        // exclusive last UUID, and the second page must contain only the other
+        // same-merchant member, never leaking a foreign tenant row.
+        String firstPage = mvc.perform(get("/api/v1/merchants/" + merchant.getId() + "/operators")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerJwt)
+                .param("limit", "1"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.operators.length()").value(1))
+            .andExpect(jsonPath("$.nextAfterUserId").isNotEmpty())
+            .andReturn().getResponse().getContentAsString();
+        JsonNode first = objectMapper.readTree(firstPage);
+        String after = first.path("nextAfterUserId").asText();
+        String firstId = first.path("operators").get(0).path("userId").asText();
+        String secondPage = mvc.perform(get("/api/v1/merchants/" + merchant.getId() + "/operators")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerJwt)
+                .param("limit", "1").param("afterUserId", after))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.operators.length()").value(1))
+            .andReturn().getResponse().getContentAsString();
+        JsonNode second = objectMapper.readTree(secondPage);
+        String secondId = second.path("operators").get(0).path("userId").asText();
+        assertEquals(Set.of(owner.getId().toString(), cashier.getId().toString()),
+            Set.of(firstId, secondId));
+
+        mvc.perform(get("/api/v1/merchants/" + merchant.getId() + "/operators")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + cashierJwt))
+            .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/merchants/" + other.getId() + "/operators")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerJwt))
+            .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/merchants/" + merchant.getId() + "/operators")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerJwt)
+                .param("limit", "51"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/v1/merchants/" + merchant.getId() + "/operators")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerJwt)
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isForbidden());
+
+        // A signed but still-unexpired bearer stops working immediately after
+        // the owner's tenant role is removed, including during pagination.
+        MerchantMembership formerOwner = memberships.findByMerchantIdAndUserId(
+            merchant.getId(), owner.getId()).orElseThrow();
+        formerOwner.changeRole(MerchantRole.MANAGER, Instant.now());
+        memberships.saveAndFlush(formerOwner);
+        mvc.perform(get("/api/v1/merchants/" + merchant.getId() + "/operators")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerJwt)
+                .param("limit", "1").param("afterUserId", after))
+            .andExpect(status().isForbidden());
     }
 
     @Test

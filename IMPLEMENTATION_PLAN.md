@@ -1,5 +1,9 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-021: OWNER read-only staff/assignment roster, verified JWT, bounded UUID cursor and no-store response. Backend source/tests/docs implemented in independent feature branch; exact-head Java25/PostgreSQL16 CI and a mobile OWNER review UI remain open. No operator provisioning action exposed.
+
+
+
 - [ ] POS-BE-020: Server-issued unpriced product draft deletion with author/tenant/terminal scoped version CAS. Source and tests in feature branch; CI and mobile confirmation integration still OPEN. No payment, no pricing authority.
 
 

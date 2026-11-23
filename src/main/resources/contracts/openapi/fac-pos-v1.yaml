@@ -19,6 +19,8 @@ tags:
     description: Read-only eligible, attested terminal identifiers; no activation or payment.
   - name: Non-monetary Drafts
     description: Unpriced per-user product identity list storage; explicitly NOT sale/payment.
+  - name: Operator Roster
+    description: OWNER-only, read-only active membership and store assignment inventory.
 paths:
   /api/v1/system/ping:
     get:
@@ -94,6 +96,41 @@ paths:
           description: No verified bearer identity.
         '403':
           description: User has no scoped SELL permission.
+  /api/v1/merchants/{merchantId}/operators:
+    get:
+      tags: [Operator Roster]
+      operationId: listMerchantOperatorsV1
+      summary: Read-only bounded operator roster for the verified active OWNER
+      description: |
+        Requires an active identity-login session, provisioned active POS user,
+        active merchant and current active OWNER membership for that merchant.
+        A manager, cashier, auditor, outsider or forged header is denied.
+        Lists active merchant memberships, bounded to 1-50 rows, ordered by
+        server-side POS user UUID with an optional exclusive afterUserId cursor.
+        Results show only POS display names, role, POS account active status
+        and same-merchant active store assignments. No emails, identity IDs,
+        passwords, device secrets or financial privileges. This is not an
+        operator creation, role change, terminal activation or payment route.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: merchantId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+        - { name: afterUserId, in: query, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Current owner's bounded, cursor-paginated active operator memberships.
+          headers:
+            Cache-Control:
+              description: 'no-store prevents proxies caching operator directory'
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperatorRosterResponse'
+        '400': { description: Invalid cursor, merchant or limit. }
+        '401': { description: Missing or invalid verified session. }
+        '403': { description: Not active OWNER of this merchant. }
   /api/v1/identity-drafts:
     get:
       tags: [Non-monetary Drafts]
@@ -379,6 +416,33 @@ components:
       bearerFormat: JWT
       description: identity-login 1.0.0 access token; token and session are validated server-side.
   schemas:
+    OperatorRosterResponse:
+      type: object
+      additionalProperties: false
+      required: [merchantId, operators, nextAfterUserId]
+      properties:
+        merchantId: { type: string, format: uuid }
+        operators:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/OperatorRosterEntry'
+        nextAfterUserId: { type: [string, 'null'], format: uuid }
+    OperatorRosterEntry:
+      type: object
+      additionalProperties: false
+      required: [userId, displayName, role, posUserActive, allActiveStores, assignedStoreIds]
+      properties:
+        userId: { type: string, format: uuid }
+        displayName: { type: string, minLength: 1, maxLength: 160 }
+        role: { type: string, enum: [OWNER, MANAGER, CASHIER, AUDITOR] }
+        posUserActive: { type: boolean }
+        allActiveStores: { type: boolean }
+        assignedStoreIds:
+          type: array
+          maxItems: 1000
+          uniqueItems: true
+          items: { type: string, format: uuid }
     CatalogItemSnapshot:
       type: object
       additionalProperties: false

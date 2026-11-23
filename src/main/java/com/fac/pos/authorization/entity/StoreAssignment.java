@@ -46,4 +46,7 @@ public class StoreAssignment {
         this.createdAt = Objects.requireNonNull(now);
         this.updatedAt = now;
     }
+
+    public UUID getUserId() { return userId; }
+    public UUID getStoreId() { return storeId; }
 }

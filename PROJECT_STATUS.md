@@ -1,5 +1,13 @@
 # FAC POS Backend | Project status
 
+## POS-BE-021: Verified OWNER-only staff roster (2026-11-23)
+
+- Implemented read-only `GET /api/v1/merchants/{merchantId}/operators` with server-verified JWT actor, rechecked active identity/merchant/POS user/OWNER membership, active member UUID-cursor pagination (default 20, maximum 50), active store assignments and `Cache-Control: no-store`.
+- Response never exposes passwords, email, identity IDs, device credentials or merchant financial actions. Non-OWNER callers and other merchants receive 403. No registration, roles mutation, terminal activation or payment routes.
+- Added Mockito controller/authorization/pagination tests, real PostgreSQL16 JWT/controller/tenant/cursor tests, OpenAPI and actual-route inventory checks. **Exact-head CI PENDING** due self-hosted runner queue. This branch is independent from PR #46/#47; on merge, recheck their branch bases. See `docs/POS_OPERATOR_ROSTER_V1.md`.
+
+
+
 ## POS-BE-020: Versioned owner-scoped saved draft delete (2026-11-22)
 
 - Added `DELETE /api/v1/identity-drafts/{id}` with explicit merchant/store/terminal and expectedVersion, server-verified actor, fresh SELL/trusted terminal authorization and single SQL owner+scope+version CAS delete.
