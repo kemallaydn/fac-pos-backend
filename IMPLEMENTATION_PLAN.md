@@ -3,6 +3,12 @@
 - [ ] POS-BE-021: OWNER read-only staff/assignment roster, verified JWT, bounded UUID cursor and no-store response. Backend source/tests/docs implemented in independent feature branch; exact-head Java25/PostgreSQL16 CI and a mobile OWNER review UI remain open. No operator provisioning action exposed.
 
 
+
+- [ ] POS-BE-020: Server-issued unpriced product draft deletion with author/tenant/terminal scoped version CAS. Source and tests in feature branch; CI and mobile confirmation integration still OPEN. No payment, no pricing authority.
+
+
+> **2026-11-22 evidence checkpoint:** Some historical task boxes below remain unchecked after their PRs were merged. POS-BE-014–019 are in `main` (PRs #40–#45); exact backend `main` CI [#45016454838](https://github.com/kemallaydn/fac-pos-backend/actions/runs/45016454838) passed. They remain **NONFINANCIAL** and/or default OFF. Read [CURRENT_CHECKPOINT_2026_11_22](docs/CURRENT_CHECKPOINT_2026_11_22.md) for verified delivery state, unresolved dependencies and production NO-GO. Do not mark hardware/bank/fiscal work complete from source tests.
+
 Updated: 2026-11-15. Source of truth for actual runtime evidence is PROJECT_STATUS.md.
 
 - [x] POS-BE-000: Spring Boot 4.1.2 / Java 25 bootstrap. Merged PR #1.

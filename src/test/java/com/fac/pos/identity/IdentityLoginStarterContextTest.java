@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.aes.identitylogin.security.IdentityLoginAuthenticationFilter;
@@ -175,6 +176,7 @@ class IdentityLoginStarterContextTest {
             "GET /api/v1/identity-drafts",
             "POST /api/v1/identity-drafts",
             "PUT /api/v1/identity-drafts/{id}",
+            "DELETE /api/v1/identity-drafts/{id}",
             "POST /api/v1/auth/password-login",
             "POST /api/v1/auth/logout"), registeredRoutes,
             "Unexpected FAC POS HTTP route: review authorization, threat model and OpenAPI first");
@@ -216,6 +218,13 @@ class IdentityLoginStarterContextTest {
                 .param("merchantId", UUID.randomUUID().toString())
                 .param("storeId", UUID.randomUUID().toString())
                 .param("terminalId", UUID.randomUUID().toString())
+                .header("X-Identity-Id", "forged-owner"))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(delete("/api/v1/identity-drafts/" + UUID.randomUUID())
+                .param("merchantId", UUID.randomUUID().toString())
+                .param("storeId", UUID.randomUUID().toString())
+                .param("terminalId", UUID.randomUUID().toString())
+                .param("expectedVersion", "1")
                 .header("X-Identity-Id", "forged-owner"))
             .andExpect(status().isUnauthorized());
         mvc.perform(post("/api/v1/identity-drafts")

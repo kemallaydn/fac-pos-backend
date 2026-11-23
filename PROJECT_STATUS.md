@@ -7,6 +7,20 @@
 - Added Mockito controller/authorization/pagination tests, real PostgreSQL16 JWT/controller/tenant/cursor tests, OpenAPI and actual-route inventory checks. **Exact-head CI PENDING** due self-hosted runner queue. This branch is independent from PR #46/#47; on merge, recheck their branch bases. See `docs/POS_OPERATOR_ROSTER_V1.md`.
 
 
+
+## POS-BE-020: Versioned owner-scoped saved draft delete (2026-11-22)
+
+- Added `DELETE /api/v1/identity-drafts/{id}` with explicit merchant/store/terminal and expectedVersion, server-verified actor, fresh SELL/trusted terminal authorization and single SQL owner+scope+version CAS delete.
+- Success 204; invalid input 400, no token 401, revoked/unauthorized context 403 and stale/missing/foreign revision uniform 409. No provider, sale, payment or fiscal effect.
+- Added Java unit, strict route inventory, OpenAPI, unauthenticated HTTP and real PostgreSQL16 integration regression tests. Exact-head CI **PENDING**; no vendor/device validation. See `docs/POS_IDENTITY_DRAFT_DELETE_V1.md`.
+
+
+## 2026-11-22 verified backend main checkpoint
+
+- Backend `main` = `6c1ab9452ba8c11f1df6174ca912f533e5ef7f5d`. Post-merge Java25/PostgreSQL16 [CI #45016454838](https://github.com/kemallaydn/fac-pos-backend/actions/runs/45016454838) **SUCCESS**.
+- POS-BE-014/015/016/017/018/019 all merged in PRs #40–#45. Historical `PENDING` and `PR OPEN` text below records the state *at authoring*, not current GitHub status.
+- Actual new endpoints are only identity/terminal/catalog/draft functions. Price/stock authority, physical certification, payment, fiscal, TMS and production readiness still **OPEN**. See [current dependency and release gates](docs/CURRENT_CHECKPOINT_2026_11_22.md).
+
 ## POS-BE-019: Own draft history (2026-11-22)
 
 - GET /api/v1/identity-drafts lists up to 20 author/merchant/store/terminal-scoped UNPRICED summaries with fresh SELL/trusted-key authorization, without exposing basket lines or financial fields.
