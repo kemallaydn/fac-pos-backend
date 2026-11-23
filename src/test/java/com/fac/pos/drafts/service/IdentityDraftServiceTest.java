@@ -169,6 +169,34 @@ class IdentityDraftServiceTest {
     }
 
     @Test
+    void deletesOnlyExactAuthorAndCurrentVersionAfterFreshTerminalAuthorization() {
+        when(repository.delete(draft, merchant, store, terminal, author, 4)).thenReturn(1);
+        service.delete("verified-user", merchant, store, terminal, draft, 4);
+        verify(repository).delete(draft, merchant, store, terminal, author, 4);
+        when(repository.delete(draft, merchant, store, terminal, author, 4)).thenReturn(0);
+        assertEquals(409, assertThrows(ResponseStatusException.class,
+            () -> service.delete("verified-user", merchant, store, terminal, draft, 4))
+                .getStatusCode().value());
+        verify(repository, times(2)).delete(draft, merchant, store, terminal, author, 4);
+    }
+
+    @Test
+    void deleteRejectsInvalidVersionAndRevokedTerminalWithoutTouchingRepository() {
+        assertEquals(400, assertThrows(ResponseStatusException.class,
+            () -> service.delete("verified-user", merchant, store, terminal, draft, 0))
+                .getStatusCode().value());
+        assertEquals(400, assertThrows(ResponseStatusException.class,
+            () -> service.delete("verified-user", merchant, store, terminal, null, 1))
+                .getStatusCode().value());
+        verifyNoInteractions(repository);
+        when(authorization.requireActiveTerminalForSale("verified-user", merchant, store, terminal))
+            .thenThrow(new AccessDeniedException("revoked"));
+        assertThrows(AccessDeniedException.class,
+            () -> service.delete("verified-user", merchant, store, terminal, draft, 1));
+        verifyNoInteractions(repository);
+    }
+
+    @Test
     void historyAuthorizesBeforeAnyEnumerationAndReturnsBoundedOwnMetadata() {
         var repoRows = List.of(
             new IdentityDraftRepository.Summary(draft, 2, 1, instant),

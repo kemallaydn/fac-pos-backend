@@ -65,6 +65,22 @@ class IdentityDraftControllerTest {
     }
 
     @Test
+    void deleteUsesOnlyVerifiedActorAndExactScopeAndVersion() {
+        UUID merchant = UUID.randomUUID();
+        UUID store = UUID.randomUUID();
+        UUID terminal = UUID.randomUUID();
+        when(principal.requireIdentityId(authentication)).thenReturn("verified-user");
+        controller.delete(authentication, draft, merchant, store, terminal, 4);
+        verify(service).delete("verified-user", merchant, store, terminal, draft, 4);
+        clearInvocations(service);
+        when(principal.requireIdentityId(authentication))
+            .thenThrow(new AuthenticationCredentialsNotFoundException("JWT required"));
+        assertThrows(AuthenticationCredentialsNotFoundException.class,
+            () -> controller.delete(authentication, draft, merchant, store, terminal, 4));
+        verifyNoInteractions(service);
+    }
+
+    @Test
     void listHistoryUsesOnlyVerifiedUserAndNeverQueriesForForgedIdentity() {
         UUID merchant = UUID.randomUUID();
         UUID store = UUID.randomUUID();

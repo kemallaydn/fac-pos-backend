@@ -1,5 +1,12 @@
 # FAC POS Backend | Project status
 
+## POS-BE-020: Versioned owner-scoped saved draft delete (2026-11-22)
+
+- Added `DELETE /api/v1/identity-drafts/{id}` with explicit merchant/store/terminal and expectedVersion, server-verified actor, fresh SELL/trusted terminal authorization and single SQL owner+scope+version CAS delete.
+- Success 204; invalid input 400, no token 401, revoked/unauthorized context 403 and stale/missing/foreign revision uniform 409. No provider, sale, payment or fiscal effect.
+- Added Java unit, strict route inventory, OpenAPI, unauthenticated HTTP and real PostgreSQL16 integration regression tests. Exact-head CI **PENDING**; no vendor/device validation. See `docs/POS_IDENTITY_DRAFT_DELETE_V1.md`.
+
+
 ## 2026-11-22 verified backend main checkpoint
 
 - Backend `main` = `6c1ab9452ba8c11f1df6174ca912f533e5ef7f5d`. Post-merge Java25/PostgreSQL16 [CI #45016454838](https://github.com/kemallaydn/fac-pos-backend/actions/runs/45016454838) **SUCCESS**.
