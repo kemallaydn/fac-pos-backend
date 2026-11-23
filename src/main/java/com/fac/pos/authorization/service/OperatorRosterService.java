@@ -87,11 +87,18 @@ public class OperatorRosterService {
         List<UUID> userIds = selected.stream().map(MerchantMembership::getUserId).toList();
         Map<UUID, PosUser> pageUsers = users.findAllById(userIds).stream()
             .collect(Collectors.toMap(PosUser::getId, Function.identity()));
-        Set<UUID> activeStoreIds = stores.findAllByMerchantIdAndStatus(
-                merchantId, StoreStatus.ACTIVE).stream()
-            .map(store -> store.getId()).collect(Collectors.toSet());
-        Map<UUID, List<UUID>> scopedAssignments = assignments
-            .findAllByMerchantIdAndUserIdInAndActiveTrue(merchantId, userIds).stream()
+        // Do not load every store a large merchant owns for a 50-person page.
+        // Fetch assignments for only selected people, then resolve only the
+        // referenced store IDs, using the same tenant and ACTIVE predicate.
+        List<StoreAssignment> pageAssignments = assignments
+            .findAllByMerchantIdAndUserIdInAndActiveTrue(merchantId, userIds);
+        Set<UUID> referencedStoreIds = pageAssignments.stream()
+            .map(StoreAssignment::getStoreId).collect(Collectors.toSet());
+        Set<UUID> activeStoreIds = referencedStoreIds.isEmpty() ? Set.of()
+            : stores.findAllByMerchantIdAndIdInAndStatus(
+                merchantId, referencedStoreIds, StoreStatus.ACTIVE).stream()
+                .map(store -> store.getId()).collect(Collectors.toSet());
+        Map<UUID, List<UUID>> scopedAssignments = pageAssignments.stream()
             .filter(a -> activeStoreIds.contains(a.getStoreId()))
             .collect(Collectors.groupingBy(StoreAssignment::getUserId,
                 Collectors.mapping(StoreAssignment::getStoreId, Collectors.toList())));
