@@ -421,6 +421,16 @@ class IdentityLoginStarterContextTest {
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerJwt)
                 .contentType(MediaType.APPLICATION_JSON).content("{}"))
             .andExpect(status().isForbidden());
+
+        // Existing JWT is not an eternal grant when merchant role is revoked.
+        MerchantMembership formerOwner = memberships.findByMerchantIdAndUserId(
+            merchant.getId(), owner.getId()).orElseThrow();
+        formerOwner.changeRole(MerchantRole.MANAGER, Instant.now());
+        memberships.saveAndFlush(formerOwner);
+        mvc.perform(get("/api/v1/merchants/" + merchant.getId() + "/operators")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerJwt)
+                .param("limit", "1").param("afterUserId", after))
+            .andExpect(status().isForbidden());
     }
 
     @Test
@@ -520,6 +530,16 @@ class IdentityLoginStarterContextTest {
         mvc.perform(post("/api/v1/merchants/" + merchant.getId() + "/audit-events")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer)
                 .contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isForbidden());
+
+        MerchantMembership revokedOwner = memberships.findByMerchantIdAndUserId(
+            merchant.getId(), owner.getId()).orElseThrow();
+        revokedOwner.changeRole(MerchantRole.MANAGER, Instant.now());
+        memberships.saveAndFlush(revokedOwner);
+        // A previously valid signed JWT must NOT read even the next page.
+        mvc.perform(get("/api/v1/merchants/" + merchant.getId() + "/audit-events")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer)
+                .param("limit", "1").param("beforeAt", nextAt).param("beforeId", nextId))
             .andExpect(status().isForbidden());
     }
 
