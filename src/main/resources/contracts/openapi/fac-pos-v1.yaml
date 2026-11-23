@@ -310,6 +310,30 @@ paths:
         '401': { description: Missing JWT. }
         '403': { description: Current store/terminal unauthorized. }
         '409': { description: Concurrent edit/ownership/scope/version conflict. }
+    delete:
+      tags: [Non-monetary Drafts]
+      operationId: deleteOwnIdentityDraftV1
+      summary: Permanently discard a caller-owned UNPRICED draft revision
+      description: |
+        Requires verified caller and active trusted terminal. Atomic DELETE
+        constrains merchant/store/terminal/author and exact expectedVersion.
+        Stale/deleted/other-author drafts uniformly return 409. On timeout
+        refresh history instead of automatically repeating the request.
+        Does not delete sales, receipts or payment records.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: terminalId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: expectedVersion, in: query, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '204': { description: Exact-revision UNPRICED draft discarded, no body. }
+        '400': { description: Missing scope or invalid version. }
+        '401': { description: Missing verified JWT. }
+        '403': { description: Revoked terminal or unauthorized store. }
+        '409': { description: Stale, absent or other-author draft uniformly refused. }
   /api/v1/auth/context:
     get:
       tags: [Identity]

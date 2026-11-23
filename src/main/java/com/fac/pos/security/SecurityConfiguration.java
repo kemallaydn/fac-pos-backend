@@ -35,6 +35,7 @@ public class SecurityConfiguration {
                     "/api/v1/identity-drafts", "/api/v1/identity-drafts/*").authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/v1/identity-drafts").authenticated()
                 .requestMatchers(HttpMethod.PUT, "/api/v1/identity-drafts/*").authenticated()
+                .requestMatchers(HttpMethod.DELETE, "/api/v1/identity-drafts/*").authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/v1/auth/password-login").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout").authenticated()
                 .anyRequest().denyAll())

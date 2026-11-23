@@ -13,6 +13,7 @@ import com.fac.pos.audit.controller.OwnerAuditHistoryController;
 import java.time.Instant;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import com.fac.pos.terminal.controller.EligibleTerminalController;
 import java.util.UUID;
 import com.fac.pos.authorization.controller.CurrentPosContextController;
@@ -66,7 +67,9 @@ class OpenApiV1ContractTest {
             assertTrue(map(map(operations.get("get")).get("responses")).containsKey("200"));
         }
         assertEquals(Set.of("get", "post"), map(paths.get("/api/v1/identity-drafts")).keySet());
-        assertEquals(Set.of("get", "put"), map(paths.get("/api/v1/identity-drafts/{id}")).keySet());
+        assertEquals(Set.of("get", "put", "delete"), map(paths.get("/api/v1/identity-drafts/{id}")).keySet());
+        assertTrue(map(map(map(paths.get("/api/v1/identity-drafts/{id}")).get("delete"))
+            .get("responses")).containsKey("204"));
         assertEquals(Set.of("get"), map(paths.get("/api/v1/identity-drafts/recent")).keySet());
         for (String action : Set.of("post")) {
             assertTrue(map(map(map(paths.get("/api/v1/identity-drafts")).get(action))
@@ -155,6 +158,12 @@ class OpenApiV1ContractTest {
         assertNotNull(draftCreate);
         assertNotNull(draftGet);
         assertNotNull(draftUpdate);
+        DeleteMapping draftDelete = IdentityDraftController.class.getMethod(
+            "delete", Authentication.class, UUID.class, UUID.class, UUID.class,
+            UUID.class, int.class).getAnnotation(DeleteMapping.class);
+        assertNotNull(draftDelete);
+        assertEquals(draftGet.value()[0], draftDelete.value()[0],
+            "DELETE must share the ID resource with GET and PUT");
         assertEquals(0, draftHistory.value().length);
         assertEquals(0, draftCreate.value().length,
             "POST maps directly to the controller root, without a subpath");
