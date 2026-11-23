@@ -1,0 +1,139 @@
+package com.fac.pos.authorization.service;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import com.aes.identitylogin.core.model.IdentityStatus;
+import com.aes.identitylogin.core.model.LoginIdentity;
+import com.aes.identitylogin.core.port.IdentityStore;
+import com.fac.pos.authorization.entity.MerchantMembership;
+import com.fac.pos.authorization.entity.MerchantRole;
+import com.fac.pos.authorization.entity.StoreAssignment;
+import com.fac.pos.authorization.repository.MerchantMembershipRepository;
+import com.fac.pos.authorization.repository.StoreAssignmentRepository;
+import com.fac.pos.merchant.entity.Merchant;
+import com.fac.pos.merchant.entity.MerchantStatus;
+import com.fac.pos.merchant.repository.MerchantRepository;
+import com.fac.pos.store.entity.Store;
+import com.fac.pos.store.entity.StoreStatus;
+import com.fac.pos.store.repository.StoreRepository;
+import com.fac.pos.user.entity.PosUser;
+import com.fac.pos.user.repository.PosUserRepository;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.server.ResponseStatusException;
+
+class OperatorRosterServiceTest {
+    private static final String ACTOR = "verified-owner";
+    private final UUID merchant = UUID.randomUUID();
+    private final UUID ownerId = UUID.randomUUID();
+    private final UUID cashierId = UUID.randomUUID();
+    private final UUID storeId = UUID.randomUUID();
+    private final Instant now = Instant.parse("2026-11-22T12:00:00Z");
+    private final IdentityStore identities = mock(IdentityStore.class);
+    private final PosUserRepository users = mock(PosUserRepository.class);
+    private final MerchantRepository merchants = mock(MerchantRepository.class);
+    private final MerchantMembershipRepository memberships = mock(MerchantMembershipRepository.class);
+    private final StoreAssignmentRepository assignments = mock(StoreAssignmentRepository.class);
+    private final StoreRepository stores = mock(StoreRepository.class);
+    private final OperatorRosterService service = new OperatorRosterService(
+        identities, users, merchants, memberships, assignments, stores);
+
+    private MerchantMembership membership(UUID id, MerchantRole role) {
+        return new MerchantMembership(UUID.randomUUID(), merchant, id, role, now);
+    }
+
+    private void ownerAccess() {
+        when(identities.findById(ACTOR)).thenReturn(Optional.of(new LoginIdentity(
+            ACTOR, IdentityStatus.ACTIVE, now, now, null, Map.of())));
+        when(users.findByIdentityIdAndActiveTrue(ACTOR)).thenReturn(Optional.of(
+            new PosUser(ownerId, ACTOR, "Owner", now)));
+        when(merchants.findByIdAndStatus(merchant, MerchantStatus.ACTIVE))
+            .thenReturn(Optional.of(mock(Merchant.class)));
+        when(memberships.findByMerchantIdAndUserIdAndActiveTrue(merchant, ownerId))
+            .thenReturn(Optional.of(membership(ownerId, MerchantRole.OWNER)));
+    }
+
+    @Test
+    void ownerReceivesOnlyScopedActiveAssignmentsAndNoIdentitySecrets() {
+        ownerAccess();
+        var owner = membership(ownerId, MerchantRole.OWNER);
+        var cashier = membership(cashierId, MerchantRole.CASHIER);
+        when(memberships.findByMerchantIdAndActiveTrueOrderByUserIdAsc(
+            eq(merchant), any(Pageable.class))).thenReturn(List.of(owner, cashier));
+        when(users.findAllById(any())).thenReturn(List.of(
+            new PosUser(ownerId, ACTOR, "Owner", now),
+            new PosUser(cashierId, "active-cashier", "Cashier", now)));
+        when(stores.findAllByMerchantIdAndStatus(merchant, StoreStatus.ACTIVE))
+            .thenReturn(List.of(new Store(storeId, merchant, "ST1", "Store", now)));
+        when(assignments.findAllByMerchantIdAndUserIdInAndActiveTrue(eq(merchant), any()))
+            .thenReturn(List.of(
+                new StoreAssignment(UUID.randomUUID(), merchant, storeId, cashierId, now),
+                new StoreAssignment(UUID.randomUUID(), merchant, UUID.randomUUID(), cashierId, now)));
+        var roster = service.list(ACTOR, merchant, null, 20);
+        assertEquals(2, roster.operators().size());
+        assertEquals(merchant, roster.merchantId());
+        assertNull(roster.nextAfterUserId());
+        assertEquals("Owner", roster.operators().getFirst().displayName());
+        assertTrue(roster.operators().getFirst().allActiveStores());
+        assertEquals(List.of(), roster.operators().getFirst().assignedStoreIds());
+        assertEquals(List.of(storeId), roster.operators().getLast().assignedStoreIds());
+        assertFalse(roster.operators().getLast().allActiveStores());
+        assertTrue(roster.operators().getLast().posUserActive());
+    }
+
+    @Test
+    void nonOwnerAndInvalidIdentityNeverEnumerateStaff() {
+        assertThrows(AccessDeniedException.class, () -> service.list("unknown", merchant, null, 20));
+        verifyNoInteractions(memberships, assignments, stores);
+
+        ownerAccess();
+        when(memberships.findByMerchantIdAndUserIdAndActiveTrue(merchant, ownerId))
+            .thenReturn(Optional.of(membership(ownerId, MerchantRole.MANAGER)));
+        assertThrows(AccessDeniedException.class, () -> service.list(ACTOR, merchant, null, 20));
+        verify(memberships, never()).findByMerchantIdAndActiveTrueOrderByUserIdAsc(
+            any(UUID.class), any(Pageable.class));
+        verifyNoInteractions(assignments, stores);
+    }
+
+    @Test
+    void cursorAndLimitNeverExceedFixedBoundAndAreExclusive() {
+        ownerAccess();
+        var owner = membership(ownerId, MerchantRole.OWNER);
+        var cashier = membership(cashierId, MerchantRole.CASHIER);
+        when(memberships.findByMerchantIdAndActiveTrueOrderByUserIdAsc(
+            eq(merchant), any(Pageable.class))).thenReturn(List.of(owner, cashier));
+        when(users.findAllById(any())).thenReturn(List.of(new PosUser(ownerId, ACTOR, "Owner", now)));
+        when(stores.findAllByMerchantIdAndStatus(merchant, StoreStatus.ACTIVE))
+            .thenReturn(List.of());
+        var first = service.list(ACTOR, merchant, null, 1);
+        assertEquals(1, first.operators().size());
+        assertEquals(ownerId, first.nextAfterUserId());
+        verify(memberships).findByMerchantIdAndActiveTrueOrderByUserIdAsc(
+            eq(merchant), argThat(p -> p.getPageSize() == 2));
+
+        when(memberships.findByMerchantIdAndActiveTrueAndUserIdGreaterThanOrderByUserIdAsc(
+            eq(merchant), eq(ownerId), any(Pageable.class)))
+            .thenReturn(List.of(cashier));
+        when(users.findAllById(any())).thenReturn(List.of(
+            new PosUser(ownerId, ACTOR, "Owner", now),
+            new PosUser(cashierId, "cashier", "Cashier", now)));
+        var next = service.list(ACTOR, merchant, ownerId, 1);
+        assertEquals(cashierId, next.operators().getFirst().userId());
+        assertNull(next.nextAfterUserId());
+        verify(memberships).findByMerchantIdAndActiveTrueAndUserIdGreaterThanOrderByUserIdAsc(
+            eq(merchant), eq(ownerId), argThat(p -> p.getPageSize() == 2));
+
+        assertEquals(400, assertThrows(ResponseStatusException.class,
+            () -> service.list(ACTOR, merchant, null, 51)).getStatusCode().value());
+        assertEquals(400, assertThrows(ResponseStatusException.class,
+            () -> service.list(ACTOR, merchant, null, 0)).getStatusCode().value());
+    }
+}
