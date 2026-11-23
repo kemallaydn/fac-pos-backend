@@ -1,5 +1,8 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-022: OWNER-only immutable operational audit history, sensitive-reference redaction, allowlisted actions and timestamp+UUID cursor. Code, PostgreSQL/JWT and docs staged; depends on POS-BE-021 PR #48 and exact-head CI. No production financial mutation exposed.
+
+
 - [ ] POS-BE-021: OWNER read-only staff/assignment roster, verified JWT, bounded UUID cursor and no-store response. Backend source/tests/docs implemented in independent feature branch; exact-head Java25/PostgreSQL16 CI and a mobile OWNER review UI remain open. No operator provisioning action exposed.
 
 

@@ -1,5 +1,12 @@
 # FAC POS Backend | Project status
 
+## POS-BE-022: OWNER read-only operational audit history (2026-11-23)
+
+- Added `GET /api/v1/merchants/{merchantId}/audit-events` for server-verified active OWNER only, with exact merchant isolation, limit 1–50, descending immutable timestamp+UUID keyset and uncached JSON. Action allowlist includes only merchant membership, store assignment, operator provisioning and trusted terminal lifecycle events; provider/financial and unknown actions are excluded.
+- Projection deliberately omits approval_reference, raw identity/email, credential material and all payment/provider metadata. Writes to the audit route are denied. Real-JWT PostgreSQL16 tests cover same-timestamp keyset, tenant exclusion, 401/403/400, denied POST, and no secret leakage; contract and route inventory updated.
+- **Exact-head Java 25/PostgreSQL16 CI PENDING** due offline self-hosted runner. Stacked on POS-BE-021 PR #48 (OWNER roster). No production exposure, payment/stock/quote/financial flag changes. See `docs/POS_OWNER_AUDIT_HISTORY_V1.md`.
+
+
 ## POS-BE-021: Verified OWNER-only staff roster (2026-11-23)
 
 - Implemented read-only `GET /api/v1/merchants/{merchantId}/operators` with server-verified JWT actor, rechecked active identity/merchant/POS user/OWNER membership, active member UUID-cursor pagination (default 20, maximum 50), active store assignments and `Cache-Control: no-store`.
