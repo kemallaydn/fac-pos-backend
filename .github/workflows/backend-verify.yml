@@ -130,7 +130,7 @@ jobs:
       - name: Compile Java sources and tests before Docker gate
         run: mvn -B -ntp -DskipTests package
       - name: Run pure unit tests even when Docker is unavailable
-        run: mvn -B -ntp -Dtest=SystemControllerTest,RolePermissionPolicyTest,PosAuthorizationServiceTest,CurrentPosIdentityTest,PosUserServiceTest,OperatorRosterServiceTest,OperatorRosterControllerTest test
+        run: mvn -B -ntp -Dtest=SystemControllerTest,RolePermissionPolicyTest,PosAuthorizationServiceTest,CurrentPosIdentityTest,PosUserServiceTest,IdentityDraftControllerTest,IdentityDraftServiceTest,OperatorRosterServiceTest,OperatorRosterControllerTest test
       - name: Confirm Docker Desktop engine and CLI for integration tests
         shell: bash
         run: |
