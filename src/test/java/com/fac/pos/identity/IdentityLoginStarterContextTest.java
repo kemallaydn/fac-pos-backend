@@ -171,6 +171,7 @@ class IdentityLoginStarterContextTest {
             "GET /api/v1/catalog/items/lookup",
             "GET /api/v1/terminals/eligible",
             "GET /api/v1/merchants/{merchantId}/operators",
+            "GET /api/v1/merchants/{merchantId}/audit-events",
             "GET /api/v1/identity-drafts/{id}",
             "GET /api/v1/identity-drafts/recent",
             "GET /api/v1/identity-drafts",
@@ -232,6 +233,9 @@ class IdentityLoginStarterContextTest {
                 .contentType(MediaType.APPLICATION_JSON).content("{}"))
             .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/merchants/" + UUID.randomUUID() + "/operators")
+                .header("X-Identity-Id", "forged-owner"))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/merchants/" + UUID.randomUUID() + "/audit-events")
                 .header("X-Identity-Id", "forged-owner"))
             .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/terminals/eligible")
@@ -427,8 +431,7 @@ class IdentityLoginStarterContextTest {
                 .contentType(MediaType.APPLICATION_JSON).content("{}"))
             .andExpect(status().isForbidden());
 
-        // A signed but still-unexpired bearer stops working immediately after
-        // the owner's tenant role is removed, including during pagination.
+        // Existing JWT is not an eternal grant when merchant role is revoked.
         MerchantMembership formerOwner = memberships.findByMerchantIdAndUserId(
             merchant.getId(), owner.getId()).orElseThrow();
         formerOwner.changeRole(MerchantRole.MANAGER, Instant.now());
@@ -436,6 +439,137 @@ class IdentityLoginStarterContextTest {
         mvc.perform(get("/api/v1/merchants/" + merchant.getId() + "/operators")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerJwt)
                 .param("limit", "1").param("afterUserId", after))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void ownerAuditExcludesProviderEventsAndSecretApprovalAndPreservesSameTimeCursor()
+            throws Exception {
+        // Flyway V17 is needed for bounded keyset reads at a large tenant.
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pg_indexes
+            WHERE schemaname = current_schema()
+              AND tablename = 'pos_audit_events'
+              AND indexname = 'idx_pos_audit_merchant_created_id'
+            """, Integer.class));
+        Instant now = Instant.now();
+        Instant auditAt = Instant.parse("2026-11-22T10:00:00Z");
+        String ownerIdentity = "audit-owner-" + UUID.randomUUID();
+        String clerkIdentity = "audit-clerk-" + UUID.randomUUID();
+        PosUser owner = users.saveAndFlush(new PosUser(
+            UUID.randomUUID(), ownerIdentity, "Owner", now));
+        PosUser clerk = users.saveAndFlush(new PosUser(
+            UUID.randomUUID(), clerkIdentity, "Cashier", now));
+        Merchant merchant = merchants.saveAndFlush(new Merchant(
+            UUID.randomUUID(), "M-" + UUID.randomUUID().toString().replace("-", ""),
+            "Audit Merchant", now));
+        Merchant unrelated = merchants.saveAndFlush(new Merchant(
+            UUID.randomUUID(), "M-" + UUID.randomUUID().toString().replace("-", ""),
+            "Other Audit Merchant", now));
+        memberships.saveAndFlush(new MerchantMembership(
+            UUID.randomUUID(), merchant.getId(), owner.getId(), MerchantRole.OWNER, now));
+        memberships.saveAndFlush(new MerchantMembership(
+            UUID.randomUUID(), merchant.getId(), clerk.getId(), MerchantRole.CASHIER, now));
+        identityStore.save(new LoginIdentity(
+            ownerIdentity, IdentityStatus.ACTIVE, now, now, null, Map.of()));
+        identityStore.save(new LoginIdentity(
+            clerkIdentity, IdentityStatus.ACTIVE, now, now, null, Map.of()));
+
+        UUID firstId = UUID.randomUUID();
+        UUID secondId = UUID.randomUUID();
+        UUID secretProviderId = UUID.randomUUID();
+        for (var item : List.of(
+            Map.entry(firstId, "MEMBERSHIP_GRANTED"),
+            Map.entry(secondId, "STORE_ASSIGNED"),
+            Map.entry(secretProviderId, "PROVIDER_REFERENCE_VAULTED"))) {
+            jdbc.update("""
+                INSERT INTO pos_audit_events
+                  (id, merchant_id, actor_user_id, action, subject_id, approval_reference, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, item.getKey(), merchant.getId(), owner.getId(), item.getValue(),
+                clerk.getId(), "PRIVATE-APPROVAL-REFERENCE",
+                java.sql.Timestamp.from(auditAt));
+        }
+        UUID otherId = UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO pos_audit_events
+              (id, merchant_id, actor_user_id, action, subject_id, approval_reference, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, otherId, unrelated.getId(), owner.getId(), "STORE_ASSIGNED",
+            owner.getId(), "OTHER-MERCHANT-SECRET", java.sql.Timestamp.from(auditAt));
+
+        String bearer = activeToken(ownerIdentity);
+        String first = mvc.perform(get("/api/v1/merchants/" + merchant.getId() + "/audit-events")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer)
+                .header("X-Identity-Id", clerkIdentity)
+                .param("limit", "1"))
+            .andExpect(status().isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                .string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.events.length()").value(1))
+            .andExpect(jsonPath("$.nextBeforeAt").isNotEmpty())
+            .andExpect(jsonPath("$.nextBeforeId").isNotEmpty())
+            .andReturn().getResponse().getContentAsString();
+        assertTrue(!first.contains("PRIVATE-APPROVAL-REFERENCE"));
+        JsonNode firstJson = objectMapper.readTree(first);
+        String nextAt = firstJson.path("nextBeforeAt").asText();
+        String nextId = firstJson.path("nextBeforeId").asText();
+
+        String second = mvc.perform(get("/api/v1/merchants/" + merchant.getId() + "/audit-events")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer)
+                .param("limit", "1").param("beforeAt", nextAt).param("beforeId", nextId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.events.length()").value(1))
+            .andReturn().getResponse().getContentAsString();
+        JsonNode secondJson = objectMapper.readTree(second);
+        // The keyset must also work when the same instant is supplied
+        // with a different explicit timezone offset, independent of runner TZ.
+        String offsetCursor = Instant.parse(nextAt)
+            .atOffset(java.time.ZoneOffset.ofHours(3)).toString();
+        String sameInstantPage = mvc.perform(
+            get("/api/v1/merchants/" + merchant.getId() + "/audit-events")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer)
+                .param("limit", "1").param("beforeAt", offsetCursor).param("beforeId", nextId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.events.length()").value(1))
+            .andReturn().getResponse().getContentAsString();
+        assertEquals(secondJson.path("events").get(0).path("eventId").asText(),
+            objectMapper.readTree(sameInstantPage).path("events").get(0)
+                .path("eventId").asText());
+        assertEquals(Set.of(firstId.toString(), secondId.toString()),
+            Set.of(firstJson.path("events").get(0).path("eventId").asText(),
+                secondJson.path("events").get(0).path("eventId").asText()));
+        assertTrue(!second.contains("PRIVATE-APPROVAL-REFERENCE"));
+        assertTrue(!second.contains("PROVIDER_REFERENCE_VAULTED"));
+        assertTrue(!second.contains(otherId.toString()));
+
+        mvc.perform(get("/api/v1/merchants/" + merchant.getId() + "/audit-events")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + activeToken(clerkIdentity)))
+            .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/merchants/" + unrelated.getId() + "/audit-events")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer))
+            .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/merchants/" + merchant.getId() + "/audit-events")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer)
+                .param("limit", "51"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/merchants/" + merchant.getId() + "/audit-events")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer)
+                .param("beforeId", nextId))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/v1/merchants/" + merchant.getId() + "/audit-events")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer)
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isForbidden());
+
+        MerchantMembership revokedOwner = memberships.findByMerchantIdAndUserId(
+            merchant.getId(), owner.getId()).orElseThrow();
+        revokedOwner.changeRole(MerchantRole.MANAGER, Instant.now());
+        memberships.saveAndFlush(revokedOwner);
+        // A previously valid signed JWT must NOT read even the next page.
+        mvc.perform(get("/api/v1/merchants/" + merchant.getId() + "/audit-events")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer)
+                .param("limit", "1").param("beforeAt", nextAt).param("beforeId", nextId))
             .andExpect(status().isForbidden());
     }
 

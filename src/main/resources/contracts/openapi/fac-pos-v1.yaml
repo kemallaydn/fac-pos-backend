@@ -21,6 +21,8 @@ tags:
     description: Unpriced per-user product identity list storage; explicitly NOT sale/payment.
   - name: Operator Roster
     description: OWNER-only, read-only active membership and store assignment inventory.
+  - name: Owner Audit
+    description: OWNER-only nonfinancial staff and trusted-terminal lifecycle audit history.
 paths:
   /api/v1/system/ping:
     get:
@@ -96,6 +98,38 @@ paths:
           description: No verified bearer identity.
         '403':
           description: User has no scoped SELL permission.
+  /api/v1/merchants/{merchantId}/audit-events:
+    get:
+      tags: [Owner Audit]
+      operationId: listOwnerAuditEventsV1
+      summary: Read-only recent owner-approved staff and terminal lifecycle events
+      description: |
+        Verified active identity-login principal and same-merchant active OWNER
+        membership required. Includes only allowlisted membership, operator,
+        store assignment and terminal lifecycle actions. No provider, payment,
+        settlement, reference vault, raw approval reference or secret events.
+        Stable descending createdAt/eventId composite keyset cursor; never
+        offset pagination or authorization based on a client supplied actor.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: merchantId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+        - { name: beforeAt, in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: beforeId, in: query, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Scoped allowlisted nonfinancial audit entries, descending stable cursor.
+          headers:
+            Cache-Control:
+              schema: { type: string }
+              description: 'no-store'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OwnerAuditHistoryResponse' }
+        '400': { description: Invalid limit or incomplete cursor pair. }
+        '401': { description: Invalid or missing bearer session. }
+        '403': { description: No same-merchant OWNER authority. }
   /api/v1/merchants/{merchantId}/operators:
     get:
       tags: [Operator Roster]
@@ -416,6 +450,34 @@ components:
       bearerFormat: JWT
       description: identity-login 1.0.0 access token; token and session are validated server-side.
   schemas:
+    OwnerAuditHistoryResponse:
+      type: object
+      additionalProperties: false
+      required: [merchantId, events, nextBeforeAt, nextBeforeId]
+      properties:
+        merchantId: { type: string, format: uuid }
+        events:
+          type: array
+          maxItems: 50
+          items: { $ref: '#/components/schemas/OwnerAuditHistoryEntry' }
+        nextBeforeAt: { type: [string, 'null'], format: date-time }
+        nextBeforeId: { type: [string, 'null'], format: uuid }
+    OwnerAuditHistoryEntry:
+      type: object
+      additionalProperties: false
+      required: [eventId, action, occurredAt, actorUserId, subjectId, storeId, terminalId]
+      properties:
+        eventId: { type: string, format: uuid }
+        action:
+          type: string
+          enum: [MEMBERSHIP_GRANTED, MEMBERSHIP_ROLE_CHANGED, MEMBERSHIP_DEACTIVATED,
+            OPERATOR_PROVISIONED, STORE_ASSIGNED, TERMINAL_REGISTERED, TERMINAL_SUSPENDED,
+            TERMINAL_REVOKED, TERMINAL_ACTIVATED, DEVICE_KEY_ADMITTED, DEVICE_KEY_REVOKED]
+        occurredAt: { type: string, format: date-time }
+        actorUserId: { type: [string, 'null'], format: uuid }
+        subjectId: { type: string, format: uuid }
+        storeId: { type: [string, 'null'], format: uuid }
+        terminalId: { type: [string, 'null'], format: uuid }
     OperatorRosterResponse:
       type: object
       additionalProperties: false

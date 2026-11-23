@@ -104,9 +104,18 @@ class ProductionMigrationBoundaryIntegrationTest {
 
     @Test
     void productionProfileStartsOnlyAgainstAlreadyMigratedSchema() {
-        assertEquals(16, jdbc.queryForObject("""
+        // V17 is the OWNER audit timestamp+UUID keyset index migration.
+        // Production must run it with the separate migrator identity, never
+        // through the restricted runtime application account.
+        assertEquals(17, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
+            """, Integer.class));
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pg_indexes
+            WHERE schemaname = current_schema()
+              AND tablename = 'pos_audit_events'
+              AND indexname = 'idx_pos_audit_merchant_created_id'
             """, Integer.class));
         assertEquals(Boolean.FALSE, environment.getProperty(
             "fac.pos.sales.provider-reference-vault-enabled", Boolean.class));
