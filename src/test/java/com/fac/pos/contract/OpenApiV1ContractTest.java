@@ -9,6 +9,8 @@ import com.fac.pos.system.SystemController;
 import com.fac.pos.catalog.controller.CatalogLookupController;
 import com.fac.pos.drafts.controller.IdentityDraftController;
 import com.fac.pos.authorization.controller.OperatorRosterController;
+import com.fac.pos.audit.controller.OwnerAuditHistoryController;
+import java.time.Instant;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.web.bind.annotation.PutMapping;
 import com.fac.pos.terminal.controller.EligibleTerminalController;
@@ -52,11 +54,13 @@ class OpenApiV1ContractTest {
             "/api/v1/auth/password-login", "/api/v1/auth/logout",
             "/api/v1/catalog/items/lookup", "/api/v1/terminals/eligible",
             "/api/v1/merchants/{merchantId}/operators",
+            "/api/v1/merchants/{merchantId}/audit-events",
             "/api/v1/identity-drafts", "/api/v1/identity-drafts/{id}",
             "/api/v1/identity-drafts/recent"), paths.keySet());
         for (String path : Set.of("/api/v1/system/ping", "/api/v1/auth/me", "/api/v1/auth/context",
                 "/api/v1/catalog/items/lookup", "/api/v1/terminals/eligible",
-                "/api/v1/merchants/{merchantId}/operators")) {
+                "/api/v1/merchants/{merchantId}/operators",
+                "/api/v1/merchants/{merchantId}/audit-events")) {
             Map<?, ?> operations = map(paths.get(path));
             assertEquals(Set.of("get"), operations.keySet());
             assertTrue(map(map(operations.get("get")).get("responses")).containsKey("200"));
@@ -112,6 +116,12 @@ class OpenApiV1ContractTest {
             .getAnnotation(GetMapping.class);
         assertNotNull(catalogRoot);
         assertNotNull(catalogLookup);
+        RequestMapping auditRoot = OwnerAuditHistoryController.class.getAnnotation(RequestMapping.class);
+        GetMapping auditList = OwnerAuditHistoryController.class.getMethod(
+            "list", Authentication.class, UUID.class, Instant.class, UUID.class, int.class)
+            .getAnnotation(GetMapping.class);
+        assertNotNull(auditRoot);
+        assertNotNull(auditList);
         RequestMapping rosterRoot = OperatorRosterController.class.getAnnotation(RequestMapping.class);
         GetMapping rosterList = OperatorRosterController.class.getMethod(
             "list", Authentication.class, UUID.class, UUID.class, int.class)
@@ -159,6 +169,7 @@ class OpenApiV1ContractTest {
             catalogRoot.value()[0] + catalogLookup.value()[0],
             terminalRoot.value()[0] + terminalList.value()[0],
             rosterRoot.value()[0] + rosterList.value()[0],
+            auditRoot.value()[0] + auditList.value()[0],
             draftRoot.value()[0],
             draftRoot.value()[0] + draftGet.value()[0],
             draftRoot.value()[0] + draftLatest.value()[0]);
@@ -212,6 +223,15 @@ class OpenApiV1ContractTest {
         Map<?, ?> catalogStatus = map(map(lookupSchema.get("properties")).get("status"));
         assertEquals(Set.of("FOUND", "NOT_FOUND", "UNKNOWN"),
             Set.copyOf((java.util.List<?>) catalogStatus.get("enum")));
+        Map<?, ?> audit = map(schemas.get("OwnerAuditHistoryResponse"));
+        assertEquals(Set.of("merchantId", "events", "nextBeforeAt", "nextBeforeId"),
+            Set.copyOf((java.util.List<?>) audit.get("required")));
+        Map<?, ?> entry = map(schemas.get("OwnerAuditHistoryEntry"));
+        var auditFields = map(entry.get("properties"));
+        assertFalse(auditFields.containsKey("approvalReference"));
+        assertFalse(auditFields.containsKey("providerReference"));
+        assertFalse(auditFields.containsKey("payment"));
+        assertEquals(11, ((java.util.List<?>) map(auditFields.get("action")).get("enum")).size());
         Map<?, ?> roster = map(schemas.get("OperatorRosterResponse"));
         assertEquals(Set.of("merchantId", "operators", "nextAfterUserId"),
             Set.copyOf((java.util.List<?>) roster.get("required")));
