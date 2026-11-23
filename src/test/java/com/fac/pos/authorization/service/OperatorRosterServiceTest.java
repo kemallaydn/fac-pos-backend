@@ -71,7 +71,8 @@ class OperatorRosterServiceTest {
         when(users.findAllById(any())).thenReturn(List.of(
             new PosUser(ownerId, ACTOR, "Owner", now),
             new PosUser(cashierId, "active-cashier", "Cashier", now)));
-        when(stores.findAllByMerchantIdAndStatus(merchant, StoreStatus.ACTIVE))
+        when(stores.findAllByMerchantIdAndIdInAndStatus(
+                eq(merchant), any(), eq(StoreStatus.ACTIVE)))
             .thenReturn(List.of(new Store(storeId, merchant, "ST1", "Store", now)));
         when(assignments.findAllByMerchantIdAndUserIdInAndActiveTrue(eq(merchant), any()))
             .thenReturn(List.of(
@@ -85,6 +86,11 @@ class OperatorRosterServiceTest {
         assertTrue(roster.operators().getFirst().allActiveStores());
         assertEquals(List.of(), roster.operators().getFirst().assignedStoreIds());
         assertEquals(List.of(storeId), roster.operators().getLast().assignedStoreIds());
+        verify(stores).findAllByMerchantIdAndIdInAndStatus(
+            eq(merchant),
+            argThat(ids -> ids.size() == 2 && ids.contains(storeId)),
+            eq(StoreStatus.ACTIVE));
+        verify(stores, never()).findAllByMerchantIdAndStatus(any(UUID.class), any());
         assertFalse(roster.operators().getLast().allActiveStores());
         assertTrue(roster.operators().getLast().posUserActive());
     }
@@ -111,8 +117,9 @@ class OperatorRosterServiceTest {
         when(memberships.findByMerchantIdAndActiveTrueOrderByUserIdAsc(
             eq(merchant), any(Pageable.class))).thenReturn(List.of(owner, cashier));
         when(users.findAllById(any())).thenReturn(List.of(new PosUser(ownerId, ACTOR, "Owner", now)));
-        when(stores.findAllByMerchantIdAndStatus(merchant, StoreStatus.ACTIVE))
-            .thenReturn(List.of());
+        // Empty page assignments must not issue an unbounded store lookup.
+        when(assignments.findAllByMerchantIdAndUserIdInAndActiveTrue(
+            eq(merchant), any())).thenReturn(List.of());
         var first = service.list(ACTOR, merchant, null, 1);
         assertEquals(1, first.operators().size());
         assertEquals(ownerId, first.nextAfterUserId());
@@ -127,6 +134,7 @@ class OperatorRosterServiceTest {
             new PosUser(cashierId, "cashier", "Cashier", now)));
         var next = service.list(ACTOR, merchant, ownerId, 1);
         assertEquals(cashierId, next.operators().getFirst().userId());
+        verifyNoMoreInteractions(stores);
         assertNull(next.nextAfterUserId());
         verify(memberships).findByMerchantIdAndActiveTrueAndUserIdGreaterThanOrderByUserIdAsc(
             eq(merchant), eq(ownerId), argThat(p -> p.getPageSize() == 2));

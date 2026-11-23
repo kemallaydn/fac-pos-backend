@@ -14,6 +14,7 @@
 ## Pagination and scope
 
 - Default page size 20, maximum 50. Exact `limit` validation rejects 0, decimals, negative and >50 with HTTP 400. `afterUserId` is an exclusive UUID cursor for stable user UUID ordering, or omit it for the first page.
+- The page fetches assignments for selected POS users only, then queries **only referenced ACTIVE store IDs** scoped to the same merchant; it never enumerates every store of a large merchant merely to show a roster page.
 - Repository queries limit their same-merchant, active membership rows to `limit+1`. `nextAfterUserId` is the final returned UUID only when more rows exist; no future pages are guessed. Fetch only selected POS users and their own merchant's active assignments.
 - A manager, cashier, auditor, nonexistent, suspended or other-merchant caller is forbidden (403) before returning membership data. A client-supplied `X-Identity-Id` does not influence authorization. A missing/invalid JWT receives 401.
 - 404 is not used to reveal merchant existence; membership/role mismatch gives the same access-denied result. No network call to PMS/TMS/PSP or device SDK.
