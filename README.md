@@ -1,5 +1,7 @@
 # FAC POS Backend
 
+> **22 Kasım 2026 güncel kontrol:** Tamamlanmış kimlik/taslak geliştirmeleri, kesin `main` CI kanıtı ve kalan satış/ödeme/cihaz güvenlik kapıları için [CURRENT_CHECKPOINT_2026_11_22](docs/CURRENT_CHECKPOINT_2026_11_22.md) belgesini oku. Aşağıdaki eski CI ve staging anlatımları tarihsel kayıt niteliğindedir; son durumu temsil etmeyebilir.
+
 Java 25 / Spring Boot 4.1.2, PostgreSQL 16 and Flyway based modular-monolith POS backend.
 
 ## Architecture
