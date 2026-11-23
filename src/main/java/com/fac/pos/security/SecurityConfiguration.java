@@ -27,6 +27,7 @@ public class SecurityConfiguration {
                 "/api/v1/identity-drafts", "/api/v1/identity-drafts/*"))
             .authorizeHttpRequests(authorize -> authorize
                 .requestMatchers("/actuator/health", "/api/v1/system/ping").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/v1/merchants/*/operators").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/v1/auth/me", "/api/v1/auth/context",
                     "/api/v1/catalog/items/lookup", "/api/v1/terminals/eligible",
                     "/api/v1/identity-drafts", "/api/v1/identity-drafts/*").authenticated()
