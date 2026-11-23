@@ -1,5 +1,11 @@
 # FAC POS Backend | Project status
 
+## 2026-11-22 verified backend main checkpoint
+
+- Backend `main` = `6c1ab9452ba8c11f1df6174ca912f533e5ef7f5d`. Post-merge Java25/PostgreSQL16 [CI #45016454838](https://github.com/kemallaydn/fac-pos-backend/actions/runs/45016454838) **SUCCESS**.
+- POS-BE-014/015/016/017/018/019 all merged in PRs #40–#45. Historical `PENDING` and `PR OPEN` text below records the state *at authoring*, not current GitHub status.
+- Actual new endpoints are only identity/terminal/catalog/draft functions. Price/stock authority, physical certification, payment, fiscal, TMS and production readiness still **OPEN**. See [current dependency and release gates](docs/CURRENT_CHECKPOINT_2026_11_22.md).
+
 ## POS-BE-019: Own draft history (2026-11-22)
 
 - GET /api/v1/identity-drafts lists up to 20 author/merchant/store/terminal-scoped UNPRICED summaries with fresh SELL/trusted-key authorization, without exposing basket lines or financial fields.
