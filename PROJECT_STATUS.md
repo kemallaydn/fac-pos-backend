@@ -1,5 +1,11 @@
 # FAC POS Backend | Project status
 
+## POS-BE-027: Read-only reconciliation review (2026-11-24)
+
+- Added default-off, production-off GET /api/v1/reconciliation/open-cases with independent review flag, verified JWT, current VIEW_REPORTS permission and bounded store-scoped OPEN metadata. No sale key/provider/actor identity, no mutation, no provider I/O. OpenAPI and actual route gate updated; default-deny JWT and unit tests staged.
+- Exact-head CI NOT RUN; enabled staging end-to-end and independent review OPEN. Mobile companion POS-MOB-025. See `docs/RECONCILIATION_REVIEW_V1.md`.
+
+
 ## POS-BE-026: Lifecycle reconciliation/outbox transaction (2026-11-24)
 
 - Dormant lifecycle journal now atomically creates/reuses the existing OPEN case, PENDING V9 outbox and opening audit on ambiguous or rejected downstream stages. V19 extends receipt/sync reason enum and DB constraint. First reason remains immutable; exact replays never enqueue twice. Missing historical case/outbox/audit fails closed and rolls back append.
