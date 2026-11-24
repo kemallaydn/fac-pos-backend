@@ -1,5 +1,11 @@
 # FAC POS Backend | Project status
 
+## POS-BE-044: Refund followup obligations (2026-11-24)
+
+- V28 immutable fiscal correction preparation and per-line stock inspection obligations linked to exact confirmed ITEM refund and original allocation. Explicit internal prepare/recovery under existing reservation lock; exact replay, no duplicate or implicit stock receipt. No stock mutation, fiscal issuance, provider call or activation.
+- PostgreSQL tests staged; exact-head CI NOT RUN. Automatic scheduling/coverage, authorized inspection, fiscal authority and actual effect journal OPEN. See `docs/REFUND_FOLLOWUP_INTENT_V1.md`.
+
+
 ## POS-BE-043: Durable item allocation in refund journal (2026-11-24)
 
 - V27 immutable original line quantities and net/tax/gross attached to exact monetary START. Unified reservation lock, derived amount and allocation insert in same transaction, exact selection replay and deterministic reconstruction; first history selects MONEY or ITEM and rejects mixing. Historical UNKNOWN review still blocks new starts.

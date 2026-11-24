@@ -424,6 +424,39 @@ class SplitTenderJournalIntegrationTest {
     }
 
     @Test
+    void refundFollowupRequiresConfirmedItemRefundAndIsExactlyReplayable() {
+        var tenderId=UUID.randomUUID();
+        var sale=completedSaleForRefund(tenderId);
+        var r=new RefundJournal(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        var f=new RefundFollowupIntent(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        var refund=UUID.randomUUID();
+        var intent=UUID.randomUUID();
+        var selection=new com.fac.pos.refund.model.ItemRefundLedger.Selection(0,1);
+        assertThrows(IllegalStateException.class,()->f.prepare(quote,sale,refund,intent,scope.actorId()));
+        r.startItems(quote,sale,new RefundJournal.ItemStart(UUID.randomUUID(),0,scope.actorId(),refund,tenderId,List.of(selection)));
+        assertThrows(IllegalStateException.class,()->f.prepare(quote,sale,refund,intent,scope.actorId()));
+        r.append(quote,sale,new RefundJournal.Command(UUID.randomUUID(),1,scope.actorId(),refund,tenderId,
+            RefundJournal.Kind.CONFIRMED,12000L,UUID.randomUUID()));
+        var prepared=f.prepare(quote,sale,refund,intent,scope.actorId());
+        assertFalse(prepared.duplicate());
+        assertEquals(new Amounts(10000,2000,12000),prepared.correction());
+        assertEquals(1,prepared.inspections().getFirst().quantity());
+        var restarted=new RefundFollowupIntent(named,manager,Clock.fixed(NOW.plusSeconds(300),ZoneOffset.UTC));
+        assertTrue(restarted.prepare(quote,sale,refund,intent,scope.actorId()).duplicate());
+        assertThrows(IllegalStateException.class,()->f.prepare(quote,sale,refund,UUID.randomUUID(),scope.actorId()));
+        assertThrows(IllegalStateException.class,()->f.prepare(quote,sale,refund,intent,UUID.randomUUID()));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM pos_refund_followup_intents WHERE sale_key_id=?",
+            Integer.class,sale));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM pos_refund_stock_inspection_intents WHERE sale_key_id=?",
+            Integer.class,sale));
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update(
+            "DELETE FROM pos_refund_stock_inspection_intents WHERE sale_key_id=?",sale));
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update(
+            "UPDATE pos_refund_followup_intents SET tax_minor=0 WHERE sale_key_id=?",sale));
+        assertEquals(2,r.read(quote,sale).version());
+    }
+
+    @Test
     void monetaryHistoryCannotBeReinterpretedAsItemHistory() {
         var tenderId=UUID.randomUUID();
         var sale=completedSaleForRefund(tenderId);

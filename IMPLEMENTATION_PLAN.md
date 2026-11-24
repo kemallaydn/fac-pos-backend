@@ -1,5 +1,8 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-044: V28 confirmed item refund followup obligations, scoped exact replay. CI, stock inspection/receipt policy and fiscal correction authority OPEN.
+
+
 - [ ] POS-BE-043: V27 unified item-aware refund journal and immutable allocation replay. CI, approved tax policy, multi-tender and external authority OPEN.
 
 
