@@ -586,6 +586,20 @@ class SplitTenderJournalIntegrationTest {
         assertTrue(tx.execute(status->decisions.reject("owner-"+owner,scope.merchantId(),scope.storeId(),request)).duplicate());
         assertThrows(IllegalStateException.class,()->gate.approve("owner-"+owner,quote,sale,request,action));
         assertTrue(review.list("owner-"+owner,scope.merchantId(),scope.storeId(),0,20).entries().isEmpty());
+        var first=review.history("owner-"+owner,scope.merchantId(),scope.storeId(),0,1);
+        assertTrue(first.hasNext());
+        assertEquals(request,first.entries().getFirst().requestId());
+        assertEquals(FinancialActionReviewService.DecisionState.REJECTED,first.entries().getFirst().state());
+        var second=review.history("owner-"+owner,scope.merchantId(),scope.storeId(),1,1);
+        assertFalse(second.hasNext());
+        assertEquals(expiredRequest,second.entries().getFirst().requestId());
+        assertEquals(FinancialActionReviewService.DecisionState.EXPIRED,second.entries().getFirst().state());
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->review.history("quote-"+scope.actorId(),scope.merchantId(),scope.storeId(),0,20));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->new FinancialActionReviewService(auth,named,false).history("owner-"+owner,scope.merchantId(),scope.storeId(),0,20));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            ()->review.history("owner-"+owner,scope.merchantId(),scope.storeId(),0,51));
         var decision=review.decisionStatus("owner-"+owner,scope.merchantId(),scope.storeId(),request);
         assertEquals(FinancialActionReviewService.DecisionState.REJECTED,decision.state());
         assertEquals(request,decision.requestId());

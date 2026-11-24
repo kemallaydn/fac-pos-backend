@@ -1,5 +1,9 @@
 # Legacy API contract inventory (source-derived draft)
 
+## POS-BE-052 (PROPOSED, default-off)
+
+GET `/api/v1/financial-actions/history` merchantId/storeId/page/limit, verified OWNER + REFUND. Exact scope plus bounded history metadata, requestId/kind/requestedAt/state only. Other requesters with previews; live pages, not a snapshot. No mutation or payment.
+
 ## POS-BE-051 (PROPOSED, default-off)
 
 GET `/api/v1/financial-actions/pending/{requestId}/status` with merchantId/storeId, verified JWT and OWNER + REFUND. Returns exact merchantId/storeId/requestId and state PENDING, EXPIRED, APPROVED or REJECTED. Only other requesters. Local decision evidence, never payment/refund completion. No mutation. See docs/FINANCIAL_DECISION_STATUS_V1.md.

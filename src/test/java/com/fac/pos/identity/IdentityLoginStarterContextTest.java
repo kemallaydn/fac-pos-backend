@@ -178,6 +178,7 @@ class IdentityLoginStarterContextTest {
             "GET /api/v1/financial-actions/pending",
             "GET /api/v1/financial-actions/pending/{requestId}",
             "GET /api/v1/financial-actions/pending/{requestId}/status",
+            "GET /api/v1/financial-actions/history",
             "POST /api/v1/financial-actions/pending/{requestId}/reject",
             "GET /api/v1/identity-drafts/{id}",
             "GET /api/v1/identity-drafts/recent",
@@ -726,6 +727,16 @@ class IdentityLoginStarterContextTest {
                     "email", email,
                     "password", "wrong-password-no-identity"))))
             .andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void financialHistoryRequiresJwtAndIsClosedByDefault() throws Exception {
+        String uri="/api/v1/financial-actions/history";
+        String merchant=UUID.randomUUID().toString(),store=UUID.randomUUID().toString();
+        mvc.perform(get(uri).param("merchantId",merchant).param("storeId",store)).andExpect(status().isUnauthorized());
+        String jwt=activeToken("financial-history-"+UUID.randomUUID());
+        mvc.perform(get(uri).header("Authorization","Bearer "+jwt).param("merchantId",merchant).param("storeId",store))
+            .andExpect(status().isForbidden());
     }
 
     @Test
