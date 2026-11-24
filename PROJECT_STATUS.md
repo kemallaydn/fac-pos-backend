@@ -1,5 +1,11 @@
 # FAC POS Backend | Project status
 
+## POS-BE-042: Proposed item-aware refund allocation (2026-11-24)
+
+- Immutable original quote line ordinal/quantity selection; cumulative original rounded tax distribution, exact full-line conservation, quantity holds for in-flight/unknown, releases only verified zero decline; wraps monetary per-tender cap. No client-provided price or tax. Unit tests staged; exact-head CI NOT RUN.
+- V26 monetary journal is not yet integrated with item allocation; never activate both independently. Multi-tender item refunds, zero-value returns, approved tax/fiscal/stock rules and durable allocation OPEN. See `docs/ITEM_REFUND_ALLOCATION_V1.md`.
+
+
 ## POS-BE-041: Dormant refund event journal (2026-11-24)
 
 - V26 append-only scoped refund history references original confirmed tender event; reuses shared reservation lock, reconstructs original quote/funding/lifecycle, exact command replay and version checks. UNKNOWN atomically creates separate immutable refund review intent; historical review blocks new refunds even after observed resolution pending approved review policy.

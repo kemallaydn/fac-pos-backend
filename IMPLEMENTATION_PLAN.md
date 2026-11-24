@@ -1,5 +1,8 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-042: PROPOSED item-aware refund calculation, quantity capacity and original rounded tax conservation. CI and atomic integration with V26 refund journal OPEN.
+
+
 - [ ] POS-BE-041: V26 scoped immutable refund event/review journal, serialized replay and capacity. CI, independent evidence/authority, review resolution and fiscal/stock/report policy OPEN.
 
 
