@@ -1,5 +1,11 @@
 # FAC POS Backend | Project status
 
+## POS-BE-029: Immutable canonical quote document (2026-11-24)
+
+- PROPOSED immutable scoped quote binds actor, merchant/store/terminal, draft/version, validity, explicit arithmetic policy, ordered priced lines and evidence references into server-computed versioned SHA-256. Totals derived by POS-BE-028. Half-open expiry and evidence horizon checks; no authority claimed from digest or reference UUID.
+- Unit tests for immutability, context/expiry, digest binding and amount rejection staged; exact-head CI NOT RUN. No issuer, DB, endpoint or checkout integration. See `docs/CANONICAL_SALE_QUOTE_V1.md`.
+
+
 ## POS-BE-028: Explicit minor-unit/tax calculation model (2026-11-24)
 
 - PROPOSED pure integer minor-unit calculation with explicit currency/scale, tax included/excluded, basis points and per-line rounding. Checked arithmetic, mixed-currency rejection, no provider or API wiring. Whole-unit quantities only; discounts/weight, stock, authoritative fiscal policy, expiry and quote admission OPEN.
