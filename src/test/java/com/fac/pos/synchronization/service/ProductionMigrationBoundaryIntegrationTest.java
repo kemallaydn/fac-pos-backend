@@ -104,10 +104,10 @@ class ProductionMigrationBoundaryIntegrationTest {
 
     @Test
     void productionProfileStartsOnlyAgainstAlreadyMigratedSchema() {
-        // V20 adds the dormant quote archive and single reservation binding.
+        // V21 adds the dormant split tender event journal.
         // Production must run it with the separate migrator identity, never
         // through the restricted runtime application account.
-        assertEquals(20, jdbc.queryForObject("""
+        assertEquals(21, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
             """, Integer.class));

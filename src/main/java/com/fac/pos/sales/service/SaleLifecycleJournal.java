@@ -126,6 +126,11 @@ final class SaleLifecycleJournal {
             FOR UPDATE
             """, params(scope), (rs, n) -> rs.getObject("id", UUID.class));
         if (rows.size() != 1) throw conflict();
+        Integer tenderEvents = sql.queryForObject("""
+            SELECT count(*) FROM pos_sale_tender_events
+            WHERE merchant_id=:merchant AND sale_key_id=:sale
+            """, params(scope), Integer.class);
+        if (tenderEvents == null || tenderEvents != 0) throw conflict();
     }
 
     private List<Entry> entries(Scope scope) {

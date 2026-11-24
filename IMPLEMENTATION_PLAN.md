@@ -1,5 +1,11 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-032: V21 dormant split tender journal, bound quote, version/replay lock, uncertainty outbox and exclusive payment modes. Exact-head CI and trusted funding-to-sale bridge OPEN.
+
+
+- [ ] POS-BE-031: PROPOSED split tender model, exact funding, unknown guard, no duplicate attempt/evidence; tests pending CI. Provider/cash authority, partial approvals, durable journal and lifecycle integration OPEN.
+
+
 - [ ] POS-BE-030: Dormant V20 immutable quote archive and one-to-one scoped reservation binding; exact-head CI, verified pricing and transactional checkout admission remain OPEN.
 
 
