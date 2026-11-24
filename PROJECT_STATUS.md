@@ -1,5 +1,11 @@
 # FAC POS Backend | Project status
 
+## POS-BE-025: Dormant append-only sale lifecycle journal (2026-11-24)
+
+- V18 scoped reservation-linked append-only event metadata with version, event UUID, actor, evidence placeholder and UTC timestamp. Non-bean journal serializes writers on the reservation, reconstructs POS-BE-024 state and rejects stale/conflicting transitions; exact event replays return current state without append. UPDATE/DELETE/TRUNCATE blocked.
+- PostgreSQL integration cases for replay, scope, concurrency and immutability staged; exact-head CI NOT RUN. No provider verification/admission, HTTP, dispatch, active bean or new production grants. Evidence UUID does not establish authority. See `docs/SALE_LIFECYCLE_JOURNAL_V1.md`.
+
+
 ## POS-BE-024: Independent sale lifecycle domain transitions (2026-11-24)
 
 - Added immutable acquiring/TMS/receipt/sync state machine with guarded stage ordering, UNKNOWN reconciliation, no duplicate starts and no false COMPLETE. Single fully funded payment design only; not wired to HTTP, DB or providers.
