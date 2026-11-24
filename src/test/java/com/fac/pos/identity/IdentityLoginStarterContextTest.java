@@ -729,7 +729,7 @@ class IdentityLoginStarterContextTest {
         mvc.perform(get(uri).param("merchantId", merchant).param("storeId", store)
                 .header("X-Identity-Id", "forged"))
             .andExpect(status().isUnauthorized());
-        String jwt = activeToken("reconciliation-review-disabled-" + UUID.randomUUID());
+        String jwt = activeToken("review-off-" + UUID.randomUUID());
         mvc.perform(get(uri).param("merchantId", merchant).param("storeId", store)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt))
             .andExpect(status().isForbidden());
