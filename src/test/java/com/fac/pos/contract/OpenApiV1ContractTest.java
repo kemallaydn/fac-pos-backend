@@ -48,6 +48,19 @@ class OpenApiV1ContractTest {
     }
 
     @Test
+    void reportAndReconciliationSchemasRemainDistinctAndComplete() {
+        var schemas=map(map(contract().get("components")).get("schemas"));
+        var amount=map(schemas.get("NonnegativeLongString"));
+        assertEquals("string",amount.get("type"));
+        assertEquals("^(0|[1-9][0-9]{0,18})$",amount.get("pattern"));
+        var fields=map(map(schemas.get("DaySalesCurrencyTotals")).get("properties"));
+        assertEquals(Set.of("currency","minorDigits","completedCount","pendingCount","reconciliationCount",
+            "completedNetMinor","completedTaxMinor","completedGrossMinor","completedCashMinor","completedCardMinor",
+            "pendingConfirmedMinor","reconciliationConfirmedMinor","unresolvedRequestedMinor"),fields.keySet());
+        assertTrue(map(map(schemas.get("ReconciliationReviewPage")).get("properties")).containsKey("entries"));
+    }
+
+    @Test
     void declaresOnlyShippedGetAndStagingSessionEndpoints() {
         Map<?, ?> spec = contract();
         assertEquals("3.1.0", spec.get("openapi"));
