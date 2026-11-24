@@ -37,6 +37,7 @@ final class DaySalesSnapshotReader {
         tx=new TransactionTemplate(Objects.requireNonNull(manager));
         tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         tx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        tx.setTimeout(15);
         tender=new SplitTenderJournal(sql,manager,clock);
         lifecycle=new SaleLifecycleJournal(sql,manager,clock);
     }

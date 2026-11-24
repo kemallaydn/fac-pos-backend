@@ -1,0 +1,7 @@
+# POS-BE-039 | Day sales report GET (PROPOSED, disabled)
+
+GET /api/v1/reports/day-sales?merchantId=<uuid>&storeId=<uuid>&day=YYYY-MM-DD. Verified bearer identity, VIEW_REPORTS before and after report reconstruction, no-store, only GET. Independent flag fac.pos.sales.day-report-enabled defaults false and production profile false. Provisional Europe/Istanbul and inclusive today through 90 days ago; no caller-controlled zone. 200 quote-bound sale limit, no partial totals on failure. The existing reader locks reservations in an independent repeatable-read transaction; 15 second transaction timeout is a provisional bound, not a guaranteed HTTP deadline. Scalable read-only projection and DB least privilege remain OPEN.
+
+Response basis QUOTE_BOUND_RESERVATION_DAY explicitly counts reservation-created day, current snapshot rather than payment date. All minor-unit amounts and unbound count use canonical nonnegative signed-64-bit decimal strings, no JS floating point conversion. Currency/scale separate. Unbound reservations excluded from monetary totals and counted separately. No provider identity, card data, individual sale IDs or fiscal documents. The report is not fiscal closure, cash drawer or bank settlement. Empty cohort is not proof of zero actual receipts. No financial mutation or live provider authority.
+
+Unit/default-off runtime/route/OpenAPI tests staged. Exact-head CI pending; enabled authenticated staging E2E, approved timezone/cutoff, production read-only projection and mobile display remain OPEN.

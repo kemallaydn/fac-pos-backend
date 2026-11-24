@@ -23,6 +23,7 @@ class FinancialSafetyDefaultsTest {
         "fac.pos.sales.reservation-enabled",
         "fac.pos.sales.reconciliation-enabled",
         "fac.pos.sales.reconciliation-review-enabled",
+        "fac.pos.sales.day-report-enabled",
         "fac.pos.sales.status-probe-enabled",
         "fac.pos.sales.provider-reference-binding-enabled",
         "fac.pos.sales.provider-reference-vault-enabled",

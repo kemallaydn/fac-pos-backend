@@ -1,5 +1,11 @@
 # FAC POS Backend | Project status
 
+## POS-BE-039: Gated day report API (2026-11-24)
+
+- GET `/api/v1/reports/day-sales`: default and production OFF; fresh VIEW_REPORTS before/after bounded cohort read; proposed Europe/Istanbul and 90-day lookback. Lossless decimal strings for all amounts, explicit reservation-day basis and unbound count, no-store. OpenAPI and route tests staged.
+- Exact-head CI NOT RUN. Not fiscal closure or settlement. Staging enabled E2E, scalable nonlocking report projection and mobile integration OPEN. See `docs/DAY_SALES_REPORT_API_V1.md`.
+
+
 ## POS-BE-038: Canonical archive recovery and bounded report snapshot (2026-11-24)
 
 - Strict V1 decode/recompute and exact bytes/digest check; scoped archive metadata comparison. Dormant bounded quote-bound cohort reader, dedicated repeatable-read transaction and existing reservation-locking journal reconstruction; explicit unbound count, rejects >200 instead of truncated totals. No endpoint, fiscal closure or settlement.

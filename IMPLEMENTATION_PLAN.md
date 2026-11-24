@@ -1,5 +1,8 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-039: Gated scoped day report GET and lossless decimal contract. CI, enabled staging authorization/E2E, scalable projection and mobile integration OPEN.
+
+
 - [ ] POS-BE-038: Strict canonical quote archive decoder and bounded DB snapshot reader. CI, production read-only projection, authorized endpoint and provider evidence OPEN.
 
 
