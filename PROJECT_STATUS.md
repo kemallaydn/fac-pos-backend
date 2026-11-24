@@ -1,5 +1,11 @@
 # FAC POS Backend | Project status
 
+## POS-BE-038: Canonical archive recovery and bounded report snapshot (2026-11-24)
+
+- Strict V1 decode/recompute and exact bytes/digest check; scoped archive metadata comparison. Dormant bounded quote-bound cohort reader, dedicated repeatable-read transaction and existing reservation-locking journal reconstruction; explicit unbound count, rejects >200 instead of truncated totals. No endpoint, fiscal closure or settlement.
+- Unit and PostgreSQL tests staged; exact-head CI NOT RUN. See `docs/DAY_SALES_SNAPSHOT_V1.md`.
+
+
 ## POS-BE-037: Reservation-day sales summary model (2026-11-24)
 
 - PROPOSED pure scoped cohort calculation, explicit local day/zone and as-of instant, currency-separated completed net/tax/gross and cash/card; pending and reconciliation confirmed amounts separate from completed totals, unresolved requested amounts never counted as confirmed. Duplicate/scope/overflow rejection.

@@ -1,5 +1,8 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-038: Strict canonical quote archive decoder and bounded DB snapshot reader. CI, production read-only projection, authorized endpoint and provider evidence OPEN.
+
+
 - [ ] POS-BE-037: PROPOSED scoped day cohort summary; CI, consistent DB projection, authorized reporting API and provider reconciliation OPEN.
 
 

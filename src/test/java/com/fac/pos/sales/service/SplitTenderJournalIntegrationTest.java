@@ -305,6 +305,35 @@ class SplitTenderJournalIntegrationTest {
     }
 
     @Test
+    void reportReconstructsStoredQuoteAndSeparatesPendingAndUnbound() {
+        UUID sale=bindQuote();
+        var attempt=UUID.randomUUID();
+        journal(NOW).append(quote,sale,start(0,attempt,10000));
+        journal(NOW).append(quote,sale,outcome(1,attempt,SplitTenderJournal.Kind.CONFIRMED,10000L,UUID.randomUUID()));
+        var at=Timestamp.from(NOW);
+        jdbc.update("""
+            INSERT INTO pos_sale_idempotency_keys
+                (id,merchant_id,store_id,terminal_id,client_transaction_id,payload_sha256,created_by_user_id,state,created_at,updated_at)
+            VALUES (?,?,?,?,?,?,?,'RESERVED',?,?)
+            """,UUID.randomUUID(),scope.merchantId(),scope.storeId(),scope.terminalId(),UUID.randomUUID(),
+            "a".repeat(64),scope.actorId(),at,at);
+        var reportScope=new com.fac.pos.reporting.model.DaySalesSummary.Scope(scope.merchantId(),scope.storeId());
+        var window=new com.fac.pos.reporting.model.DaySalesSummary.Window(
+            java.time.LocalDate.of(2026,11,24),java.time.ZoneId.of("Europe/Istanbul"));
+        var reader=new DaySalesSnapshotReader(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        var report=reader.read(reportScope,window);
+        assertEquals(1L,report.unboundReservationCount());
+        var totals=report.summary().byCurrency().get(quote.policy().currency());
+        assertEquals(1L,totals.pendingCount());
+        assertEquals(10000L,totals.pendingConfirmedMinor());
+        assertEquals(0L,totals.completedGrossMinor());
+        var other=reader.read(new com.fac.pos.reporting.model.DaySalesSummary.Scope(
+            scope.merchantId(),UUID.randomUUID()),window);
+        assertTrue(other.summary().byCurrency().isEmpty());
+        assertEquals(0L,other.unboundReservationCount());
+    }
+
+    @Test
     void concurrentStartsOnlyOneWins() throws Exception {
         UUID sale=bindQuote();
         var ready=new CountDownLatch(2);

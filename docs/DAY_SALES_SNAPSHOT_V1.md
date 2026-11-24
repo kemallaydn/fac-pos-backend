@@ -1,0 +1,7 @@
+# POS-BE-038 | Quote recovery and bounded day cohort snapshot (PROPOSED, dormant)
+
+V1 decoder enforces bounded document and strings, supported prefix and enum values, line count, timestamps, exact end-of-input, reassembled checked amounts and exact bytes/digest. Even a changed amount with recomputed digest fails canonical reconstruction. Digest is integrity metadata, not proof of provider authority. Archived metadata is cross-checked with decoded document and scoped binding.
+
+Internal non-bean reader uses a dedicated REQUIRES_NEW repeatable-read transaction, DB transaction timestamp, explicit merchant/store/day interval, stable order and 201-row sentinel (max 200 quote-bound sales). No partial totals on overflow. Reuses existing reservation-locking journal readers, so this is deliberately not a JDBC read-only transaction; no writes occur, concurrent conflicts can fail the whole report. Unsealed rows are pending/uncertain and replayed without downstream lifecycle. Unbound reservations are explicitly counted but not included in monetary totals. No fiscal closure or payment-date settlement, no report endpoint, no authority from caller-supplied scope. Existing legacy/unbound sales cannot be represented as verified zero receipts.
+
+Unit and PostgreSQL tests staged; exact-head CI pending. OPEN: independent provider evidence, complete read-only scalable projection, approved authorization and business-day policy, coverage for larger stores, and public reporting API. No production migration or activation.
