@@ -1,5 +1,10 @@
 # FAC POS Backend | Project status
 
+## CI repair (2026-11-24)
+
+- #69 run 45417701672: Java compile passed, four OpenAPI parser errors; item refund tests passed. Reconstruct schema section from CI-green #64 and explicit new DTO schemas, restore anchored decimal regex and remove duplicated fragments. Regression test added. New head CI NOT RUN. Intermediate old heads remain uncorrected until rebased/merged; do not merge their failed runs.
+
+
 ## POS-BE-050: Financial review detail and negative decision (2026-11-24)
 
 - V32 immutable rejection and mutually exclusive approval/rejection; scoped owner detail decodes exact archived quote and canonical action; default-off separate rejection endpoint with same-transaction audit and no monetary effect. Approval remains internal; no public approve dispatch. Tests staged; exact-head CI NOT RUN. Staging authorization/identity and mobile decision flow OPEN.
