@@ -1,5 +1,11 @@
 # FAC POS Backend | Project status
 
+## POS-BE-031: Proposed split tender model (2026-11-24)
+
+- Immutable exact-amount CASH/CARD tender ledger; checked remaining amount, one outstanding attempt, UNKNOWN blocks new attempts, independently verified full amount/zero decline only, unique attempt/evidence IDs and explicit currency. No partial approval, cash change or automatic retry. No provider/API/DB/lifecycle wiring.
+- Unit tests staged; exact-head CI NOT RUN. See `docs/SPLIT_TENDER_V1.md`. Approved tender evidence and integration remain OPEN.
+
+
 ## POS-BE-030: Dormant quote archive and reservation binding (2026-11-24)
 
 - V20 immutable canonical document archive and one-to-one reservation binding, scoped actor/digest composite FKs; current draft/version row lock and exact ordered identity/quantity check, expiration, digest and replay checks. No public API or active bean, no provider or payment authority. Separate quote IDs remain independent; actual single-sale admission and evidence verification OPEN.
