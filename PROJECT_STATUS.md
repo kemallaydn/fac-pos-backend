@@ -1,5 +1,9 @@
 # FAC POS Backend | Project status
 
+## CI repair (2026-11-24)
+
+- #69 run 45417701672: Java compile passed, four OpenAPI parser errors; item refund tests passed. Reconstruct schema section from CI-green #64 and explicit new DTO schemas, restore anchored decimal regex and remove duplicated fragments. Regression test added. New head CI NOT RUN. Intermediate old heads remain uncorrected until rebased/merged; do not merge their failed runs.
+
 ## POS-BE-044: Refund followup obligations (2026-11-24)
 
 - V28 immutable fiscal correction preparation and per-line stock inspection obligations linked to exact confirmed ITEM refund and original allocation. Explicit internal prepare/recovery under existing reservation lock; exact replay, no duplicate or implicit stock receipt. No stock mutation, fiscal issuance, provider call or activation.
