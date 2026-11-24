@@ -1,5 +1,10 @@
 # FAC POS Backend | Project status
 
+## CI repair (2026-11-24)
+
+- #69 run 45417701672: Java compile passed, four OpenAPI parser errors; item refund tests passed. Reconstruct schema section from CI-green #64 and explicit new DTO schemas, restore anchored decimal regex and remove duplicated fragments. Regression test added. New head CI NOT RUN. Intermediate old heads remain uncorrected until rebased/merged; do not merge their failed runs.
+
+
 ## POS-BE-039: Gated day report API (2026-11-24)
 
 - GET `/api/v1/reports/day-sales`: default and production OFF; fresh VIEW_REPORTS before/after bounded cohort read; proposed Europe/Istanbul and 90-day lookback. Lossless decimal strings for all amounts, explicit reservation-day basis and unbound count, no-store. OpenAPI and route tests staged.
