@@ -1,5 +1,9 @@
 # FAC POS Backend | Project status
 
+## CI repair (2026-11-24)
+
+- #69 run 45417701672: Java compile passed, four OpenAPI parser errors; item refund tests passed. Reconstruct schema section from CI-green #64 and explicit new DTO schemas, restore anchored decimal regex and remove duplicated fragments. Regression test added. New head CI NOT RUN. Intermediate old heads remain uncorrected until rebased/merged; do not merge their failed runs.
+
 ## POS-BE-045: Refund-aware daily cohort projection (2026-11-24)
 
 - Internal same-transaction refund replay and per-currency original gross/confirmed refund/cash-card refund/retained amount, outstanding requested amount and historical review count; refunds of excluded sales separate. Exact arithmetic and original scope/evidence checks. Existing strict V1 HTTP contract unchanged and gross-only.
