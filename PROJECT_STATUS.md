@@ -1,5 +1,9 @@
 # FAC POS Backend | Project status
 
+## CI repair (2026-11-24)
+
+- #69 run 45417701672: Java compile passed, four OpenAPI parser errors; item refund tests passed. Reconstruct schema section from CI-green #64 and explicit new DTO schemas, restore anchored decimal regex and remove duplicated fragments. Regression test added. New head CI NOT RUN. Intermediate old heads remain uncorrected until rebased/merged; do not merge their failed runs.
+
 ## POS-BE-048: Proposed two-person financial admission (2026-11-24)
 
 - V30 immutable exact-command request and single-use approval; active terminal + REFUND permission, OWNER/MANAGER requester and distinct OWNER approver, 5-minute expiry. Recheck requester POS/terminal authority; approval executes internal local cancel or item refund START and audit atomically under shared reservation lock. No public endpoint, runtime grants or provider dispatch.
