@@ -104,10 +104,10 @@ class ProductionMigrationBoundaryIntegrationTest {
 
     @Test
     void productionProfileStartsOnlyAgainstAlreadyMigratedSchema() {
-        // V21 adds the dormant split tender event journal.
+        // V22 adds the dormant split funding handoff seal.
         // Production must run it with the separate migrator identity, never
         // through the restricted runtime application account.
-        assertEquals(21, jdbc.queryForObject("""
+        assertEquals(22, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
             """, Integer.class));

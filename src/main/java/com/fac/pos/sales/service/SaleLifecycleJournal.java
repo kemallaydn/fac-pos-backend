@@ -64,18 +64,19 @@ final class SaleLifecycleJournal {
     Snapshot read(Scope scope) {
         Objects.requireNonNull(scope);
         return Objects.requireNonNull(tx.execute(status -> {
-            lockReservation(scope);
+            boolean split = lockReservation(scope);
             var rows = entries(scope);
-            var state = replay(rows);
+            var state = replay(rows, split);
             requireHistoricalIntent(scope, rows);
             return new Snapshot(rows.size(), state, false);
         }));
     }
 
     private Snapshot appendLocked(Scope scope, Command command) {
-        lockReservation(scope);
+        boolean split = lockReservation(scope);
+        if (split && isPaymentEvent(command.event())) throw conflict();
         var rows = entries(scope);
-        var current = replay(rows);
+        var current = replay(rows, split);
         requireHistoricalIntent(scope, rows);
         // Lost acknowledgement: an exact historical replay can return current
         // status but never append another event or imply permission to dispatch.
@@ -118,7 +119,7 @@ final class SaleLifecycleJournal {
         }
     }
 
-    private void lockReservation(Scope scope) {
+    private boolean lockReservation(Scope scope) {
         // Serialize ALL cooperative writers on the same existing reservation.
         var rows = sql.query("""
             SELECT id FROM pos_sale_idempotency_keys
@@ -130,7 +131,26 @@ final class SaleLifecycleJournal {
             SELECT count(*) FROM pos_sale_tender_events
             WHERE merchant_id=:merchant AND sale_key_id=:sale
             """, params(scope), Integer.class);
-        if (tenderEvents == null || tenderEvents != 0) throw conflict();
+        if (tenderEvents == null) throw conflict();
+        Integer bindings = sql.queryForObject("""
+            SELECT count(*) FROM pos_sale_quote_bindings
+            WHERE merchant_id=:merchant AND store_id=:store AND terminal_id=:terminal AND sale_key_id=:sale
+            """, params(scope), Integer.class);
+        if (bindings == null || bindings < 0 || bindings > 1) throw conflict();
+        if (bindings == 0 && tenderEvents == 0) return false;
+        // A quote-bound reservation may only enter recording after a durable
+        // split seal; there is no alternative single-payment shortcut.
+        Integer valid = sql.queryForObject("""
+            SELECT count(*) FROM pos_sale_funding_seals s
+            JOIN pos_sale_tender_events e ON e.merchant_id=s.merchant_id
+                AND e.sale_key_id=s.sale_key_id AND e.event_version=s.tender_version
+            WHERE s.merchant_id=:merchant AND s.store_id=:store AND s.terminal_id=:terminal
+                AND s.sale_key_id=:sale AND s.tender_version=:count AND e.kind='CONFIRMED'
+                AND s.funded_minor=(SELECT sum(t.amount_minor) FROM pos_sale_tender_events t
+                    WHERE t.merchant_id=s.merchant_id AND t.sale_key_id=s.sale_key_id AND t.kind='CONFIRMED')
+            """, params(scope).addValue("count",tenderEvents), Integer.class);
+        if (valid == null || valid != 1 || bindings != 1) throw conflict();
+        return true;
     }
 
     private List<Entry> entries(Scope scope) {
@@ -145,18 +165,25 @@ final class SaleLifecycleJournal {
                 Event.valueOf(rs.getString("event_type")), rs.getObject("evidence_id", UUID.class)));
     }
 
-    private static SaleLifecycle replay(List<Entry> rows) {
+    private static SaleLifecycle replay(List<Entry> rows, boolean split) {
         if (rows.size() > 12) throw new IllegalStateException("Invalid lifecycle history");
-        var current = SaleLifecycle.initial();
+        var current = split ? SaleLifecycle.fundedFromSplitTender() : SaleLifecycle.initial();
         int version = 0;
         for (var row : rows) {
-            if (row.version() != ++version ||
+            if (row.version() != ++version || (split && isPaymentEvent(row.event())) ||
                     (row.event().name().startsWith("VERIFIED_") != (row.evidenceId() != null))) {
                 throw new IllegalStateException("Invalid lifecycle history");
             }
             current = current.advance(row.event());
         }
         return current;
+    }
+
+    private static boolean isPaymentEvent(Event event) {
+        return switch(event) {
+            case START_PAYMENT, PAYMENT_UNKNOWN, VERIFIED_FULL_PAYMENT, VERIFIED_PAYMENT_DECLINED -> true;
+            default -> false;
+        };
     }
 
     private static MapSqlParameterSource params(Scope scope) {

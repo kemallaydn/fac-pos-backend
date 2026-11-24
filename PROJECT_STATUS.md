@@ -1,5 +1,11 @@
 # FAC POS Backend | Project status
 
+## POS-BE-033: Durable split funding handoff (2026-11-24)
+
+- V22 immutable scoped seal after exact durable funding, expected tender version and no OPEN case; no synthetic payment events. Quote-bound lifecycle cannot bypass seal, only downstream recording/receipt/sync permitted after seal. Exact replays remain read-only; old unbound lifecycle preserved.
+- PostgreSQL handoff, incomplete/unknown, replay, immutability and no-double-charge tests staged; exact-head CI NOT RUN. No active service or evidence authority; case resolution and provider adapters OPEN. See `docs/SPLIT_FUNDING_HANDOFF_V1.md`.
+
+
 ## POS-BE-032: Dormant durable split tender journal (2026-11-24)
 
 - V21 append-only scoped tender events, canonical quote binding, reservation lock, exact event replay, version guard, unique attempt/evidence and UNKNOWN case/outbox/audit in same transaction. Mutually excludes old single-payment lifecycle writers. Recovery after expiry permitted; new attempts after expiry blocked pending policy approval.

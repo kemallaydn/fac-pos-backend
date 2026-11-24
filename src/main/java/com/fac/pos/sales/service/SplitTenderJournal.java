@@ -36,6 +36,7 @@ final class SplitTenderJournal {
         }
     }
     record Snapshot(int version, SplitTender funding, boolean duplicate) {}
+    record Seal(int tenderVersion, long fundedMinor, boolean duplicate) {}
 
     private final NamedParameterJdbcTemplate sql;
     private final TransactionTemplate tx;
@@ -49,14 +50,21 @@ final class SplitTenderJournal {
     }
 
     Snapshot read(CanonicalSaleQuote quote, UUID sale) {
-        return process(quote, sale, null);
+        return process(quote, sale, null, null);
     }
 
     Snapshot append(CanonicalSaleQuote quote, UUID sale, Command command) {
-        return process(quote, sale, Objects.requireNonNull(command));
+        return process(quote, sale, Objects.requireNonNull(command), null);
     }
 
-    private Snapshot process(CanonicalSaleQuote quote, UUID sale, Command command) {
+    /** Explicit one-time handoff; an OPEN reconciliation case blocks first seal. */
+    Seal seal(CanonicalSaleQuote quote, UUID sale, int expectedVersion) {
+        if (expectedVersion < 1 || expectedVersion > 60) throw conflict();
+        var snapshot = process(quote, sale, null, expectedVersion);
+        return new Seal(snapshot.version(), snapshot.funding().confirmedMinor(), snapshot.duplicate());
+    }
+
+    private Snapshot process(CanonicalSaleQuote quote, UUID sale, Command command, Integer sealVersion) {
         Objects.requireNonNull(quote);
         Objects.requireNonNull(sale);
         return Objects.requireNonNull(tx.execute(status -> {
@@ -84,12 +92,18 @@ final class SplitTenderJournal {
                 """,p,(rs,n)->rs.getBytes("canonical_document"));
             if (documents.size()!=1 || !MessageDigest.isEqual(documents.getFirst(),quote.canonicalBytes()))
                 throw conflict();
-            // Do not mix the old independent single-payment journal with this proposed split mode.
+            // Downstream lifecycle rows are allowed only after the immutable split funding seal.
             Integer lifecycleCount=sql.queryForObject("""
                 SELECT count(*) FROM pos_sale_lifecycle_events
                 WHERE merchant_id=:merchant AND sale_key_id=:sale
                 """,p,Integer.class);
-            if (lifecycleCount==null || lifecycleCount!=0) throw conflict();
+            var seals = sql.query("""
+                SELECT tender_version,funded_minor FROM pos_sale_funding_seals
+                WHERE merchant_id=:merchant AND store_id=:store AND terminal_id=:terminal
+                  AND actor_user_id=:actor AND sale_key_id=:sale AND quote_id=:quote
+                """,p,(rs,n)->new Seal(rs.getInt("tender_version"),rs.getLong("funded_minor"),true));
+            if (lifecycleCount==null || seals.size()>1 || (lifecycleCount!=0 && seals.isEmpty()))
+                throw conflict();
             List<Command> history=sql.query("""
                 SELECT event_id,event_version,attempt_id,kind,method,amount_minor,evidence_id
                 FROM pos_sale_tender_events WHERE merchant_id=:merchant AND store_id=:store
@@ -109,6 +123,31 @@ final class SplitTenderJournal {
             }
             if (history.stream().anyMatch(row->row.kind()==Kind.UNKNOWN))
                 SaleLifecycleReconciliationIntent.requireExisting(sql,lifecycleScope);
+            if (!seals.isEmpty()) {
+                var seal=seals.getFirst();
+                if (!funding.fullyFunded() || seal.tenderVersion()!=version
+                        || seal.fundedMinor()!=funding.confirmedMinor()) throw conflict();
+                if (sealVersion!=null) {
+                    if (sealVersion!=version) throw conflict();
+                    return new Snapshot(version,funding,true);
+                }
+            } else if (sealVersion!=null) {
+                if (sealVersion!=version || !funding.fullyFunded()) throw conflict();
+                // No automatic clearance of an uncertain or manually opened case.
+                Integer open=sql.queryForObject("""
+                    SELECT count(*) FROM pos_sale_reconciliation_cases
+                    WHERE merchant_id=:merchant AND sale_key_id=:sale AND status='OPEN'
+                    """,p,Integer.class);
+                if (open==null || open!=0) throw conflict();
+                if (sql.update("""
+                    INSERT INTO pos_sale_funding_seals
+                        (merchant_id,store_id,terminal_id,actor_user_id,sale_key_id,quote_id,
+                         tender_version,funded_minor,sealed_at)
+                    VALUES (:merchant,:store,:terminal,:actor,:sale,:quote,:version,:funded,:at)
+                    """,p.addValue("version",version).addValue("funded",funding.confirmedMinor())
+                        .addValue("at",Timestamp.from(clock.instant())))!=1) throw conflict();
+                return new Snapshot(version,funding,false);
+            }
             if (command==null) return new Snapshot(version,funding,false);
             for (var row:history) {
                 if (row.eventId().equals(command.eventId())) {
@@ -116,7 +155,7 @@ final class SplitTenderJournal {
                     return new Snapshot(version,funding,true);
                 }
             }
-            if (command.expectedVersion()!=version) throw conflict();
+            if (!seals.isEmpty() || command.expectedVersion()!=version) throw conflict();
             var at=clock.instant();
             // Conservative provisional policy: expiry blocks any new attempt, never recovery.
             if (command.kind()==Kind.START && !quote.matchesCurrentContext(scope,quote.draft(),at))

@@ -121,6 +121,7 @@ class SplitTenderJournalIntegrationTest {
         assertTrue(journal(NOW.plusSeconds(300)).append(quote,sale,
             outcome(2,attempt,SplitTenderJournal.Kind.CONFIRMED,24000L,UUID.randomUUID())).funding().fullyFunded());
         assertEquals(24000,j.read(quote,sale).funding().confirmedMinor());
+        assertThrows(IllegalStateException.class,()->j.seal(quote,sale,3));
         assertEquals(1,jdbc.queryForObject("""
             SELECT count(*) FROM pos_sale_reconciliation_cases c JOIN pos_sale_sync_outbox o
                 ON o.reconciliation_case_id=c.id WHERE c.sale_key_id=? AND c.reason_code='PAYMENT_UNCERTAIN'
@@ -140,6 +141,39 @@ class SplitTenderJournalIntegrationTest {
         UUID sale=bindQuote();
         assertThrows(IllegalStateException.class,()->journal(quote.expiresAt()).append(quote,sale,start(0,UUID.randomUUID(),1)));
         assertEquals(0,journal(NOW).read(quote,sale).version());
+    }
+
+    @Test
+    void onlyExactFundingCanSealAndEnterDownstreamLifecycle() {
+        var sale=bindQuote();
+        var j=journal(NOW);
+        var ls=new SaleLifecycleJournal.Scope(scope.merchantId(),scope.storeId(),scope.terminalId(),sale);
+        var lifecycle=new SaleLifecycleJournal(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        var startRecording=new SaleLifecycleJournal.Command(UUID.randomUUID(),0,scope.actorId(),
+            com.fac.pos.sales.model.SaleLifecycle.Event.START_RECORDING,null);
+        assertThrows(IllegalStateException.class,()->lifecycle.append(ls,startRecording));
+        var a=UUID.randomUUID();
+        j.append(quote,sale,start(0,a,10000));
+        j.append(quote,sale,outcome(1,a,SplitTenderJournal.Kind.CONFIRMED,10000L,UUID.randomUUID()));
+        assertThrows(IllegalStateException.class,()->j.seal(quote,sale,2));
+        var b=UUID.randomUUID();
+        j.append(quote,sale,start(2,b,14000));
+        var finalEvent=outcome(3,b,SplitTenderJournal.Kind.CONFIRMED,14000L,UUID.randomUUID());
+        j.append(quote,sale,finalEvent);
+        assertThrows(IllegalStateException.class,()->j.seal(quote,sale,3));
+        assertFalse(j.seal(quote,sale,4).duplicate());
+        assertEquals(com.fac.pos.sales.model.SaleLifecycle.Phase.AWAITING_RECORDING,lifecycle.read(ls).state().phase());
+        assertThrows(IllegalStateException.class,()->lifecycle.append(ls,
+            new SaleLifecycleJournal.Command(UUID.randomUUID(),0,scope.actorId(),
+                com.fac.pos.sales.model.SaleLifecycle.Event.START_PAYMENT,null)));
+        assertEquals(com.fac.pos.sales.model.SaleLifecycle.Phase.RECORDING_IN_PROGRESS,
+            lifecycle.append(ls,startRecording).state().phase());
+        assertTrue(lifecycle.append(ls,startRecording).duplicate());
+        assertTrue(journal(NOW.plusSeconds(300)).seal(quote,sale,4).duplicate());
+        assertTrue(j.append(quote,sale,finalEvent).duplicate());
+        assertThrows(IllegalStateException.class,()->j.append(quote,sale,start(4,UUID.randomUUID(),1)));
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update(
+            "DELETE FROM pos_sale_funding_seals WHERE sale_key_id=?",sale));
     }
 
     @Test

@@ -40,6 +40,12 @@ public final class SaleLifecycle {
             Outcome.NOT_STARTED, Outcome.NOT_STARTED);
     }
 
+    /** Only a validated durable split funding seal may seed this downstream state. */
+    public static SaleLifecycle fundedFromSplitTender() {
+        return new SaleLifecycle(Outcome.CONFIRMED, Outcome.NOT_STARTED,
+            Outcome.NOT_STARTED, Outcome.NOT_STARTED);
+    }
+
     public Outcome payment() { return payment; }
     public Outcome recording() { return recording; }
     public Outcome receipt() { return receipt; }

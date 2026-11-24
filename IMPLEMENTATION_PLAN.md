@@ -1,5 +1,8 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-033: V22 dormant immutable funding seal and downstream-only lifecycle handoff. CI, independent proof admission, case resolution and provider dispatch OPEN.
+
+
 - [ ] POS-BE-032: V21 dormant split tender journal, bound quote, version/replay lock, uncertainty outbox and exclusive payment modes. Exact-head CI and trusted funding-to-sale bridge OPEN.
 
 
