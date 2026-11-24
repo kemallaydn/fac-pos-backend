@@ -1,5 +1,11 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-030: Dormant V20 immutable quote archive and one-to-one scoped reservation binding; exact-head CI, verified pricing and transactional checkout admission remain OPEN.
+
+
+- [ ] POS-BE-029: PROPOSED immutable canonical quote, scope/draft/version, expiration, evidence horizon, server-computed versioned digest. CI and trusted pricing issuer/persistence/single-use admission remain OPEN.
+
+
 - [ ] POS-BE-028: PROPOSED pure minor-unit calculation, explicit tax treatment and rounding, overflow/bounds tests. CI and authoritative pricing/stock/quote policies remain OPEN.
 
 

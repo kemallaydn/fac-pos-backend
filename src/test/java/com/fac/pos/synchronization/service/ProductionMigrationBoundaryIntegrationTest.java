@@ -104,10 +104,10 @@ class ProductionMigrationBoundaryIntegrationTest {
 
     @Test
     void productionProfileStartsOnlyAgainstAlreadyMigratedSchema() {
-        // V19 extends reconciliation reasons for receipt and synchronization.
+        // V20 adds the dormant quote archive and single reservation binding.
         // Production must run it with the separate migrator identity, never
         // through the restricted runtime application account.
-        assertEquals(19, jdbc.queryForObject("""
+        assertEquals(20, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
             """, Integer.class));
