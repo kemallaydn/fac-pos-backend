@@ -1,5 +1,8 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-026: Atomic dormant lifecycle-to-V9 reconciliation outbox and audit, V19 receipt/sync reasons; replay/rollback tests. Exact-head CI pending; provider evidence, worker and resolution remain OPEN.
+
+
 - [ ] POS-BE-025: V18 dormant append-only sale lifecycle journal with scoped reservation lock, versioned event replay, idempotency, PostgreSQL tests. Exact-head CI, evidence admission, approved runtime grants and outbox integration remain OPEN.
 
 

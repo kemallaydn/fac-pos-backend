@@ -1,5 +1,11 @@
 # FAC POS Backend | Project status
 
+## POS-BE-026: Lifecycle reconciliation/outbox transaction (2026-11-24)
+
+- Dormant lifecycle journal now atomically creates/reuses the existing OPEN case, PENDING V9 outbox and opening audit on ambiguous or rejected downstream stages. V19 extends receipt/sync reason enum and DB constraint. First reason remains immutable; exact replays never enqueue twice. Missing historical case/outbox/audit fails closed and rolls back append.
+- PostgreSQL tests staged for exact replay, downstream ambiguity, first reason retention and rollback. Exact-head CI NOT RUN at authoring. No new HTTP, active service, provider dispatch, automatic retry or resolution. Evidence admission and production role policy remain OPEN. See `docs/SALE_LIFECYCLE_RECONCILIATION_V1.md`.
+
+
 ## POS-BE-025: Dormant append-only sale lifecycle journal (2026-11-24)
 
 - V18 scoped reservation-linked append-only event metadata with version, event UUID, actor, evidence placeholder and UTC timestamp. Non-bean journal serializes writers on the reservation, reconstructs POS-BE-024 state and rejects stale/conflicting transitions; exact event replays return current state without append. UPDATE/DELETE/TRUNCATE blocked.

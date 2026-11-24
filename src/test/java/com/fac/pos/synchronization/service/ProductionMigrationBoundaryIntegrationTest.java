@@ -104,10 +104,10 @@ class ProductionMigrationBoundaryIntegrationTest {
 
     @Test
     void productionProfileStartsOnlyAgainstAlreadyMigratedSchema() {
-        // V18 adds the dormant append-only sale lifecycle event journal.
+        // V19 extends reconciliation reasons for receipt and synchronization.
         // Production must run it with the separate migrator identity, never
         // through the restricted runtime application account.
-        assertEquals(18, jdbc.queryForObject("""
+        assertEquals(19, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
             """, Integer.class));

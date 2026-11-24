@@ -66,7 +66,9 @@ final class SaleLifecycleJournal {
         return Objects.requireNonNull(tx.execute(status -> {
             lockReservation(scope);
             var rows = entries(scope);
-            return new Snapshot(rows.size(), replay(rows), false);
+            var state = replay(rows);
+            requireHistoricalIntent(scope, rows);
+            return new Snapshot(rows.size(), state, false);
         }));
     }
 
@@ -74,6 +76,7 @@ final class SaleLifecycleJournal {
         lockReservation(scope);
         var rows = entries(scope);
         var current = replay(rows);
+        requireHistoricalIntent(scope, rows);
         // Lost acknowledgement: an exact historical replay can return current
         // status but never append another event or imply permission to dispatch.
         for (var row : rows) {
@@ -90,6 +93,7 @@ final class SaleLifecycleJournal {
         if (command.expectedVersion() != rows.size()) throw conflict();
         var next = current.advance(command.event());
         int version = rows.size() + 1;
+        var at = Timestamp.from(clock.instant());
         int inserted = sql.update("""
             INSERT INTO pos_sale_lifecycle_events
                 (merchant_id, store_id, terminal_id, sale_key_id, event_version,
@@ -99,9 +103,19 @@ final class SaleLifecycleJournal {
             """, params(scope).addValue("version", version)
                 .addValue("eventId", command.eventId()).addValue("actor", command.actorId())
                 .addValue("event", command.event().name()).addValue("evidence", command.evidenceId())
-                .addValue("at", Timestamp.from(clock.instant())));
+                .addValue("at", at));
         if (inserted != 1) throw new IllegalStateException("Lifecycle append failed");
+        var reason = SaleLifecycleReconciliationIntent.reason(command.event());
+        if (reason != null) {
+            SaleLifecycleReconciliationIntent.ensure(sql, scope, command.actorId(), reason, at);
+        }
         return new Snapshot(version, next, false);
+    }
+
+    private void requireHistoricalIntent(Scope scope, List<Entry> rows) {
+        if (rows.stream().anyMatch(row -> SaleLifecycleReconciliationIntent.reason(row.event()) != null)) {
+            SaleLifecycleReconciliationIntent.requireExisting(sql, scope);
+        }
     }
 
     private void lockReservation(Scope scope) {
