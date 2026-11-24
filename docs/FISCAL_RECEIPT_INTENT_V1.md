@@ -1,0 +1,5 @@
+# POS-BE-035 | Fiscal receipt intent (PROPOSED, dormant)
+
+V24 creates an immutable single-use receipt preparation linked to a TMS recording intent and exact quote binding. It is not a fiscal document. Under the shared reservation lock, require exact stored canonical quote, funding seal, verified recording state and no OPEN case; insert intent and START_RECEIPT atomically. Expected version is the prior downstream journal version (2 or 3); exact same event/version is read-only replay. Direct quote-bound receipt start requires matching intent. Unknown receipt outcome creates/reuses reconciliation case/outbox/audit; no second issue or automatic retry. Old unbound lifecycle unchanged.
+
+Tests use synthetic verified event references only. No fiscal provider, device, printer, legal document, receipt numbering, signing, live operation, worker or runtime grants. Actual independently verified TMS/fiscal evidence, certification, fiscal numbering and authorized provider contract remain OPEN. Exact-head CI pending.

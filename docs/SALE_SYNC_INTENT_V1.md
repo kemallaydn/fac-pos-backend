@@ -1,0 +1,5 @@
+# POS-BE-036 | Durable sale synchronization intent (PROPOSED, dormant)
+
+V25 stores one immutable sync preparation per quote-bound sale, with scoped binding FK and preceding fiscal receipt intent. Under the reservation lock require exact canonical bytes, matching funding amount, verified receipt state, expected downstream version (4–6) and no OPEN case. Atomically persist intent and START_SYNC. Direct quote-bound journal start/replay requires matching intent. Exact repeat returns duplicate/current phase, never a transport permit. Only VERIFIED_SYNCED reaches modeled COMPLETE. UNKNOWN opens/reuses the existing case/outbox/audit transaction. No second send or automatic retry.
+
+Tests use synthetic evidence UUIDs, not verified provider proof. No actual transport, worker, provider receipt, settlement, reconciliation resolution, API, production grants or activation. COMPLETE is an internal lifecycle projection, not proof of fiscal compliance or settlement. The current conservative OPEN-case policy and independent evidence admission remain open; exact-head CI pending.
