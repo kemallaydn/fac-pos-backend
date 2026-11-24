@@ -55,6 +55,26 @@ class DaySalesReportServiceTest {
         verify(reader).read(scope,window);
     }
 
+    @Test void refundReportSharesSnapshotAndPreservesOriginalContract() {
+        var unit=new CurrencyUnit("TRY",2);
+        var original=new DaySalesSummary.Summary(scope,window,now,Map.of(unit,
+            new DaySalesSummary.Totals(1,0,0,10000,2000,12000,3000,9000,0,0,0)));
+        var refund=new com.fac.pos.reporting.model.DayRefundSummary.Summary(original,Map.of(unit,
+            new com.fac.pos.reporting.model.DayRefundSummary.Totals(12000,2000,0,2000,10000,1000,1,0,0,0)));
+        when(reader.read(scope,window)).thenReturn(new DaySalesSnapshotReader.Report(original,0,refund));
+        var service=new DaySalesReportService(auth,reader,true,clock);
+        var result=service.reportWithRefunds("u",merchant,store,"2026-11-24");
+        assertEquals("12000",result.sales().currencies().getFirst().completedGrossMinor());
+        assertEquals("2000",result.refunds().getFirst().confirmedRefundMinor());
+        assertEquals("10000",result.refunds().getFirst().retainedCompletedMinor());
+        assertEquals("1000",result.refunds().getFirst().unresolvedRefundRequestedMinor());
+        verify(reader).read(scope,window);
+        verify(auth,times(2)).requireStorePermission("u",merchant,store,PosPermission.VIEW_REPORTS);
+        when(reader.read(scope,window)).thenReturn(new DaySalesSnapshotReader.Report(original,0));
+        assertThrows(IllegalStateException.class,()->service.reportWithRefunds("u",merchant,store,"2026-11-24"));
+        assertEquals("12000",service.report("u",merchant,store,"2026-11-24").currencies().getFirst().completedGrossMinor());
+    }
+
     @Test void rejectsScopeMismatchAndRevocationAfterRead() {
         var service=new DaySalesReportService(auth,reader,true,clock);
         when(reader.read(scope,window)).thenReturn(new DaySalesSnapshotReader.Report(

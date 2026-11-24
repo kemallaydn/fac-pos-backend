@@ -58,13 +58,13 @@ class OpenApiV1ContractTest {
             "/api/v1/catalog/items/lookup", "/api/v1/terminals/eligible",
             "/api/v1/merchants/{merchantId}/operators",
             "/api/v1/merchants/{merchantId}/audit-events",
-            "/api/v1/reconciliation/open-cases", "/api/v1/reports/day-sales",
+            "/api/v1/reconciliation/open-cases", "/api/v1/reports/day-sales", "/api/v1/reports/day-sales-with-refunds",
             "/api/v1/identity-drafts", "/api/v1/identity-drafts/{id}",
             "/api/v1/identity-drafts/recent"), paths.keySet());
         for (String path : Set.of("/api/v1/system/ping", "/api/v1/auth/me", "/api/v1/auth/context",
                 "/api/v1/catalog/items/lookup", "/api/v1/terminals/eligible",
                 "/api/v1/merchants/{merchantId}/operators",
-                "/api/v1/merchants/{merchantId}/audit-events", "/api/v1/reconciliation/open-cases", "/api/v1/reports/day-sales")) {
+                "/api/v1/merchants/{merchantId}/audit-events", "/api/v1/reconciliation/open-cases", "/api/v1/reports/day-sales", "/api/v1/reports/day-sales-with-refunds")) {
             Map<?, ?> operations = map(paths.get(path));
             assertEquals(Set.of("get"), operations.keySet());
             assertTrue(map(map(operations.get("get")).get("responses")).containsKey("200"));
@@ -182,7 +182,11 @@ class OpenApiV1ContractTest {
         GetMapping reportGet=DaySalesReportController.class.getMethod("report",Authentication.class,
             UUID.class,UUID.class,String.class).getAnnotation(GetMapping.class);
         assertNotNull(reportRoot);assertNotNull(reportGet);
+        GetMapping refundGet=DaySalesReportController.class.getMethod("reportWithRefunds",Authentication.class,
+            UUID.class,UUID.class,String.class).getAnnotation(GetMapping.class);
+        assertNotNull(refundGet);
         Set<String> annotatedRoutes = Set.of(
+            reportRoot.value()[0]+refundGet.value()[0],
             reportRoot.value()[0]+reportGet.value()[0],
             reviewRoot.value()[0] + reviewList.value()[0],
             systemRoot.value()[0] + ping.value()[0],

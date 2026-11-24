@@ -1,5 +1,10 @@
 # FAC POS Backend | Project status
 
+## POS-BE-046: Refund-aware report API (2026-11-24)
+
+- Separate GET `/api/v1/reports/day-sales-with-refunds`, same default-off flag and fresh VIEW_REPORTS checks, one shared snapshot, `{sales, refunds}` exact decimal contract. Original route unchanged. Missing/inconsistent refund projection fails closed. Unit/route/security tests staged; exact-head CI NOT RUN. Mobile and staging E2E pending.
+
+
 ## POS-BE-045: Refund-aware daily cohort projection (2026-11-24)
 
 - Internal same-transaction refund replay and per-currency original gross/confirmed refund/cash-card refund/retained amount, outstanding requested amount and historical review count; refunds of excluded sales separate. Exact arithmetic and original scope/evidence checks. Existing strict V1 HTTP contract unchanged and gross-only.

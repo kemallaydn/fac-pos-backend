@@ -1,5 +1,8 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-046: Compatible separate refund-aware report GET, scoped single snapshot, OpenAPI and tests; CI/mobile/E2E pending.
+
+
 - [ ] POS-BE-045: Internal refund-aware day cohort projection from same durable snapshot. CI, compatible versioned reporting API/mobile and fiscal/settlement policy OPEN.
 
 

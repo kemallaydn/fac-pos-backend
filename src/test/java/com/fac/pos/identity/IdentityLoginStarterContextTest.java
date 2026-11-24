@@ -174,6 +174,7 @@ class IdentityLoginStarterContextTest {
             "GET /api/v1/merchants/{merchantId}/audit-events",
             "GET /api/v1/reconciliation/open-cases",
             "GET /api/v1/reports/day-sales",
+            "GET /api/v1/reports/day-sales-with-refunds",
             "GET /api/v1/identity-drafts/{id}",
             "GET /api/v1/identity-drafts/recent",
             "GET /api/v1/identity-drafts",
@@ -725,7 +726,7 @@ class IdentityLoginStarterContextTest {
 
     @Test
     void dayReportIsClosedByDefaultAndCannotBeMutated() throws Exception {
-        String uri="/api/v1/reports/day-sales";
+        for(String uri:java.util.List.of("/api/v1/reports/day-sales","/api/v1/reports/day-sales-with-refunds")) {
         String merchant=UUID.randomUUID().toString(),store=UUID.randomUUID().toString();
         mvc.perform(get(uri).param("merchantId",merchant).param("storeId",store).param("day","2026-11-24"))
             .andExpect(status().isUnauthorized());
@@ -734,6 +735,7 @@ class IdentityLoginStarterContextTest {
             .header(HttpHeaders.AUTHORIZATION,"Bearer "+jwt)).andExpect(status().isForbidden());
         mvc.perform(post(uri).header(HttpHeaders.AUTHORIZATION,"Bearer "+jwt)
             .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isForbidden());
+        }
     }
 
     @Test

@@ -19,6 +19,12 @@ public class DaySalesReportController {
     public DaySalesReportController(CurrentPosIdentity identity,DaySalesReportService reports) {
         this.identity=identity;this.reports=reports;
     }
+    @GetMapping("/day-sales-with-refunds")
+    public ResponseEntity<DaySalesReportService.RefundReport> reportWithRefunds(Authentication authentication,
+            @RequestParam UUID merchantId,@RequestParam UUID storeId,@RequestParam String day) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
+            reports.reportWithRefunds(identity.requireIdentityId(authentication),merchantId,storeId,day));
+    }
     @GetMapping("/day-sales")
     public ResponseEntity<DaySalesReportService.Report> report(Authentication authentication,
             @RequestParam UUID merchantId,@RequestParam UUID storeId,@RequestParam String day) {

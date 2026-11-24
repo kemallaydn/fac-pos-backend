@@ -3,6 +3,7 @@ package com.fac.pos.sales.service;
 import com.fac.pos.authorization.service.PosAuthorizationService;
 import com.fac.pos.authorization.service.PosPermission;
 import com.fac.pos.reporting.model.DaySalesSummary;
+import com.fac.pos.pricing.model.QuoteAmountCalculator.CurrencyUnit;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -45,6 +46,38 @@ public class DaySalesReportService {
     }
 
     public Report report(String identity,UUID merchant,UUID store,String day) {
+        return render(readAuthorized(identity,merchant,store,day));
+    }
+
+    public RefundReport reportWithRefunds(String identity,UUID merchant,UUID store,String day) {
+        var snapshot=readAuthorized(identity,merchant,store,day);
+        var sales=render(snapshot);
+        var projection=snapshot.refunds();
+        if(projection==null || !projection.original().equals(snapshot.summary()) ||
+                !projection.byCurrency().keySet().equals(snapshot.summary().byCurrency().keySet()))
+            throw new IllegalStateException("Missing or inconsistent refund projection");
+        var refunds=sales.currencies().stream().map(row->{
+            var t=projection.byCurrency().get(new CurrencyUnit(row.currency(),row.minorDigits()));
+            if(t.originalCompletedGrossMinor()!=Long.parseLong(row.completedGrossMinor()) ||
+                    Math.addExact(t.refundedCashMinor(),t.refundedCardMinor())!=t.confirmedRefundMinor() ||
+                    Math.addExact(t.retainedCompletedMinor(),t.confirmedRefundMinor())!=t.originalCompletedGrossMinor() ||
+                    Math.addExact(t.confirmedRefundMinor(),t.unresolvedRefundRequestedMinor())>t.originalCompletedGrossMinor() ||
+                    t.refundedCashMinor()>Long.parseLong(row.completedCashMinor()) ||
+                    t.refundedCardMinor()>Long.parseLong(row.completedCardMinor()) ||
+                    t.refundReviewSaleCount()<0 || t.refundReviewSaleCount()>row.completedCount() ||
+                    t.excludedReviewSaleCount()<0 || t.excludedReviewSaleCount()>row.pendingCount()+row.reconciliationCount() ||
+                    Math.addExact(t.excludedConfirmedRefundMinor(),t.excludedUnresolvedRefundMinor())>
+                        Math.addExact(Long.parseLong(row.pendingConfirmedMinor()),Long.parseLong(row.reconciliationConfirmedMinor())))
+                throw new IllegalStateException("Inconsistent refund totals");
+            return new RefundCurrencyTotals(row.currency(),row.minorDigits(),
+                decimal(t.confirmedRefundMinor()),decimal(t.refundedCashMinor()),decimal(t.refundedCardMinor()),
+                decimal(t.retainedCompletedMinor()),decimal(t.unresolvedRefundRequestedMinor()),t.refundReviewSaleCount(),
+                decimal(t.excludedConfirmedRefundMinor()),decimal(t.excludedUnresolvedRefundMinor()),t.excludedReviewSaleCount());
+        }).toList();
+        return new RefundReport(sales,refunds);
+    }
+
+    private DaySalesSnapshotReader.Report readAuthorized(String identity,UUID merchant,UUID store,String day) {
         if(!enabled) throw new AccessDeniedException("Day report disabled");
         if(merchant==null || store==null || day==null || !day.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"))
             throw invalidDay();
@@ -59,6 +92,14 @@ public class DaySalesReportService {
         var summary=snapshot.summary();
         if(!scope.equals(summary.scope()) || !window.equals(summary.window()) || snapshot.unboundReservationCount()<0)
             throw new IllegalStateException("Unexpected report snapshot");
+        authorization.requireStorePermission(identity,merchant,store,PosPermission.VIEW_REPORTS);
+        return snapshot;
+    }
+
+    private Report render(DaySalesSnapshotReader.Report snapshot) {
+        var summary=snapshot.summary();
+        var scope=summary.scope();
+        var window=summary.window();
         var currencies=summary.byCurrency().entrySet().stream()
             .sorted(Comparator.comparing((java.util.Map.Entry<com.fac.pos.pricing.model.QuoteAmountCalculator.CurrencyUnit,
                 DaySalesSummary.Totals> e)->e.getKey().code()).thenComparingInt(e->e.getKey().minorDigits()))
@@ -70,10 +111,7 @@ public class DaySalesReportService {
                     decimal(t.pendingConfirmedMinor()),decimal(t.reconciliationConfirmedMinor()),
                     decimal(t.unresolvedRequestedMinor()));
             }).toList();
-        // Reauthorize after the independent snapshot transaction; do not return
-        // the report if access was revoked during a potentially slow report read.
-        authorization.requireStorePermission(identity,merchant,store,PosPermission.VIEW_REPORTS);
-        return new Report(merchant,store,date.toString(),ZONE.getId(),window.start().toString(),
+        return new Report(scope.merchantId(),scope.storeId(),window.day().toString(),ZONE.getId(),window.start().toString(),
             window.endExclusive().toString(),summary.asOf().toString(),"QUOTE_BOUND_RESERVATION_DAY",
             decimal(snapshot.unboundReservationCount()),currencies);
     }
@@ -90,6 +128,13 @@ public class DaySalesReportService {
             List<CurrencyTotals> currencies) {
         public Report { currencies=List.copyOf(currencies); }
     }
+    public record RefundReport(Report sales,List<RefundCurrencyTotals> refunds) {
+        public RefundReport {refunds=List.copyOf(refunds);}
+    }
+    public record RefundCurrencyTotals(String currency,int minorDigits,String confirmedRefundMinor,
+            String refundedCashMinor,String refundedCardMinor,String retainedCompletedMinor,
+            String unresolvedRefundRequestedMinor,long refundReviewSaleCount,String excludedConfirmedRefundMinor,
+            String excludedUnresolvedRefundMinor,long excludedReviewSaleCount) {}
     public record CurrencyTotals(String currency,int minorDigits,long completedCount,long pendingCount,
             long reconciliationCount,String completedNetMinor,String completedTaxMinor,String completedGrossMinor,
             String completedCashMinor,String completedCardMinor,String pendingConfirmedMinor,
