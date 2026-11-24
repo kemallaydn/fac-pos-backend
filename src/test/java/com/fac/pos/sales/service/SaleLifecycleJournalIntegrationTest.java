@@ -109,6 +109,69 @@ class SaleLifecycleJournalIntegrationTest {
     }
 
     @Test
+    void uncertaintyCreatesExactlyOneCaseOutboxAndAuditAcrossReplayAndLaterFailures() {
+        journal.append(scope, command(0, START_PAYMENT, null));
+        var ambiguous = command(1, PAYMENT_UNKNOWN, null);
+        journal.append(scope, ambiguous);
+        assertTrue(fresh().append(scope, ambiguous).duplicate());
+        journal.append(scope, command(2, VERIFIED_FULL_PAYMENT, UUID.randomUUID()));
+        journal.append(scope, command(3, START_RECORDING, null));
+        journal.append(scope, command(4, VERIFIED_RECORDING_REJECTED, UUID.randomUUID()));
+        assertEquals("PAYMENT_UNCERTAIN", jdbc.queryForObject(
+            "SELECT reason_code FROM pos_sale_reconciliation_cases WHERE sale_key_id=?", String.class, scope.saleKeyId()));
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_sale_sync_outbox o JOIN pos_sale_reconciliation_cases c
+                ON c.id=o.reconciliation_case_id WHERE c.sale_key_id=? AND o.delivery_state='PENDING'
+            """, Integer.class, scope.saleKeyId()));
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_audit_events a JOIN pos_sale_reconciliation_cases c
+                ON c.id=a.subject_id WHERE c.sale_key_id=? AND a.action='SALE_RECONCILIATION_OPENED'
+            """, Integer.class, scope.saleKeyId()));
+        assertEquals(RECONCILIATION_REQUIRED, fresh().read(scope).state().phase());
+    }
+
+    @Test
+    void missingLegacyOutboxRollsBackJournalAppendRatherThanClaimingSuccess() {
+        journal.append(scope, command(0, START_PAYMENT, null));
+        jdbc.update("""
+            INSERT INTO pos_sale_reconciliation_cases
+            (id,merchant_id,store_id,terminal_id,sale_key_id,opened_by_user_id,reason_code,status,created_at)
+            VALUES (?,?,?,?,?,?,'DEVICE_RECOVERY','OPEN',?)
+            """, UUID.randomUUID(), scope.merchantId(), scope.storeId(), scope.terminalId(),
+            scope.saleKeyId(), actor, Timestamp.from(NOW));
+        assertThrows(IllegalStateException.class, () -> journal.append(scope, command(1, PAYMENT_UNKNOWN, null)));
+        assertEquals(1, fresh().read(scope).version());
+        assertEquals(PAYMENT_IN_PROGRESS, fresh().read(scope).state().phase());
+    }
+
+    @Test
+    void receiptAndSyncReasonsAreNotPaymentDeclines() {
+        journal.append(scope, command(0, START_PAYMENT, null));
+        journal.append(scope, command(1, VERIFIED_FULL_PAYMENT, UUID.randomUUID()));
+        journal.append(scope, command(2, START_RECORDING, null));
+        journal.append(scope, command(3, VERIFIED_RECORDED, UUID.randomUUID()));
+        journal.append(scope, command(4, START_RECEIPT, null));
+        journal.append(scope, command(5, RECEIPT_UNKNOWN, null));
+        assertEquals("RECEIPT_UNCERTAIN", jdbc.queryForObject(
+            "SELECT reason_code FROM pos_sale_reconciliation_cases WHERE sale_key_id=?", String.class, scope.saleKeyId()));
+        journal.append(scope, command(6, VERIFIED_RECEIPT_ISSUED, UUID.randomUUID()));
+        journal.append(scope, command(7, START_SYNC, null));
+        journal.append(scope, command(8, SYNC_UNKNOWN, null));
+        assertEquals(RECONCILIATION_REQUIRED, fresh().read(scope).state().phase());
+        assertEquals("RECEIPT_UNCERTAIN", jdbc.queryForObject(
+            "SELECT reason_code FROM pos_sale_reconciliation_cases WHERE sale_key_id=?", String.class, scope.saleKeyId()));
+    }
+
+    @Test
+    void verifiedPaymentDeclineAloneDoesNotCreateReconciliationIntent() {
+        journal.append(scope, command(0, START_PAYMENT, null));
+        journal.append(scope, command(1, VERIFIED_PAYMENT_DECLINED, UUID.randomUUID()));
+        assertEquals(0, jdbc.queryForObject(
+            "SELECT count(*) FROM pos_sale_reconciliation_cases WHERE sale_key_id=?", Integer.class, scope.saleKeyId()));
+        assertEquals(PAYMENT_DECLINED, journal.read(scope).state().phase());
+    }
+
+    @Test
     void immutableSqlRowsRejectMutationAndTruncate() {
         journal.append(scope, command(0, START_PAYMENT, null));
         assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(

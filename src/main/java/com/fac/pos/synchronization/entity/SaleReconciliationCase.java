@@ -38,7 +38,8 @@ public class SaleReconciliationCase {
     protected SaleReconciliationCase() {}
 
     public enum Reason {
-        PAYMENT_UNCERTAIN, TMS_UNCERTAIN, TMS_REJECTED, LOCAL_ACK_LOST, DEVICE_RECOVERY
+        PAYMENT_UNCERTAIN, TMS_UNCERTAIN, TMS_REJECTED, LOCAL_ACK_LOST, DEVICE_RECOVERY,
+        RECEIPT_UNCERTAIN, RECEIPT_REJECTED, SYNC_UNCERTAIN, SYNC_REJECTED
     }
     public enum Status { OPEN }
 
