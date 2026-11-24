@@ -1,5 +1,11 @@
 # FAC POS Backend | Project status
 
+## POS-BE-036: Dormant durable sale sync intent (2026-11-24)
+
+- V25 immutable one-per-sale sync intent; exact quote and verified receipt prerequisite, atomic START_SYNC, direct-start guard and replay. Verified sync transition completes modeled lifecycle; UNKNOWN creates reconciliation/outbox, no resend. No real sync transport or authority.
+- PostgreSQL complete/unknown/replay tests staged; exact-head CI NOT RUN. See `docs/SALE_SYNC_INTENT_V1.md`.
+
+
 ## POS-BE-035: Dormant fiscal receipt preparation (2026-11-24)
 
 - V24 immutable one-per-sale receipt intent, requires recorded TMS sale and matching canonical funded quote; atomically persists intent/START_RECEIPT, blocks direct bypass, exact replay and UNKNOWN reconciliation. No actual printer, fiscal issuer or tax certification.

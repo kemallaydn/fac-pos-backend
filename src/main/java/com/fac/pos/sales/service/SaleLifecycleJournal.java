@@ -84,6 +84,8 @@ final class SaleLifecycleJournal {
                 requireIntentEvent(scope, command.eventId(), command.actorId());
             } else if (command.event() == Event.START_RECEIPT) {
                 requireReceiptIntent(scope, command.eventId(), command.actorId(), command.expectedVersion());
+            } else if (command.event() == Event.START_SYNC) {
+                requireSyncIntent(scope, command.eventId(), command.actorId(), command.expectedVersion());
             }
         }
         requireHistoricalIntent(scope, rows);
@@ -194,6 +196,8 @@ final class SaleLifecycleJournal {
                 requireIntentEvent(scope, row.id(), row.actorId());
             } else if (row.event() == Event.START_RECEIPT) {
                 requireReceiptIntent(scope, row.id(), row.actorId(), row.version()-1);
+            } else if (row.event() == Event.START_SYNC) {
+                requireSyncIntent(scope, row.id(), row.actorId(), row.version()-1);
             }
         }
     }
@@ -212,6 +216,17 @@ final class SaleLifecycleJournal {
             SELECT count(*) FROM pos_fiscal_receipt_intents
             WHERE sale_key_id=:sale AND merchant_id=:merchant AND store_id=:store
               AND terminal_id=:terminal AND receipt_event_id=:event AND actor_user_id=:actor
+              AND expected_version=:version
+            """,params(scope).addValue("event",eventId).addValue("actor",actor)
+                .addValue("version",version),Integer.class);
+        if (count==null || count!=1) throw conflict();
+    }
+
+    private void requireSyncIntent(Scope scope, UUID eventId, UUID actor, int version) {
+        Integer count=sql.queryForObject("""
+            SELECT count(*) FROM pos_sale_sync_intents
+            WHERE sale_key_id=:sale AND merchant_id=:merchant AND store_id=:store
+              AND terminal_id=:terminal AND sync_event_id=:event AND actor_user_id=:actor
               AND expected_version=:version
             """,params(scope).addValue("event",eventId).addValue("actor",actor)
                 .addValue("version",version),Integer.class);

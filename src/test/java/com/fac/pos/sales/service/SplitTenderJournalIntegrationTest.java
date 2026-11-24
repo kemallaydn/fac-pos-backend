@@ -233,6 +233,78 @@ class SplitTenderJournalIntegrationTest {
     }
 
     @Test
+    void syncRequiresReceiptAndSingleIntentBeforeCompletion() {
+        var sale=bindQuote();
+        var j=journal(NOW);
+        var attempt=UUID.randomUUID();
+        j.append(quote,sale,start(0,attempt,24000));
+        j.append(quote,sale,outcome(1,attempt,SplitTenderJournal.Kind.CONFIRMED,24000L,UUID.randomUUID()));
+        j.seal(quote,sale,2);
+        var ls=new SaleLifecycleJournal.Scope(scope.merchantId(),scope.storeId(),scope.terminalId(),sale);
+        var lifecycle=new SaleLifecycleJournal(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        var tms=new TmsRecordingIntent(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        var receipt=new FiscalReceiptIntent(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        var sync=new SaleSyncIntent(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        var event=UUID.randomUUID();
+        assertThrows(IllegalStateException.class,()->sync.prepare(quote,sale,event,4));
+        tms.prepare(quote,sale,UUID.randomUUID());
+        lifecycle.append(ls,new SaleLifecycleJournal.Command(UUID.randomUUID(),1,scope.actorId(),
+            com.fac.pos.sales.model.SaleLifecycle.Event.VERIFIED_RECORDED,UUID.randomUUID()));
+        receipt.prepare(quote,sale,UUID.randomUUID(),2);
+        assertThrows(IllegalStateException.class,()->sync.prepare(quote,sale,event,4));
+        lifecycle.append(ls,new SaleLifecycleJournal.Command(UUID.randomUUID(),3,scope.actorId(),
+            com.fac.pos.sales.model.SaleLifecycle.Event.VERIFIED_RECEIPT_ISSUED,UUID.randomUUID()));
+        assertThrows(IllegalStateException.class,()->lifecycle.append(ls,
+            new SaleLifecycleJournal.Command(event,4,scope.actorId(),
+                com.fac.pos.sales.model.SaleLifecycle.Event.START_SYNC,null)));
+        assertFalse(sync.prepare(quote,sale,event,4).duplicate());
+        assertTrue(sync.prepare(quote,sale,event,4).duplicate());
+        assertThrows(IllegalStateException.class,()->sync.prepare(quote,sale,UUID.randomUUID(),4));
+        assertThrows(IllegalStateException.class,()->sync.prepare(quote,sale,event,5));
+        assertEquals(com.fac.pos.sales.model.SaleLifecycle.Phase.SYNC_IN_PROGRESS,lifecycle.read(ls).state().phase());
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update(
+            "DELETE FROM pos_sale_sync_intents WHERE sale_key_id=?",sale));
+        var complete=new SaleLifecycleJournal.Command(UUID.randomUUID(),5,scope.actorId(),
+            com.fac.pos.sales.model.SaleLifecycle.Event.VERIFIED_SYNCED,UUID.randomUUID());
+        assertEquals(com.fac.pos.sales.model.SaleLifecycle.Phase.COMPLETE,lifecycle.append(ls,complete).state().phase());
+        assertTrue(lifecycle.append(ls,complete).duplicate());
+        assertTrue(sync.prepare(quote,sale,event,4).duplicate());
+        assertEquals(com.fac.pos.sales.model.SaleLifecycle.Phase.COMPLETE,
+            sync.prepare(quote,sale,event,4).phase());
+    }
+
+    @Test
+    void unknownSyncCreatesReconciliationWithoutAnotherIntent() {
+        var sale=bindQuote();
+        var j=journal(NOW);
+        var attempt=UUID.randomUUID();
+        j.append(quote,sale,start(0,attempt,24000));
+        j.append(quote,sale,outcome(1,attempt,SplitTenderJournal.Kind.CONFIRMED,24000L,UUID.randomUUID()));
+        j.seal(quote,sale,2);
+        var ls=new SaleLifecycleJournal.Scope(scope.merchantId(),scope.storeId(),scope.terminalId(),sale);
+        var lifecycle=new SaleLifecycleJournal(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        new TmsRecordingIntent(named,manager,Clock.fixed(NOW,ZoneOffset.UTC)).prepare(quote,sale,UUID.randomUUID());
+        lifecycle.append(ls,new SaleLifecycleJournal.Command(UUID.randomUUID(),1,scope.actorId(),
+            com.fac.pos.sales.model.SaleLifecycle.Event.VERIFIED_RECORDED,UUID.randomUUID()));
+        new FiscalReceiptIntent(named,manager,Clock.fixed(NOW,ZoneOffset.UTC)).prepare(quote,sale,UUID.randomUUID(),2);
+        lifecycle.append(ls,new SaleLifecycleJournal.Command(UUID.randomUUID(),3,scope.actorId(),
+            com.fac.pos.sales.model.SaleLifecycle.Event.VERIFIED_RECEIPT_ISSUED,UUID.randomUUID()));
+        var sync=new SaleSyncIntent(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        var event=UUID.randomUUID();
+        sync.prepare(quote,sale,event,4);
+        var unknown=UUID.randomUUID();
+        assertEquals(com.fac.pos.sales.model.SaleLifecycle.Phase.RECONCILIATION_REQUIRED,
+            sync.markUnknown(ls,scope.actorId(),unknown,5).state().phase());
+        assertTrue(sync.markUnknown(ls,scope.actorId(),unknown,5).duplicate());
+        assertTrue(sync.prepare(quote,sale,event,4).duplicate());
+        assertThrows(IllegalStateException.class,()->sync.prepare(quote,sale,UUID.randomUUID(),4));
+        assertEquals(1,jdbc.queryForObject("""
+            SELECT count(*) FROM pos_sale_reconciliation_cases c JOIN pos_sale_sync_outbox o
+                ON o.reconciliation_case_id=c.id WHERE c.sale_key_id=? AND c.reason_code='SYNC_UNCERTAIN'
+            """,Integer.class,sale));
+    }
+
+    @Test
     void concurrentStartsOnlyOneWins() throws Exception {
         UUID sale=bindQuote();
         var ready=new CountDownLatch(2);

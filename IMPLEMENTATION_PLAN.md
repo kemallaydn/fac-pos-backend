@@ -1,5 +1,8 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-036: V25 durable sale sync intent, completion and UNKNOWN reconciliation; CI and authorized transport/evidence OPEN.
+
+
 - [ ] POS-BE-035: V24 fiscal receipt intent and UNKNOWN reconciliation, CI and approved fiscal issuer contract OPEN.
 
 
