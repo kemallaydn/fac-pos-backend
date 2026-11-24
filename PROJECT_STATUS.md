@@ -1,5 +1,11 @@
 # FAC POS Backend | Project status
 
+## POS-BE-030: Dormant quote archive and reservation binding (2026-11-24)
+
+- V20 immutable canonical document archive and one-to-one reservation binding, scoped actor/digest composite FKs; current draft/version row lock and exact ordered identity/quantity check, expiration, digest and replay checks. No public API or active bean, no provider or payment authority. Separate quote IDs remain independent; actual single-sale admission and evidence verification OPEN.
+- PostgreSQL tests for expiry, draft changes, digest mismatch, immutability and two-writer race staged; exact-head CI NOT RUN. See `docs/SALE_QUOTE_ARCHIVE_V1.md`.
+
+
 ## POS-BE-029: Immutable canonical quote document (2026-11-24)
 
 - PROPOSED immutable scoped quote binds actor, merchant/store/terminal, draft/version, validity, explicit arithmetic policy, ordered priced lines and evidence references into server-computed versioned SHA-256. Totals derived by POS-BE-028. Half-open expiry and evidence horizon checks; no authority claimed from digest or reference UUID.

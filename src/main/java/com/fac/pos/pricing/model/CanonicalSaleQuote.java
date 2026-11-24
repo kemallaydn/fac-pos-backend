@@ -112,7 +112,8 @@ public final class CanonicalSaleQuote {
             && !now.isBefore(issuedAt) && now.isBefore(expiresAt);
     }
 
-    private String digestDocument() {
+    /** Fresh copy of the immutable V1 canonical representation. */
+    public byte[] canonicalBytes() {
         try {
             var bytes = new ByteArrayOutputStream();
             try (var out = new DataOutputStream(bytes)) {
@@ -144,9 +145,17 @@ public final class CanonicalSaleQuote {
                 }
                 amounts(out, calculated.total());
             }
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes.toByteArray()));
-        } catch (IOException | NoSuchAlgorithmException impossible) {
+            return bytes.toByteArray();
+        } catch (IOException impossible) {
             throw new IllegalStateException("Canonical quote encoding unavailable", impossible);
+        }
+    }
+
+    private String digestDocument() {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(canonicalBytes()));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 unavailable", impossible);
         }
     }
 
