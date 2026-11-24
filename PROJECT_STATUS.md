@@ -1,5 +1,9 @@
 # FAC POS Backend | Project status
 
+## POS-BE-051: Local financial decision status (2026-11-24)
+
+- Default-off OWNER/REFUND scoped GET for other requesters' archived request status, exact archived command validation, PENDING/EXPIRED/APPROVED/REJECTED from one DB observation, reauthorization and no-store. No provider status, approval action or payment movement. Integration, route and OpenAPI tests staged; exact-head CI NOT RUN. Mobile explicit status recovery pending.
+
 ## CI repair (2026-11-24)
 
 - #69 run 45417701672: Java compile passed, four OpenAPI parser errors; item refund tests passed. Reconstruct schema section from CI-green #64 and explicit new DTO schemas, restore anchored decimal regex and remove duplicated fragments. Regression test added. New head CI NOT RUN. Intermediate old heads remain uncorrected until rebased/merged; do not merge their failed runs.

@@ -552,9 +552,12 @@ class SplitTenderJournalIntegrationTest {
         var request=UUID.randomUUID();
         gate.request("quote-"+scope.actorId(),quote,sale,request,action);
         gate.request("owner-"+owner,quote,sale,UUID.randomUUID(),new FinancialActionApproval.Cancel(UUID.randomUUID(),0));
+        var expiredRequest=UUID.randomUUID();
         new FinancialActionApproval(named,manager,auth,Clock.fixed(now.minusSeconds(600),ZoneOffset.UTC))
-            .request("quote-"+scope.actorId(),quote,sale,UUID.randomUUID(),new FinancialActionApproval.Cancel(UUID.randomUUID(),0));
+            .request("quote-"+scope.actorId(),quote,sale,expiredRequest,new FinancialActionApproval.Cancel(UUID.randomUUID(),0));
         var review=new FinancialActionReviewService(auth,named,true);
+        assertEquals(FinancialActionReviewService.DecisionState.EXPIRED,
+            review.decisionStatus("owner-"+owner,scope.merchantId(),scope.storeId(),expiredRequest).state());
         var result=review.list("owner-"+owner,scope.merchantId(),scope.storeId(),0,20);
         assertEquals(1,result.entries().size());
         assertEquals(request,result.entries().getFirst().requestId());
@@ -563,6 +566,14 @@ class SplitTenderJournalIntegrationTest {
             ()->review.list("quote-"+scope.actorId(),scope.merchantId(),scope.storeId(),0,20));
         assertThrows(org.springframework.security.access.AccessDeniedException.class,
             ()->new FinancialActionReviewService(auth,named,false).list("owner-"+owner,scope.merchantId(),scope.storeId(),0,20));
+        assertEquals(FinancialActionReviewService.DecisionState.PENDING,
+            review.decisionStatus("owner-"+owner,scope.merchantId(),scope.storeId(),request).state());
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->new FinancialActionReviewService(auth,named,false).decisionStatus("owner-"+owner,scope.merchantId(),scope.storeId(),request));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->review.decisionStatus("quote-"+scope.actorId(),scope.merchantId(),scope.storeId(),request));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            ()->review.decisionStatus("owner-"+owner,scope.merchantId(),scope.storeId(),UUID.randomUUID()));
         var detail=review.detail("owner-"+owner,scope.merchantId(),scope.storeId(),request);
         assertEquals(request,detail.preview().requestId());
         assertTrue(detail.lines().isEmpty());
@@ -575,6 +586,11 @@ class SplitTenderJournalIntegrationTest {
         assertTrue(tx.execute(status->decisions.reject("owner-"+owner,scope.merchantId(),scope.storeId(),request)).duplicate());
         assertThrows(IllegalStateException.class,()->gate.approve("owner-"+owner,quote,sale,request,action));
         assertTrue(review.list("owner-"+owner,scope.merchantId(),scope.storeId(),0,20).entries().isEmpty());
+        var decision=review.decisionStatus("owner-"+owner,scope.merchantId(),scope.storeId(),request);
+        assertEquals(FinancialActionReviewService.DecisionState.REJECTED,decision.state());
+        assertEquals(request,decision.requestId());
+        assertEquals(scope.merchantId(),decision.merchantId());
+        assertEquals(scope.storeId(),decision.storeId());
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM pos_audit_events WHERE approval_reference=? AND action='FINANCIAL_ACTION_REJECTED'",
             Integer.class,request.toString()));
         assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM pos_local_sale_cancellations WHERE sale_key_id=?",Integer.class,sale));

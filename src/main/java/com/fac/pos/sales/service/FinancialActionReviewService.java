@@ -67,6 +67,23 @@ public class FinancialActionReviewService {
     }
     public record Rejected(UUID requestId,boolean duplicate) {}
 
+    public enum DecisionState {PENDING, EXPIRED, APPROVED, REJECTED}
+    public record DecisionStatus(UUID merchantId,UUID storeId,UUID requestId,DecisionState state) {}
+
+    /** Local decision journal only; APPROVED is never proof of payment or completed refund. */
+    public DecisionStatus decisionStatus(String identity,UUID merchant,UUID store,UUID requestId) {
+        if(!enabled)throw denied();
+        var actor=authorize(identity,merchant,store);
+        var row=load(parameters(merchant,store,requestId,actor.userId()));
+        render(merchant,store,row);
+        if((row.approved() && row.rejector()!=null) || row.now().isBefore(row.entry().requestedAt()))
+            throw unavailable();
+        var state=row.approved()?DecisionState.APPROVED:row.rejector()!=null?DecisionState.REJECTED:
+            !row.now().isBefore(row.entry().expiresAt())?DecisionState.EXPIRED:DecisionState.PENDING;
+        if(!actor.equals(authorize(identity,merchant,store)))throw denied();
+        return new DecisionStatus(merchant,store,requestId,state);
+    }
+
     public Detail detail(String identity,UUID merchant,UUID store,UUID requestId) {
         if(!enabled)throw denied();
         var actor=authorize(identity,merchant,store);

@@ -1,5 +1,9 @@
 # Legacy API contract inventory (source-derived draft)
 
+## POS-BE-051 (PROPOSED, default-off)
+
+GET `/api/v1/financial-actions/pending/{requestId}/status` with merchantId/storeId, verified JWT and OWNER + REFUND. Returns exact merchantId/storeId/requestId and state PENDING, EXPIRED, APPROVED or REJECTED. Only other requesters. Local decision evidence, never payment/refund completion. No mutation. See docs/FINANCIAL_DECISION_STATUS_V1.md.
+
 Source: kemallaydn/mobile-sales-new main @ 6e58d67e28e2383cfb5152a43b7ae5d874d92718. See [line-grounded inventory](contracts/legacy/OBSERVED_ENDPOINTS.md) and `com.fac.pos.integration.legacy.LegacyStatusInterpreter` for strict response status interpretation. Treat endpoint names and field checks as OBSERVED, not a complete or authorized server-side specification. Base URLs and embedded secrets intentionally excluded.
 
 | Client file | Method/path observed | Selected request data | Selected response check |

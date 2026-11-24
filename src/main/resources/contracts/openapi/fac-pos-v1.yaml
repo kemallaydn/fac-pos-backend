@@ -73,6 +73,29 @@ paths:
         '403': { description: Disabled or unauthorized. }
         '404': { description: Request unavailable in scope. }
         '409': { description: Not pending or inconsistent. }
+  /api/v1/financial-actions/pending/{requestId}/status:
+    get:
+      tags: [Financial Review]
+      operationId: getFinancialDecisionStatusV1
+      summary: Read scoped local financial request decision state
+      description: Default and production disabled. OWNER plus REFUND, other requester only. APPROVED is local admission, not payment or refund completion. No write or retry.
+      x-fac-feature-flag: fac.pos.sales.financial-review-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Local journal status, Cache-Control no-store.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FinancialDecisionStatus' }
+        '401': { description: Missing verified JWT. }
+        '403': { description: Disabled or unauthorized. }
+        '404': { description: Request unavailable in scope. }
+        '409': { description: Inconsistent stored request. }
   /api/v1/financial-actions/pending/{requestId}/reject:
     post:
       tags: [Financial Review]
@@ -708,6 +731,15 @@ components:
               stockCode: { type: string, maxLength: 128 }
               soldQuantity: { type: integer, minimum: 1, maximum: 100000 }
               requestedQuantity: { type: integer, minimum: 1, maximum: 100000 }
+    FinancialDecisionStatus:
+      type: object
+      additionalProperties: false
+      required: [merchantId, storeId, requestId, state]
+      properties:
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        requestId: { type: string, format: uuid }
+        state: { type: string, enum: [PENDING, EXPIRED, APPROVED, REJECTED] }
     FinancialRejection:
       type: object
       additionalProperties: false

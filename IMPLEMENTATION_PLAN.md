@@ -1,5 +1,7 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-051: Local financial decision status GET; CI and mobile explicit recovery pending.
+
 - [ ] POS-BE-050: Detail and separately gated rejection, immutable exclusive decision, audit; CI, mobile and public approval admission OPEN.
 
 
