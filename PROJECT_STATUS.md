@@ -1,5 +1,10 @@
 # FAC POS Backend | Project status
 
+## POS-BE-047: Local cancellation and VOID classification (2026-11-24)
+
+- V29 immutable zero-funded unsealed cancellation under shared reservation lock. Blocks new tender and seal; exact cancellation replay. Conservative classification distinguishes local cancellation, candidate VOID review, completed-sale refund review and reconciliation. No actual provider reversal or public endpoint. Unit/PostgreSQL tests staged; exact-head CI NOT RUN. Report status projection and authorized admission OPEN.
+
+
 ## POS-BE-046: Refund-aware report API (2026-11-24)
 
 - Separate GET `/api/v1/reports/day-sales-with-refunds`, same default-off flag and fresh VIEW_REPORTS checks, one shared snapshot, `{sales, refunds}` exact decimal contract. Original route unchanged. Missing/inconsistent refund projection fails closed. Unit/route/security tests staged; exact-head CI NOT RUN. Mobile and staging E2E pending.

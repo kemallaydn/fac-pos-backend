@@ -1,5 +1,8 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-047: Local cancellation marker and conservative VOID/refund classification; CI, actual provider entitlement/settlement contract, authorization and reporting status OPEN.
+
+
 - [ ] POS-BE-046: Compatible separate refund-aware report GET, scoped single snapshot, OpenAPI and tests; CI/mobile/E2E pending.
 
 

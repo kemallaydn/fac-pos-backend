@@ -528,6 +528,34 @@ class SplitTenderJournalIntegrationTest {
     }
 
     @Test
+    void localCancellationBlocksNewTenderAndIsExactlyReplayable() {
+        var sale=bindQuote();
+        var cancellation=UUID.randomUUID();
+        var local=new LocalSaleCancellation(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        assertFalse(local.cancel(quote,sale,cancellation,scope.actorId(),0).duplicate());
+        assertTrue(local.cancel(quote,sale,cancellation,scope.actorId(),0).duplicate());
+        assertThrows(IllegalStateException.class,()->local.cancel(quote,sale,UUID.randomUUID(),scope.actorId(),0));
+        assertThrows(IllegalStateException.class,()->journal(NOW).append(quote,sale,start(0,UUID.randomUUID(),12000)));
+        assertThrows(IllegalStateException.class,()->journal(NOW).seal(quote,sale,1));
+        assertEquals(0,journal(NOW).read(quote,sale).version());
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update(
+            "DELETE FROM pos_local_sale_cancellations WHERE sale_key_id=?",sale));
+    }
+
+    @Test
+    void localCancellationRejectsFundedAndOutstandingSales() {
+        var sale=bindQuote();
+        var tender=UUID.randomUUID();
+        var local=new LocalSaleCancellation(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        journal(NOW).append(quote,sale,start(0,tender,24000));
+        assertThrows(IllegalStateException.class,()->local.cancel(quote,sale,UUID.randomUUID(),scope.actorId(),1));
+        journal(NOW).append(quote,sale,outcome(1,tender,SplitTenderJournal.Kind.CONFIRMED,24000L,UUID.randomUUID()));
+        assertThrows(IllegalStateException.class,()->local.cancel(quote,sale,UUID.randomUUID(),scope.actorId(),2));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM pos_local_sale_cancellations WHERE sale_key_id=?",
+            Integer.class,sale));
+    }
+
+    @Test
     void concurrentStartsOnlyOneWins() throws Exception {
         UUID sale=bindQuote();
         var ready=new CountDownLatch(2);
