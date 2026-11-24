@@ -67,6 +67,7 @@ final class SaleLifecycleJournal {
             boolean split = lockReservation(scope);
             var rows = entries(scope);
             var state = replay(rows, split);
+            if (split) requireRecordingIntent(scope, rows);
             requireHistoricalIntent(scope, rows);
             return new Snapshot(rows.size(), state, false);
         }));
@@ -77,6 +78,12 @@ final class SaleLifecycleJournal {
         if (split && isPaymentEvent(command.event())) throw conflict();
         var rows = entries(scope);
         var current = replay(rows, split);
+        if (split) {
+            requireRecordingIntent(scope, rows);
+            if (command.event() == Event.START_RECORDING) {
+                requireIntentEvent(scope, command.eventId(), command.actorId());
+            }
+        }
         requireHistoricalIntent(scope, rows);
         // Lost acknowledgement: an exact historical replay can return current
         // status but never append another event or imply permission to dispatch.
@@ -177,6 +184,23 @@ final class SaleLifecycleJournal {
             current = current.advance(row.event());
         }
         return current;
+    }
+
+    private void requireRecordingIntent(Scope scope, List<Entry> rows) {
+        for (var row : rows) {
+            if (row.event() == Event.START_RECORDING) {
+                requireIntentEvent(scope, row.id(), row.actorId());
+            }
+        }
+    }
+
+    private void requireIntentEvent(Scope scope, UUID eventId, UUID actor) {
+        Integer count=sql.queryForObject("""
+            SELECT count(*) FROM pos_tms_recording_intents
+            WHERE sale_key_id=:sale AND merchant_id=:merchant AND store_id=:store
+              AND terminal_id=:terminal AND recording_event_id=:event AND actor_user_id=:actor
+            """,params(scope).addValue("event",eventId).addValue("actor",actor),Integer.class);
+        if (count==null || count!=1) throw conflict();
     }
 
     private static boolean isPaymentEvent(Event event) {

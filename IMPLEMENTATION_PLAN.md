@@ -1,5 +1,8 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-034: V23 durable TMS preparation/recording intent, one-shot journal transition and UNKNOWN reconciliation, exact-head CI and verified provider transport OPEN.
+
+
 - [ ] POS-BE-033: V22 dormant immutable funding seal and downstream-only lifecycle handoff. CI, independent proof admission, case resolution and provider dispatch OPEN.
 
 

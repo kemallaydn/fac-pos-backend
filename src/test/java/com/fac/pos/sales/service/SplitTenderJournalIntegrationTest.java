@@ -166,9 +166,27 @@ class SplitTenderJournalIntegrationTest {
         assertThrows(IllegalStateException.class,()->lifecycle.append(ls,
             new SaleLifecycleJournal.Command(UUID.randomUUID(),0,scope.actorId(),
                 com.fac.pos.sales.model.SaleLifecycle.Event.START_PAYMENT,null)));
-        assertEquals(com.fac.pos.sales.model.SaleLifecycle.Phase.RECORDING_IN_PROGRESS,
-            lifecycle.append(ls,startRecording).state().phase());
+        assertThrows(IllegalStateException.class,()->lifecycle.append(ls,startRecording));
+        var tms=new TmsRecordingIntent(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        var prepared=tms.prepare(quote,sale,startRecording.eventId());
+        assertFalse(prepared.duplicate());
+        assertEquals(com.fac.pos.sales.model.SaleLifecycle.Phase.RECORDING_IN_PROGRESS,prepared.phase());
+        assertTrue(tms.prepare(quote,sale,startRecording.eventId()).duplicate());
+        assertThrows(IllegalStateException.class,()->tms.prepare(quote,sale,UUID.randomUUID()));
         assertTrue(lifecycle.append(ls,startRecording).duplicate());
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM pos_tms_recording_intents WHERE sale_key_id=?",
+            Integer.class,sale));
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update(
+            "DELETE FROM pos_tms_recording_intents WHERE sale_key_id=?",sale));
+        var unknown=UUID.randomUUID();
+        assertEquals(com.fac.pos.sales.model.SaleLifecycle.Phase.RECONCILIATION_REQUIRED,
+            tms.markUnknown(ls,scope.actorId(),unknown,1).state().phase());
+        assertTrue(tms.markUnknown(ls,scope.actorId(),unknown,1).duplicate());
+        assertEquals(1,jdbc.queryForObject("""
+            SELECT count(*) FROM pos_sale_reconciliation_cases c JOIN pos_sale_sync_outbox o
+                ON o.reconciliation_case_id=c.id WHERE c.sale_key_id=? AND c.reason_code='TMS_UNCERTAIN'
+            """,Integer.class,sale));
+        assertTrue(tms.prepare(quote,sale,startRecording.eventId()).duplicate());
         assertTrue(journal(NOW.plusSeconds(300)).seal(quote,sale,4).duplicate());
         assertTrue(j.append(quote,sale,finalEvent).duplicate());
         assertThrows(IllegalStateException.class,()->j.append(quote,sale,start(4,UUID.randomUUID(),1)));

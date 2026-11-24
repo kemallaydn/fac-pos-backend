@@ -1,5 +1,11 @@
 # FAC POS Backend | Project status
 
+## POS-BE-034: Dormant TMS recording intent (2026-11-24)
+
+- V23 single-use immutable TMS intent with funding-seal/quote scope FK; atomically stores intent and START_RECORDING, blocks quote-bound direct start without matching intent. Exact replay returns current phase only; unknown marks existing reconciliation/outbox, never resubmits. No provider transport, credentials, worker or actual TMS contract claimed.
+- PostgreSQL handoff/replay/unknown tests staged; exact-head CI NOT RUN. See `docs/TMS_RECORDING_INTENT_V1.md`.
+
+
 ## POS-BE-033: Durable split funding handoff (2026-11-24)
 
 - V22 immutable scoped seal after exact durable funding, expected tender version and no OPEN case; no synthetic payment events. Quote-bound lifecycle cannot bypass seal, only downstream recording/receipt/sync permitted after seal. Exact replays remain read-only; old unbound lifecycle preserved.
