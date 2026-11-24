@@ -172,6 +172,7 @@ class IdentityLoginStarterContextTest {
             "GET /api/v1/terminals/eligible",
             "GET /api/v1/merchants/{merchantId}/operators",
             "GET /api/v1/merchants/{merchantId}/audit-events",
+            "GET /api/v1/reconciliation/open-cases",
             "GET /api/v1/identity-drafts/{id}",
             "GET /api/v1/identity-drafts/recent",
             "GET /api/v1/identity-drafts",
@@ -719,6 +720,22 @@ class IdentityLoginStarterContextTest {
                     "email", email,
                     "password", "wrong-password-no-identity"))))
             .andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void reconciliationReviewIsClosedByDefaultAndCannotBeMutated() throws Exception {
+        String uri = "/api/v1/reconciliation/open-cases";
+        String merchant = UUID.randomUUID().toString(), store = UUID.randomUUID().toString();
+        mvc.perform(get(uri).param("merchantId", merchant).param("storeId", store)
+                .header("X-Identity-Id", "forged"))
+            .andExpect(status().isUnauthorized());
+        String jwt = activeToken("review-off-" + UUID.randomUUID());
+        mvc.perform(get(uri).param("merchantId", merchant).param("storeId", store)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt))
+            .andExpect(status().isForbidden());
+        mvc.perform(post(uri).header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt)
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isForbidden());
     }
 
     @Test

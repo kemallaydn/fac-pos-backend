@@ -24,6 +24,29 @@ tags:
   - name: Owner Audit
     description: OWNER-only nonfinancial staff and trusted-terminal lifecycle audit history.
 paths:
+  /api/v1/reconciliation/open-cases:
+    get:
+      tags: [Reconciliation Review]
+      operationId: listOpenReconciliationCasesV1
+      summary: Read-only authorized store reconciliation metadata
+      description: Default disabled and production disabled. VIEW_REPORTS required. No provider lookup or financial mutation.
+      x-fac-feature-flag: fac.pos.sales.reconciliation-review-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, maximum: 1000, default: 0 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: Scoped open case metadata; Cache-Control no-store. Not a snapshot.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReconciliationReviewPage' }
+        '400': { description: Invalid page or scope. }
+        '401': { description: Missing verified JWT. }
+        '403': { description: Disabled or unauthorized. }
   /api/v1/system/ping:
     get:
       tags: [System]
@@ -453,6 +476,30 @@ components:
       bearerFormat: JWT
       description: identity-login 1.0.0 access token; token and session are validated server-side.
   schemas:
+    ReconciliationReviewPage:
+      type: object
+      additionalProperties: false
+      required: [merchantId, storeId, page, hasNext, entries]
+      properties:
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        page: { type: integer, minimum: 0, maximum: 1000 }
+        hasNext: { type: boolean }
+        entries:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [caseId, reason, status, openedAt]
+            properties:
+              caseId: { type: string, format: uuid }
+              reason:
+                type: string
+                enum: [PAYMENT_UNCERTAIN, TMS_UNCERTAIN, TMS_REJECTED, LOCAL_ACK_LOST, DEVICE_RECOVERY,
+                  RECEIPT_UNCERTAIN, RECEIPT_REJECTED, SYNC_UNCERTAIN, SYNC_REJECTED]
+              status: { type: string, const: OPEN }
+              openedAt: { type: string, format: date-time }
     OwnerAuditHistoryResponse:
       type: object
       additionalProperties: false

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fac.pos.system.SystemController;
+import com.fac.pos.synchronization.controller.ReconciliationReviewController;
 import com.fac.pos.catalog.controller.CatalogLookupController;
 import com.fac.pos.drafts.controller.IdentityDraftController;
 import com.fac.pos.authorization.controller.OperatorRosterController;
@@ -56,12 +57,13 @@ class OpenApiV1ContractTest {
             "/api/v1/catalog/items/lookup", "/api/v1/terminals/eligible",
             "/api/v1/merchants/{merchantId}/operators",
             "/api/v1/merchants/{merchantId}/audit-events",
+            "/api/v1/reconciliation/open-cases",
             "/api/v1/identity-drafts", "/api/v1/identity-drafts/{id}",
             "/api/v1/identity-drafts/recent"), paths.keySet());
         for (String path : Set.of("/api/v1/system/ping", "/api/v1/auth/me", "/api/v1/auth/context",
                 "/api/v1/catalog/items/lookup", "/api/v1/terminals/eligible",
                 "/api/v1/merchants/{merchantId}/operators",
-                "/api/v1/merchants/{merchantId}/audit-events")) {
+                "/api/v1/merchants/{merchantId}/audit-events", "/api/v1/reconciliation/open-cases")) {
             Map<?, ?> operations = map(paths.get(path));
             assertEquals(Set.of("get"), operations.keySet());
             assertTrue(map(map(operations.get("get")).get("responses")).containsKey("200"));
@@ -170,7 +172,13 @@ class OpenApiV1ContractTest {
             "POST maps directly to the controller root, without a subpath");
         assertEquals(draftGet.value()[0], draftUpdate.value()[0],
             "GET and PUT must address the same versioned draft resource");
+        RequestMapping reviewRoot = ReconciliationReviewController.class.getAnnotation(RequestMapping.class);
+        GetMapping reviewList = ReconciliationReviewController.class.getMethod("list", Authentication.class,
+            UUID.class, UUID.class, int.class, int.class).getAnnotation(GetMapping.class);
+        assertNotNull(reviewRoot);
+        assertNotNull(reviewList);
         Set<String> annotatedRoutes = Set.of(
+            reviewRoot.value()[0] + reviewList.value()[0],
             systemRoot.value()[0] + ping.value()[0],
             authRoot.value()[0] + me.value()[0],
             contextRoot.value()[0] + context.value()[0],
