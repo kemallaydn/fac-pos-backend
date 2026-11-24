@@ -1,5 +1,11 @@
 # FAC POS Backend | Project status
 
+## POS-BE-043: Durable item allocation in refund journal (2026-11-24)
+
+- V27 immutable original line quantities and net/tax/gross attached to exact monetary START. Unified reservation lock, derived amount and allocation insert in same transaction, exact selection replay and deterministic reconstruction; first history selects MONEY or ITEM and rejects mixing. Historical UNKNOWN review still blocks new starts.
+- PostgreSQL tests staged; exact-head CI NOT RUN. No stock/fiscal/provider action, production grants or authorization. See `docs/ITEM_REFUND_JOURNAL_V1.md`.
+
+
 ## POS-BE-042: Proposed item-aware refund allocation (2026-11-24)
 
 - Immutable original quote line ordinal/quantity selection; cumulative original rounded tax distribution, exact full-line conservation, quantity holds for in-flight/unknown, releases only verified zero decline; wraps monetary per-tender cap. No client-provided price or tax. Unit tests staged; exact-head CI NOT RUN.

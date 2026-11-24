@@ -387,6 +387,59 @@ class SplitTenderJournalIntegrationTest {
     }
 
     @Test
+    void itemRefundSharesMonetaryJournalAndReplaysExactAllocation() {
+        var tenderId=UUID.randomUUID();
+        var sale=completedSaleForRefund(tenderId);
+        var r=new RefundJournal(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        var refund=UUID.randomUUID();
+        var event=UUID.randomUUID();
+        var selection=new com.fac.pos.refund.model.ItemRefundLedger.Selection(0,1);
+        var start=new RefundJournal.ItemStart(event,0,scope.actorId(),refund,tenderId,List.of(selection));
+        var first=r.startItems(quote,sale,start);
+        assertEquals(12000,first.ledger().unallocatedMinor());
+        assertEquals(1,first.itemLedger().remainingQuantity(0));
+        assertTrue(r.startItems(quote,sale,start).duplicate());
+        assertThrows(IllegalStateException.class,()->r.startItems(quote,sale,
+            new RefundJournal.ItemStart(event,0,scope.actorId(),refund,tenderId,
+                List.of(new com.fac.pos.refund.model.ItemRefundLedger.Selection(0,2)))));
+        assertThrows(IllegalStateException.class,()->r.append(quote,sale,
+            new RefundJournal.Command(event,0,scope.actorId(),refund,tenderId,RefundJournal.Kind.START,12000L,null)));
+        var confirmed=r.append(quote,sale,new RefundJournal.Command(UUID.randomUUID(),1,scope.actorId(),refund,tenderId,
+            RefundJournal.Kind.CONFIRMED,12000L,UUID.randomUUID()));
+        assertEquals(new Amounts(10000,2000,12000),confirmed.itemLedger().confirmedAmounts());
+        var restart=new RefundJournal(named,manager,Clock.fixed(NOW.plusSeconds(300),ZoneOffset.UTC));
+        assertEquals(confirmed.itemLedger().confirmedAmounts(),restart.read(quote,sale).itemLedger().confirmedAmounts());
+        assertThrows(IllegalStateException.class,()->restart.append(quote,sale,
+            new RefundJournal.Command(UUID.randomUUID(),2,scope.actorId(),UUID.randomUUID(),tenderId,RefundJournal.Kind.START,1L,null)));
+        assertThrows(IllegalStateException.class,()->restart.startItems(quote,sale,
+            new RefundJournal.ItemStart(UUID.randomUUID(),2,scope.actorId(),UUID.randomUUID(),tenderId,
+                List.of(new com.fac.pos.refund.model.ItemRefundLedger.Selection(0,2)))));
+        var second=restart.startItems(quote,sale,new RefundJournal.ItemStart(UUID.randomUUID(),2,scope.actorId(),
+            UUID.randomUUID(),tenderId,List.of(selection)));
+        assertEquals(0,second.itemLedger().remainingQuantity(0));
+        assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM pos_refund_item_allocations WHERE sale_key_id=?",
+            Integer.class,sale));
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update(
+            "DELETE FROM pos_refund_item_allocations WHERE sale_key_id=?",sale));
+    }
+
+    @Test
+    void monetaryHistoryCannotBeReinterpretedAsItemHistory() {
+        var tenderId=UUID.randomUUID();
+        var sale=completedSaleForRefund(tenderId);
+        var r=new RefundJournal(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        var refund=UUID.randomUUID();
+        r.append(quote,sale,new RefundJournal.Command(UUID.randomUUID(),0,scope.actorId(),refund,tenderId,
+            RefundJournal.Kind.START,100L,null));
+        r.append(quote,sale,new RefundJournal.Command(UUID.randomUUID(),1,scope.actorId(),refund,tenderId,
+            RefundJournal.Kind.CONFIRMED,100L,UUID.randomUUID()));
+        assertThrows(IllegalStateException.class,()->r.startItems(quote,sale,
+            new RefundJournal.ItemStart(UUID.randomUUID(),2,scope.actorId(),UUID.randomUUID(),tenderId,
+                List.of(new com.fac.pos.refund.model.ItemRefundLedger.Selection(0,1)))));
+        assertNull(r.read(quote,sale).itemLedger());
+    }
+
+    @Test
     void concurrentRefundStartsSerializeOnOriginalSale() throws Exception {
         var attempt=UUID.randomUUID();
         var sale=completedSaleForRefund(attempt);

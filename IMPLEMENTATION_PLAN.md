@@ -1,5 +1,8 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-043: V27 unified item-aware refund journal and immutable allocation replay. CI, approved tax policy, multi-tender and external authority OPEN.
+
+
 - [ ] POS-BE-042: PROPOSED item-aware refund calculation, quantity capacity and original rounded tax conservation. CI and atomic integration with V26 refund journal OPEN.
 
 
