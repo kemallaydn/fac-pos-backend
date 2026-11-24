@@ -1,5 +1,8 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-041: V26 scoped immutable refund event/review journal, serialized replay and capacity. CI, independent evidence/authority, review resolution and fiscal/stock/report policy OPEN.
+
+
 - [ ] POS-BE-040: PROPOSED per-original-tender refund capacity model; exact-head CI, durable authorization/reconciliation and fiscal/item/void policy OPEN.
 
 

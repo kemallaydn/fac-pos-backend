@@ -104,10 +104,10 @@ class ProductionMigrationBoundaryIntegrationTest {
 
     @Test
     void productionProfileStartsOnlyAgainstAlreadyMigratedSchema() {
-        // V25 adds the dormant sale synchronization intent.
+        // V26 adds the dormant refund event and review journal.
         // Production must run it with the separate migrator identity, never
         // through the restricted runtime application account.
-        assertEquals(25, jdbc.queryForObject("""
+        assertEquals(26, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
             """, Integer.class));

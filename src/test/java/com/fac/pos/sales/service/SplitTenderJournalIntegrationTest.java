@@ -333,6 +333,84 @@ class SplitTenderJournalIntegrationTest {
         assertEquals(0L,other.unboundReservationCount());
     }
 
+    private UUID completedSaleForRefund(UUID attempt) {
+        var sale=bindQuote();
+        var j=journal(NOW);
+        j.append(quote,sale,start(0,attempt,24000));
+        j.append(quote,sale,outcome(1,attempt,SplitTenderJournal.Kind.CONFIRMED,24000L,UUID.randomUUID()));
+        j.seal(quote,sale,2);
+        var ls=new SaleLifecycleJournal.Scope(scope.merchantId(),scope.storeId(),scope.terminalId(),sale);
+        var lifecycle=new SaleLifecycleJournal(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        new TmsRecordingIntent(named,manager,Clock.fixed(NOW,ZoneOffset.UTC)).prepare(quote,sale,UUID.randomUUID());
+        lifecycle.append(ls,new SaleLifecycleJournal.Command(UUID.randomUUID(),1,scope.actorId(),
+            com.fac.pos.sales.model.SaleLifecycle.Event.VERIFIED_RECORDED,UUID.randomUUID()));
+        new FiscalReceiptIntent(named,manager,Clock.fixed(NOW,ZoneOffset.UTC)).prepare(quote,sale,UUID.randomUUID(),2);
+        lifecycle.append(ls,new SaleLifecycleJournal.Command(UUID.randomUUID(),3,scope.actorId(),
+            com.fac.pos.sales.model.SaleLifecycle.Event.VERIFIED_RECEIPT_ISSUED,UUID.randomUUID()));
+        new SaleSyncIntent(named,manager,Clock.fixed(NOW,ZoneOffset.UTC)).prepare(quote,sale,UUID.randomUUID(),4);
+        lifecycle.append(ls,new SaleLifecycleJournal.Command(UUID.randomUUID(),5,scope.actorId(),
+            com.fac.pos.sales.model.SaleLifecycle.Event.VERIFIED_SYNCED,UUID.randomUUID()));
+        return sale;
+    }
+
+    @Test
+    void refundJournalReplayAndUnknownReviewAreDurableAndSeparate() {
+        var attempt=UUID.randomUUID();
+        var sale=completedSaleForRefund(attempt);
+        var r=new RefundJournal(named,manager,Clock.fixed(NOW.plusSeconds(300),ZoneOffset.UTC));
+        var refund=UUID.randomUUID();
+        var begin=new RefundJournal.Command(UUID.randomUUID(),0,scope.actorId(),refund,attempt,
+            RefundJournal.Kind.START,10000L,null);
+        assertEquals(14000,r.append(quote,sale,begin).ledger().unallocatedMinor());
+        assertTrue(r.append(quote,sale,begin).duplicate());
+        var uncertain=new RefundJournal.Command(UUID.randomUUID(),1,scope.actorId(),refund,attempt,
+            RefundJournal.Kind.UNKNOWN,null,null);
+        assertTrue(r.append(quote,sale,uncertain).reviewRequired());
+        var restarted=new RefundJournal(named,manager,Clock.fixed(NOW.plusSeconds(600),ZoneOffset.UTC));
+        assertTrue(restarted.read(quote,sale).reviewRequired());
+        assertTrue(restarted.append(quote,sale,uncertain).duplicate());
+        var confirmed=new RefundJournal.Command(UUID.randomUUID(),2,scope.actorId(),refund,attempt,
+            RefundJournal.Kind.CONFIRMED,10000L,UUID.randomUUID());
+        assertEquals(10000,restarted.append(quote,sale,confirmed).ledger().confirmedRefundMinor());
+        assertTrue(restarted.read(quote,sale).reviewRequired());
+        assertThrows(IllegalStateException.class,()->r.append(quote,sale,
+            new RefundJournal.Command(UUID.randomUUID(),3,scope.actorId(),UUID.randomUUID(),attempt,
+                RefundJournal.Kind.START,1L,null)));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM pos_refund_review_intents WHERE sale_key_id=?",
+            Integer.class,sale));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM pos_sale_reconciliation_cases WHERE sale_key_id=?",
+            Integer.class,sale));
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update(
+            "DELETE FROM pos_refund_events WHERE sale_key_id=?",sale));
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update(
+            "DELETE FROM pos_refund_review_intents WHERE sale_key_id=?",sale));
+    }
+
+    @Test
+    void concurrentRefundStartsSerializeOnOriginalSale() throws Exception {
+        var attempt=UUID.randomUUID();
+        var sale=completedSaleForRefund(attempt);
+        var r=new RefundJournal(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        var ready=new CountDownLatch(2);
+        var go=new CountDownLatch(1);
+        Callable<Boolean> task=()->{
+            ready.countDown();
+            if(!go.await(10,TimeUnit.SECONDS))throw new IllegalStateException("start timeout");
+            try {
+                r.append(quote,sale,new RefundJournal.Command(UUID.randomUUID(),0,scope.actorId(),
+                    UUID.randomUUID(),attempt,RefundJournal.Kind.START,20000L,null));
+                return true;
+            } catch(IllegalStateException expected){return false;}
+        };
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var a=pool.submit(task);var b=pool.submit(task);
+            assertTrue(ready.await(10,TimeUnit.SECONDS));go.countDown();
+            assertNotEquals(a.get(20,TimeUnit.SECONDS),b.get(20,TimeUnit.SECONDS));
+        }
+        assertEquals(1,r.read(quote,sale).version());
+        assertEquals(4000,r.read(quote,sale).ledger().unallocatedMinor());
+    }
+
     @Test
     void concurrentStartsOnlyOneWins() throws Exception {
         UUID sale=bindQuote();

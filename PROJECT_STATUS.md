@@ -1,5 +1,11 @@
 # FAC POS Backend | Project status
 
+## POS-BE-041: Dormant refund event journal (2026-11-24)
+
+- V26 append-only scoped refund history references original confirmed tender event; reuses shared reservation lock, reconstructs original quote/funding/lifecycle, exact command replay and version checks. UNKNOWN atomically creates separate immutable refund review intent; historical review blocks new refunds even after observed resolution pending approved review policy.
+- PostgreSQL integration tests staged; exact-head CI NOT RUN. No provider calls, runtime grants, authorization, review worker or fiscal/report adjustment. See `docs/REFUND_JOURNAL_V1.md`.
+
+
 ## POS-BE-040: Proposed monetary refund ledger (2026-11-24)
 
 - Immutable original-sale/confirmed-tender linked partial refunds, exact currency and per-tender caps, outstanding hold, UNKNOWN blocks any subsequent refund, exact amount/zero decline, attempt/evidence reuse guard. Completed modeled sale without open case required at initial admission. No void, item return, credit note, provider or persistence.
