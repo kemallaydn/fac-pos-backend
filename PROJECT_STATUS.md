@@ -1,5 +1,11 @@
 # FAC POS Backend | Project status
 
+## POS-BE-037: Reservation-day sales summary model (2026-11-24)
+
+- PROPOSED pure scoped cohort calculation, explicit local day/zone and as-of instant, currency-separated completed net/tax/gross and cash/card; pending and reconciliation confirmed amounts separate from completed totals, unresolved requested amounts never counted as confirmed. Duplicate/scope/overflow rejection.
+- Unit tests staged; exact-head CI NOT RUN. No DB snapshot reader, endpoint, fiscal closure or settlement. See `docs/DAY_SALES_SUMMARY_V1.md`.
+
+
 ## POS-BE-036: Dormant durable sale sync intent (2026-11-24)
 
 - V25 immutable one-per-sale sync intent; exact quote and verified receipt prerequisite, atomic START_SYNC, direct-start guard and replay. Verified sync transition completes modeled lifecycle; UNKNOWN creates reconciliation/outbox, no resend. No real sync transport or authority.

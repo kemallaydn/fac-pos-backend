@@ -1,5 +1,8 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-037: PROPOSED scoped day cohort summary; CI, consistent DB projection, authorized reporting API and provider reconciliation OPEN.
+
+
 - [ ] POS-BE-036: V25 durable sale sync intent, completion and UNKNOWN reconciliation; CI and authorized transport/evidence OPEN.
 
 
