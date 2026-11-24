@@ -104,10 +104,10 @@ class ProductionMigrationBoundaryIntegrationTest {
 
     @Test
     void productionProfileStartsOnlyAgainstAlreadyMigratedSchema() {
-        // V17 is the OWNER audit timestamp+UUID keyset index migration.
+        // V18 adds the dormant append-only sale lifecycle event journal.
         // Production must run it with the separate migrator identity, never
         // through the restricted runtime application account.
-        assertEquals(17, jdbc.queryForObject("""
+        assertEquals(18, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
             """, Integer.class));

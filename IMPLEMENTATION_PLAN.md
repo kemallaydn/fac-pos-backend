@@ -1,5 +1,11 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-025: V18 dormant append-only sale lifecycle journal with scoped reservation lock, versioned event replay, idempotency, PostgreSQL tests. Exact-head CI, evidence admission, approved runtime grants and outbox integration remain OPEN.
+
+
+- [ ] POS-BE-024: Immutable sale lifecycle model (PROPOSED), distinct payment/recording/receipt/sync with fail-closed UNKNOWN; domain tests staged. Exact-head CI, durable persistence and trusted provider evidence remain OPEN.
+
+
 - [ ] POS-BE-023: Paired timestamp+UUID cursor for caller-owned UNPRICED history, unchanged response shape, PostgreSQL scope/tie-break tests. Exact-head CI pending; mobile POS-MOB-023 dependent. No financial API.
 
 
