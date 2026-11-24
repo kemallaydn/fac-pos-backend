@@ -104,10 +104,10 @@ class ProductionMigrationBoundaryIntegrationTest {
 
     @Test
     void productionProfileStartsOnlyAgainstAlreadyMigratedSchema() {
-        // V23 adds the dormant TMS recording intent.
+        // V24 adds the dormant fiscal receipt intent.
         // Production must run it with the separate migrator identity, never
         // through the restricted runtime application account.
-        assertEquals(23, jdbc.queryForObject("""
+        assertEquals(24, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
             """, Integer.class));

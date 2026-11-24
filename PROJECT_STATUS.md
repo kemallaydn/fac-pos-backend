@@ -1,5 +1,11 @@
 # FAC POS Backend | Project status
 
+## POS-BE-035: Dormant fiscal receipt preparation (2026-11-24)
+
+- V24 immutable one-per-sale receipt intent, requires recorded TMS sale and matching canonical funded quote; atomically persists intent/START_RECEIPT, blocks direct bypass, exact replay and UNKNOWN reconciliation. No actual printer, fiscal issuer or tax certification.
+- PostgreSQL tests staged; exact-head CI NOT RUN. See `docs/FISCAL_RECEIPT_INTENT_V1.md`.
+
+
 ## POS-BE-034: Dormant TMS recording intent (2026-11-24)
 
 - V23 single-use immutable TMS intent with funding-seal/quote scope FK; atomically stores intent and START_RECORDING, blocks quote-bound direct start without matching intent. Exact replay returns current phase only; unknown marks existing reconciliation/outbox, never resubmits. No provider transport, credentials, worker or actual TMS contract claimed.

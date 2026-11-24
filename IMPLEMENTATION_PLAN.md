@@ -1,5 +1,8 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-035: V24 fiscal receipt intent and UNKNOWN reconciliation, CI and approved fiscal issuer contract OPEN.
+
+
 - [ ] POS-BE-034: V23 durable TMS preparation/recording intent, one-shot journal transition and UNKNOWN reconciliation, exact-head CI and verified provider transport OPEN.
 
 

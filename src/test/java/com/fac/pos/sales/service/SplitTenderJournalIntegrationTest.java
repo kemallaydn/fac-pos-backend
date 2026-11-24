@@ -195,6 +195,44 @@ class SplitTenderJournalIntegrationTest {
     }
 
     @Test
+    void fiscalReceiptRequiresRecordedSaleAndOneDurableIntent() {
+        var sale=bindQuote();
+        var j=journal(NOW);
+        var attempt=UUID.randomUUID();
+        j.append(quote,sale,start(0,attempt,24000));
+        j.append(quote,sale,outcome(1,attempt,SplitTenderJournal.Kind.CONFIRMED,24000L,UUID.randomUUID()));
+        j.seal(quote,sale,2);
+        var ls=new SaleLifecycleJournal.Scope(scope.merchantId(),scope.storeId(),scope.terminalId(),sale);
+        var lifecycle=new SaleLifecycleJournal(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        var tms=new TmsRecordingIntent(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        var receipt=new FiscalReceiptIntent(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        var event=UUID.randomUUID();
+        assertThrows(IllegalStateException.class,()->receipt.prepare(quote,sale,event,2));
+        tms.prepare(quote,sale,UUID.randomUUID());
+        assertThrows(IllegalStateException.class,()->receipt.prepare(quote,sale,event,2));
+        lifecycle.append(ls,new SaleLifecycleJournal.Command(UUID.randomUUID(),1,scope.actorId(),
+            com.fac.pos.sales.model.SaleLifecycle.Event.VERIFIED_RECORDED,UUID.randomUUID()));
+        assertThrows(IllegalStateException.class,()->lifecycle.append(ls,
+            new SaleLifecycleJournal.Command(event,2,scope.actorId(),
+                com.fac.pos.sales.model.SaleLifecycle.Event.START_RECEIPT,null)));
+        assertFalse(receipt.prepare(quote,sale,event,2).duplicate());
+        assertTrue(receipt.prepare(quote,sale,event,2).duplicate());
+        assertThrows(IllegalStateException.class,()->receipt.prepare(quote,sale,UUID.randomUUID(),2));
+        assertThrows(IllegalStateException.class,()->receipt.prepare(quote,sale,event,3));
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update(
+            "DELETE FROM pos_fiscal_receipt_intents WHERE sale_key_id=?",sale));
+        var unknown=UUID.randomUUID();
+        assertEquals(com.fac.pos.sales.model.SaleLifecycle.Phase.RECONCILIATION_REQUIRED,
+            receipt.markUnknown(ls,scope.actorId(),unknown,3).state().phase());
+        assertTrue(receipt.markUnknown(ls,scope.actorId(),unknown,3).duplicate());
+        assertTrue(receipt.prepare(quote,sale,event,2).duplicate());
+        assertEquals(1,jdbc.queryForObject("""
+            SELECT count(*) FROM pos_sale_reconciliation_cases c JOIN pos_sale_sync_outbox o
+                ON o.reconciliation_case_id=c.id WHERE c.sale_key_id=? AND c.reason_code='RECEIPT_UNCERTAIN'
+            """,Integer.class,sale));
+    }
+
+    @Test
     void concurrentStartsOnlyOneWins() throws Exception {
         UUID sale=bindQuote();
         var ready=new CountDownLatch(2);
