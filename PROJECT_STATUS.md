@@ -1,5 +1,11 @@
 # FAC POS Backend | Project status
 
+## POS-BE-028: Explicit minor-unit/tax calculation model (2026-11-24)
+
+- PROPOSED pure integer minor-unit calculation with explicit currency/scale, tax included/excluded, basis points and per-line rounding. Checked arithmetic, mixed-currency rejection, no provider or API wiring. Whole-unit quantities only; discounts/weight, stock, authoritative fiscal policy, expiry and quote admission OPEN.
+- JUnit fixed examples, rounding, bounds and invariant tests staged; exact-head CI NOT RUN. See `docs/QUOTE_AMOUNT_CALCULATOR_V1.md`. No price authority inferred from PMS catalog.
+
+
 ## POS-BE-027: Read-only reconciliation review (2026-11-24)
 
 - Added default-off, production-off GET /api/v1/reconciliation/open-cases with independent review flag, verified JWT, current VIEW_REPORTS permission and bounded store-scoped OPEN metadata. No sale key/provider/actor identity, no mutation, no provider I/O. OpenAPI and actual route gate updated; default-deny JWT and unit tests staged.

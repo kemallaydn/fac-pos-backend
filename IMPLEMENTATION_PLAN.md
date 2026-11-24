@@ -1,5 +1,8 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-028: PROPOSED pure minor-unit calculation, explicit tax treatment and rounding, overflow/bounds tests. CI and authoritative pricing/stock/quote policies remain OPEN.
+
+
 - [ ] POS-BE-027: Default-off read-only store reconciliation review, JWT + VIEW_REPORTS and strict metadata projection; no payment/resolve endpoint. CI and enabled staging validation pending.
 
 
