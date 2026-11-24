@@ -528,6 +528,32 @@ class SplitTenderJournalIntegrationTest {
     }
 
     @Test
+    void saleRecoveryMetadataIsScopedAndNeverTreatsAbsenceAsNoCharge() {
+        var sale=bindQuote();
+        UUID client=jdbc.queryForObject("SELECT client_transaction_id FROM pos_sale_idempotency_keys WHERE id=?",UUID.class,sale);
+        var auth=org.mockito.Mockito.mock(com.fac.pos.authorization.service.PosAuthorizationService.class);
+        var authorized=new com.fac.pos.authorization.service.PosAuthorizationService.AuthorizedStore(
+            scope.actorId(),scope.merchantId(),scope.storeId(),com.fac.pos.authorization.entity.MerchantRole.MANAGER);
+        org.mockito.Mockito.when(auth.requireStorePermission("manager",scope.merchantId(),scope.storeId(),
+            com.fac.pos.authorization.service.PosPermission.VIEW_REPORTS)).thenReturn(authorized);
+        var service=new SaleRecoveryStatusService(auth,named,true);
+        var result=service.status("manager",scope.merchantId(),scope.storeId(),scope.terminalId(),client);
+        assertEquals(client,result.clientTransactionId());
+        assertTrue(result.quoteBound());
+        assertFalse(result.tenderJournalPresent());
+        assertFalse(result.lifecycleJournalPresent());
+        assertFalse(result.localCancellationRecorded());
+        assertFalse(result.openReconciliation());
+        var missing=assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            ()->service.status("manager",scope.merchantId(),scope.storeId(),UUID.randomUUID(),client));
+        assertEquals(404,missing.getStatusCode().value());
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->new SaleRecoveryStatusService(auth,named,false).status("manager",scope.merchantId(),scope.storeId(),scope.terminalId(),client));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->service.status("other",scope.merchantId(),scope.storeId(),scope.terminalId(),client));
+    }
+
+    @Test
     void financialReviewListsOnlyOtherPendingUnexpiredRequests() {
         var sale=bindQuote();
         var owner=UUID.randomUUID();

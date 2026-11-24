@@ -28,6 +28,29 @@ tags:
   - name: Financial Review
     description: Default-off read-only request previews, no approval authority.
 paths:
+  /api/v1/sale-recovery/status:
+    get:
+      tags: [Financial Review]
+      operationId: getSaleRecoveryStatusV1
+      summary: Scoped sale recovery journal metadata
+      description: Default and production disabled. OWNER or MANAGER with VIEW_REPORTS. Exact merchant/store/terminal/client transaction scope. Missing local reservation is not proof of no charge. No provider lookup, retry or release.
+      x-fac-feature-flag: fac.pos.sales.recovery-status-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: terminalId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: clientTransactionId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Scoped local metadata, no-store; never payment or retry authority.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SaleRecoveryStatus' }
+        '401': { description: Missing verified JWT. }
+        '403': { description: Disabled or unauthorized. }
+        '404': { description: No matching local reservation in scope; outcome unknown. }
   /api/v1/financial-actions/history:
     get:
       tags: [Financial Review]
@@ -755,6 +778,20 @@ components:
               stockCode: { type: string, maxLength: 128 }
               soldQuantity: { type: integer, minimum: 1, maximum: 100000 }
               requestedQuantity: { type: integer, minimum: 1, maximum: 100000 }
+    SaleRecoveryStatus:
+      type: object
+      additionalProperties: false
+      required: [merchantId, storeId, terminalId, clientTransactionId, quoteBound, tenderJournalPresent, lifecycleJournalPresent, localCancellationRecorded, openReconciliation]
+      properties:
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        terminalId: { type: string, format: uuid }
+        clientTransactionId: { type: string, format: uuid }
+        quoteBound: { type: boolean }
+        tenderJournalPresent: { type: boolean }
+        lifecycleJournalPresent: { type: boolean }
+        localCancellationRecorded: { type: boolean }
+        openReconciliation: { type: boolean }
     FinancialDecisionHistoryPage:
       type: object
       additionalProperties: false

@@ -22,6 +22,7 @@ class FinancialSafetyDefaultsTest {
         "fac.pos.security.evidence-db-role-preflight-enabled",
         "fac.pos.sales.reservation-enabled",
         "fac.pos.sales.reconciliation-enabled",
+        "fac.pos.sales.recovery-status-enabled",
         "fac.pos.sales.reconciliation-review-enabled",
         "fac.pos.sales.day-report-enabled",
         "fac.pos.sales.financial-review-enabled",

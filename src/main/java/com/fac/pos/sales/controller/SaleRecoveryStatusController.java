@@ -1,0 +1,29 @@
+package com.fac.pos.sales.controller;
+
+import com.fac.pos.identity.adapter.CurrentPosIdentity;
+import com.fac.pos.sales.service.SaleRecoveryStatusService;
+import java.util.UUID;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/v1/sale-recovery")
+public class SaleRecoveryStatusController {
+    private final CurrentPosIdentity identity;
+    private final SaleRecoveryStatusService service;
+    public SaleRecoveryStatusController(CurrentPosIdentity identity,SaleRecoveryStatusService service) {
+        this.identity=identity;this.service=service;
+    }
+    @GetMapping("/status")
+    public ResponseEntity<SaleRecoveryStatusService.Status> status(Authentication authentication,
+            @RequestParam UUID merchantId,@RequestParam UUID storeId,@RequestParam UUID terminalId,
+            @RequestParam UUID clientTransactionId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
+            service.status(identity.requireIdentityId(authentication),merchantId,storeId,terminalId,clientTransactionId));
+    }
+}
