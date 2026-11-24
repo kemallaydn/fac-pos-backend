@@ -176,7 +176,8 @@ paths:
         terminal and the currently verified POS user. The response contains
         only UNPRICED metadata, never line content, price, tax or payment data.
         Use the already implemented GET /identity-drafts/{id} to load a draft.
-        An empty list is valid. No cursor/pagination beyond bounded 20 items.
+        An empty list is valid. For older rows pass the last row updatedAt and draftId
+        as paired beforeUpdatedAt/beforeDraftId. Exclusive descending keyset, not a snapshot.
       security:
         - bearerAuth: []
       parameters:
@@ -184,6 +185,8 @@ paths:
         - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
         - { name: terminalId, in: query, required: true, schema: { type: string, format: uuid } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 20, default: 10 } }
+        - { name: beforeUpdatedAt, in: query, required: false, description: "Exact UTC Instant from last row; paired with beforeDraftId", schema: { type: string, format: date-time } }
+        - { name: beforeDraftId, in: query, required: false, description: "Exclusive UUID tie-break; paired with beforeUpdatedAt", schema: { type: string, format: uuid } }
       responses:
         '200':
           description: Bounded own UNPRICED draft summaries, possibly empty.
@@ -191,7 +194,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/IdentityDraftHistoryResponse'
-        '400': { description: Invalid scope or limit. }
+        '400': { description: Invalid scope, limit or paired cursor. }
         '401': { description: No verified bearer identity. }
         '403': { description: Store or terminal not authorized or revoked. }
     post:

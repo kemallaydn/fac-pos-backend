@@ -101,6 +101,23 @@ class IdentityDraftRepositoryIntegrationTest {
         assertEquals(draft, history.get(1).id());
         assertEquals(1, history.getFirst().itemCount());
         assertEquals(2, history.get(1).version());
+        assertEquals(List.of(draft), drafts.historyBefore(merchant, store, terminal, user, 10,
+            history.getFirst().updatedAt(), newer).stream().map(IdentityDraftRepository.Summary::id).toList());
+        assertTrue(drafts.historyBefore(merchant, store, terminal, UUID.randomUUID(), 10,
+            history.getFirst().updatedAt(), newer).isEmpty());
+        assertTrue(drafts.historyBefore(merchant, UUID.randomUUID(), terminal, user, 10,
+            history.getFirst().updatedAt(), newer).isEmpty());
+        // Same-timestamp rows use PostgreSQL UUID ordering as the tie-break.
+        UUID low = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        UUID high = UUID.fromString("ffffffff-ffff-ffff-ffff-ffffffffffff");
+        Instant tie = now.minusSeconds(1);
+        assertEquals(1, drafts.insert(low, merchant, store, terminal, user, items, tie));
+        assertEquals(1, drafts.insert(high, merchant, store, terminal, user, items, tie));
+        assertEquals(List.of(low), drafts.historyBefore(merchant, store, terminal, user, 10,
+            tie, high).stream().map(IdentityDraftRepository.Summary::id).toList());
+        assertTrue(drafts.historyBefore(merchant, store, terminal, user, 10, tie, low).isEmpty());
+        assertEquals(1, drafts.delete(low, merchant, store, terminal, user, 1));
+        assertEquals(1, drafts.delete(high, merchant, store, terminal, user, 1));
         assertEquals(List.of(newer), drafts.history(merchant, store, terminal, user, 1)
             .stream().map(IdentityDraftRepository.Summary::id).toList());
         assertTrue(drafts.history(merchant, store, terminal, UUID.randomUUID(), 10).isEmpty());

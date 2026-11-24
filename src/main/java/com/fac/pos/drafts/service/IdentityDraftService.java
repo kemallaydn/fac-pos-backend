@@ -146,6 +146,37 @@ public class IdentityDraftService {
         return new IdentityDraftHistoryResponse(summaries);
     }
 
+    /** Exclusive descending keyset, never an offset or a financial snapshot. */
+    @Transactional(readOnly = true)
+    public IdentityDraftHistoryResponse historyBefore(String identity, UUID merchant,
+            UUID store, UUID terminal, int limit, String beforeUpdatedAt, UUID beforeDraftId) {
+        if (merchant == null || store == null || terminal == null || limit < 1 || limit > 20
+                || beforeUpdatedAt == null || beforeDraftId == null || beforeUpdatedAt.length() > 40) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid draft history cursor");
+        }
+        Instant before;
+        try {
+            before = Instant.parse(beforeUpdatedAt);
+            if (!before.toString().equals(beforeUpdatedAt)) {
+                throw new IllegalArgumentException("Noncanonical cursor");
+            }
+            // Keep the cursor within ordinary PostgreSQL/ISO calendar bounds.
+            if (before.isBefore(Instant.parse("0001-01-01T00:00:00Z"))
+                    || !before.isBefore(Instant.parse("9999-12-31T23:59:59.999999999Z"))
+                    || before.getNano() % 1000 != 0) {
+                throw new IllegalArgumentException("Cursor precision or range");
+            }
+        } catch (java.time.DateTimeException | IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid draft history cursor");
+        }
+        UUID user = authorize(identity, merchant, store, terminal);
+        return new IdentityDraftHistoryResponse(repository.historyBefore(
+            merchant, store, terminal, user, limit, before, beforeDraftId).stream()
+            .map(row -> new IdentityDraftSummary(
+                row.id(), row.version(), row.itemCount(), "UNPRICED", row.updatedAt()))
+            .toList());
+    }
+
     private UUID authorize(String identity, UUID merchant, UUID store, UUID terminal) {
         return authorization.requireActiveTerminalForSale(
             identity, merchant, store, terminal).userId();
