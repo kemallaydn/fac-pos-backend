@@ -1,5 +1,11 @@
 # FAC POS Backend | Project status
 
+## POS-BE-040: Proposed monetary refund ledger (2026-11-24)
+
+- Immutable original-sale/confirmed-tender linked partial refunds, exact currency and per-tender caps, outstanding hold, UNKNOWN blocks any subsequent refund, exact amount/zero decline, attempt/evidence reuse guard. Completed modeled sale without open case required at initial admission. No void, item return, credit note, provider or persistence.
+- Pure unit tests staged; exact-head CI NOT RUN. Durable admission, refund authority, separate reconciliation, fiscal/stock policy and report treatment OPEN. See `docs/REFUND_LEDGER_V1.md`.
+
+
 ## POS-BE-039: Gated day report API (2026-11-24)
 
 - GET `/api/v1/reports/day-sales`: default and production OFF; fresh VIEW_REPORTS before/after bounded cohort read; proposed Europe/Istanbul and 90-day lookback. Lossless decimal strings for all amounts, explicit reservation-day basis and unbound count, no-store. OpenAPI and route tests staged.

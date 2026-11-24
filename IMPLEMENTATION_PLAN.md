@@ -1,5 +1,8 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-040: PROPOSED per-original-tender refund capacity model; exact-head CI, durable authorization/reconciliation and fiscal/item/void policy OPEN.
+
+
 - [ ] POS-BE-039: Gated scoped day report GET and lossless decimal contract. CI, enabled staging authorization/E2E, scalable projection and mobile integration OPEN.
 
 
