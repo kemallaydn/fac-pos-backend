@@ -1,5 +1,8 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-049: V31 review previews, pending OWNER-only GET and approval recheck; CI and mobile read-only panel pending.
+
+
 - [ ] POS-BE-048: V30 two-person financial action request/approval, exact command and atomic audit; CI, approved RBAC, identity/session recheck and enabled integration OPEN.
 
 

@@ -30,7 +30,7 @@ public class SecurityConfiguration {
                 .requestMatchers(HttpMethod.GET,
                     "/api/v1/merchants/*/operators",
                     "/api/v1/merchants/*/audit-events",
-                    "/api/v1/reconciliation/open-cases", "/api/v1/reports/day-sales", "/api/v1/reports/day-sales-with-refunds").authenticated()
+                    "/api/v1/reconciliation/open-cases", "/api/v1/reports/day-sales", "/api/v1/reports/day-sales-with-refunds", "/api/v1/financial-actions/pending").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/v1/auth/me", "/api/v1/auth/context",
                     "/api/v1/catalog/items/lookup", "/api/v1/terminals/eligible",
                     "/api/v1/identity-drafts", "/api/v1/identity-drafts/*").authenticated()

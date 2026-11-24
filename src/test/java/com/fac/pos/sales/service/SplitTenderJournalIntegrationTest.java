@@ -528,6 +528,48 @@ class SplitTenderJournalIntegrationTest {
     }
 
     @Test
+    void financialReviewListsOnlyOtherPendingUnexpiredRequests() {
+        var sale=bindQuote();
+        var owner=UUID.randomUUID();
+        var now=jdbc.queryForObject("SELECT statement_timestamp()",Timestamp.class).toInstant();
+        var at=Timestamp.from(now);
+        jdbc.update("INSERT INTO pos_users (id,identity_id,display_name,active,created_at,updated_at) VALUES (?,?,?,true,?,?)",
+            owner,"owner-"+owner,"Owner",at,at);
+        var auth=org.mockito.Mockito.mock(com.fac.pos.authorization.service.PosAuthorizationService.class);
+        var managerScope=new com.fac.pos.authorization.service.PosAuthorizationService.AuthorizedStore(
+            scope.actorId(),scope.merchantId(),scope.storeId(),com.fac.pos.authorization.entity.MerchantRole.MANAGER);
+        var ownerScope=new com.fac.pos.authorization.service.PosAuthorizationService.AuthorizedStore(
+            owner,scope.merchantId(),scope.storeId(),com.fac.pos.authorization.entity.MerchantRole.OWNER);
+        for(var a:List.of(managerScope,ownerScope)) {
+            var identity=a.userId().equals(owner)?"owner-"+owner:"quote-"+scope.actorId();
+            org.mockito.Mockito.when(auth.requireStorePermission(identity,scope.merchantId(),scope.storeId(),
+                com.fac.pos.authorization.service.PosPermission.REFUND)).thenReturn(a);
+            org.mockito.Mockito.when(auth.requireActiveTerminalForSale(identity,scope.merchantId(),scope.storeId(),
+                scope.terminalId())).thenReturn(a);
+        }
+        var gate=new FinancialActionApproval(named,manager,auth,Clock.fixed(now.minusSeconds(1),ZoneOffset.UTC));
+        var action=new FinancialActionApproval.Cancel(UUID.randomUUID(),0);
+        var request=UUID.randomUUID();
+        gate.request("quote-"+scope.actorId(),quote,sale,request,action);
+        gate.request("owner-"+owner,quote,sale,UUID.randomUUID(),new FinancialActionApproval.Cancel(UUID.randomUUID(),0));
+        new FinancialActionApproval(named,manager,auth,Clock.fixed(now.minusSeconds(600),ZoneOffset.UTC))
+            .request("quote-"+scope.actorId(),quote,sale,UUID.randomUUID(),new FinancialActionApproval.Cancel(UUID.randomUUID(),0));
+        var review=new FinancialActionReviewService(auth,named,true);
+        var result=review.list("owner-"+owner,scope.merchantId(),scope.storeId(),0,20);
+        assertEquals(1,result.entries().size());
+        assertEquals(request,result.entries().getFirst().requestId());
+        assertEquals("0",result.entries().getFirst().requestedAmountMinor());
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->review.list("quote-"+scope.actorId(),scope.merchantId(),scope.storeId(),0,20));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->new FinancialActionReviewService(auth,named,false).list("owner-"+owner,scope.merchantId(),scope.storeId(),0,20));
+        gate.approve("owner-"+owner,quote,sale,request,action);
+        assertTrue(review.list("owner-"+owner,scope.merchantId(),scope.storeId(),0,20).entries().isEmpty());
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update(
+            "DELETE FROM pos_financial_action_review_details WHERE request_id=?",request));
+    }
+
+    @Test
     void financialApprovalRequiresDistinctOwnerAndCommitsAuditWithCancellation() {
         var sale=bindQuote();
         var owner=UUID.randomUUID();

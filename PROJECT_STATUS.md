@@ -1,5 +1,10 @@
 # FAC POS Backend | Project status
 
+## POS-BE-049: Pending financial review (2026-11-24)
+
+- V31 immutable server-derived preview, exact recheck at approval. Default-off owner-only GET for other users’ unexpired unapproved requests, bounded pagination, no-store, exact decimal amounts. No approval mutation endpoint. Tests/docs staged; exact-head CI NOT RUN. Request details/decision UI and real authorized integration pending.
+
+
 ## POS-BE-048: Proposed two-person financial admission (2026-11-24)
 
 - V30 immutable exact-command request and single-use approval; active terminal + REFUND permission, OWNER/MANAGER requester and distinct OWNER approver, 5-minute expiry. Recheck requester POS/terminal authority; approval executes internal local cancel or item refund START and audit atomically under shared reservation lock. No public endpoint, runtime grants or provider dispatch.

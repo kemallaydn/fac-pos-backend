@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fac.pos.system.SystemController;
 import com.fac.pos.reporting.controller.DaySalesReportController;
+import com.fac.pos.sales.controller.FinancialActionReviewController;
 import com.fac.pos.synchronization.controller.ReconciliationReviewController;
 import com.fac.pos.catalog.controller.CatalogLookupController;
 import com.fac.pos.drafts.controller.IdentityDraftController;
@@ -58,13 +59,13 @@ class OpenApiV1ContractTest {
             "/api/v1/catalog/items/lookup", "/api/v1/terminals/eligible",
             "/api/v1/merchants/{merchantId}/operators",
             "/api/v1/merchants/{merchantId}/audit-events",
-            "/api/v1/reconciliation/open-cases", "/api/v1/reports/day-sales", "/api/v1/reports/day-sales-with-refunds",
+            "/api/v1/reconciliation/open-cases", "/api/v1/reports/day-sales", "/api/v1/reports/day-sales-with-refunds", "/api/v1/financial-actions/pending",
             "/api/v1/identity-drafts", "/api/v1/identity-drafts/{id}",
             "/api/v1/identity-drafts/recent"), paths.keySet());
         for (String path : Set.of("/api/v1/system/ping", "/api/v1/auth/me", "/api/v1/auth/context",
                 "/api/v1/catalog/items/lookup", "/api/v1/terminals/eligible",
                 "/api/v1/merchants/{merchantId}/operators",
-                "/api/v1/merchants/{merchantId}/audit-events", "/api/v1/reconciliation/open-cases", "/api/v1/reports/day-sales", "/api/v1/reports/day-sales-with-refunds")) {
+                "/api/v1/merchants/{merchantId}/audit-events", "/api/v1/reconciliation/open-cases", "/api/v1/reports/day-sales", "/api/v1/reports/day-sales-with-refunds", "/api/v1/financial-actions/pending")) {
             Map<?, ?> operations = map(paths.get(path));
             assertEquals(Set.of("get"), operations.keySet());
             assertTrue(map(map(operations.get("get")).get("responses")).containsKey("200"));
@@ -185,7 +186,11 @@ class OpenApiV1ContractTest {
         GetMapping refundGet=DaySalesReportController.class.getMethod("reportWithRefunds",Authentication.class,
             UUID.class,UUID.class,String.class).getAnnotation(GetMapping.class);
         assertNotNull(refundGet);
+        var financialRoot=FinancialActionReviewController.class.getAnnotation(RequestMapping.class);
+        var financialGet=FinancialActionReviewController.class.getMethod("list",Authentication.class,UUID.class,UUID.class,int.class,int.class).getAnnotation(GetMapping.class);
+        assertNotNull(financialRoot);assertNotNull(financialGet);
         Set<String> annotatedRoutes = Set.of(
+            financialRoot.value()[0]+financialGet.value()[0],
             reportRoot.value()[0]+refundGet.value()[0],
             reportRoot.value()[0]+reportGet.value()[0],
             reviewRoot.value()[0] + reviewList.value()[0],

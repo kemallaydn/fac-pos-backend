@@ -63,6 +63,7 @@ final class FinancialActionApproval {
     private final SplitTenderJournal tender;
     private final LocalSaleCancellation cancellation;
     private final RefundJournal refunds;
+    private final SaleLifecycleJournal lifecycle;
     private final Clock clock;
 
     FinancialActionApproval(NamedParameterJdbcTemplate sql,PlatformTransactionManager manager,
@@ -74,13 +75,14 @@ final class FinancialActionApproval {
         tender=new SplitTenderJournal(sql,manager,clock);
         cancellation=new LocalSaleCancellation(sql,manager,clock);
         refunds=new RefundJournal(sql,manager,clock);
+        lifecycle=new SaleLifecycleJournal(sql,manager,clock);
     }
 
     Requested request(String verifiedIdentity,CanonicalSaleQuote quote,UUID sale,UUID requestId,Action action) {
         Objects.requireNonNull(action);Objects.requireNonNull(requestId);
         return Objects.requireNonNull(tx.execute(status->{
             var actor=authorize(verifiedIdentity,quote,false);
-            tender.read(quote,sale); // lock and verify bound quote
+            var funding=tender.read(quote,sale); // lock and verify bound quote
             var p=params(quote,sale,requestId,action);
             var stored=read(p);
             if(stored!=null) {
@@ -88,6 +90,7 @@ final class FinancialActionApproval {
                 if(!stored.requester().equals(actor.userId()))throw denied();
                 return new Requested(requestId,stored.expires(),true);
             }
+            var preview=preview(quote,sale,action,funding,p);
             var now=clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
             var expiry=now.plusSeconds(300);
             if(sql.update("""
@@ -98,6 +101,13 @@ final class FinancialActionApproval {
                     :kind,:digest,:at,:expires)
                 """,p.addValue("requester",actor.userId()).addValue("at",Timestamp.from(now))
                     .addValue("expires",Timestamp.from(expiry)))!=1)throw conflict();
+            if(sql.update("""
+                INSERT INTO pos_financial_action_review_details
+                    (request_id,canonical_action,currency,minor_digits,amount_minor,line_count,quantity)
+                VALUES (:request,:action,:currency,:digits,:amount,:lines,:quantity)
+                """,p.addValue("action",action.canonical()).addValue("currency",preview.currency())
+                    .addValue("digits",preview.digits()).addValue("amount",preview.amount())
+                    .addValue("lines",preview.lines()).addValue("quantity",preview.quantity()))!=1)throw conflict();
             audit(p,actor.userId(),"FINANCIAL_ACTION_REQUESTED",now);
             return new Requested(requestId,expiry,false);
         }));
@@ -107,7 +117,7 @@ final class FinancialActionApproval {
         Objects.requireNonNull(action);Objects.requireNonNull(requestId);
         return Objects.requireNonNull(tx.execute(status->{
             var approver=authorize(verifiedApproverIdentity,quote,true);
-            tender.read(quote,sale);
+            var funding=tender.read(quote,sale);
             var p=params(quote,sale,requestId,action);
             var stored=read(p);
             if(stored==null)throw conflict();
@@ -129,6 +139,13 @@ final class FinancialActionApproval {
                 """,p.addValue("requester",stored.requester()),(rs,n)->rs.getString("identity_id"));
             if(identities.size()!=1 ||
                     !authorize(identities.getFirst(),quote,false).userId().equals(stored.requester()))throw denied();
+            var expected=preview(quote,sale,action,funding,p);
+            var details=sql.query("""
+                SELECT canonical_action,currency,minor_digits,amount_minor,line_count,quantity
+                FROM pos_financial_action_review_details WHERE request_id=:request
+                """,p,(rs,n)->new Preview(rs.getString("canonical_action"),rs.getString("currency"),
+                    rs.getInt("minor_digits"),rs.getLong("amount_minor"),rs.getInt("line_count"),rs.getInt("quantity")));
+            if(details.size()!=1 || !details.getFirst().equals(expected))throw conflict();
             boolean duplicate=switch(action) {
                 case Cancel c -> cancellation.cancel(quote,sale,c.cancellationId(),approver.userId(),c.expectedVersion()).duplicate();
                 case ItemRefund i -> refunds.startItems(quote,sale,new RefundJournal.ItemStart(i.eventId(),
@@ -143,6 +160,40 @@ final class FinancialActionApproval {
             audit(p,approver.userId(),"FINANCIAL_ACTION_APPROVED",now);
             return new Approved(requestId,false);
         }));
+    }
+
+    private record Preview(String action,String currency,int digits,long amount,int lines,int quantity) {}
+    private Preview preview(CanonicalSaleQuote quote,UUID sale,Action action,
+            SplitTenderJournal.Snapshot funding,MapSqlParameterSource p) {
+        var unit=quote.policy().currency();
+        Integer open=sql.queryForObject("""
+            SELECT count(*) FROM pos_sale_reconciliation_cases
+            WHERE merchant_id=:merchant AND sale_key_id=:sale AND status='OPEN'
+            """,p,Integer.class);
+        if(open==null || open!=0)throw conflict();
+        return switch(action) {
+            case Cancel c -> {
+                if(c.expectedVersion()!=funding.version() || funding.funding().confirmedMinor()!=0 ||
+                        funding.funding().hasOutstanding())throw conflict();
+                yield new Preview(action.canonical(),unit.code(),unit.minorDigits(),0,0,0);
+            }
+            case ItemRefund i -> {
+                var snapshot=refunds.read(quote,sale);
+                if(snapshot.version()!=i.expectedVersion() || snapshot.reviewRequired())throw conflict();
+                var items=snapshot.itemLedger();
+                if(items==null) {
+                    if(snapshot.version()!=0)throw conflict();
+                    var q=quote.scope();
+                    var state=lifecycle.read(new SaleLifecycleJournal.Scope(q.merchantId(),q.storeId(),q.terminalId(),sale)).state();
+                    items=ItemRefundLedger.open(sale,quote,funding.funding(),state,false);
+                }
+                var proposed=items.start(i.refundId(),i.tenderId(),unit,i.selections()).itemAttempts().getLast();
+                int quantity=proposed.allocations().stream().mapToInt(ItemRefundLedger.Allocation::quantity)
+                    .reduce(0,Math::addExact);
+                yield new Preview(action.canonical(),unit.code(),unit.minorDigits(),
+                    proposed.total().grossMinor(),proposed.allocations().size(),quantity);
+            }
+        };
     }
 
     private PosAuthorizationService.AuthorizedStore authorize(String identity,CanonicalSaleQuote quote,boolean approving) {

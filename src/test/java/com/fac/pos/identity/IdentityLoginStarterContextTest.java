@@ -175,6 +175,7 @@ class IdentityLoginStarterContextTest {
             "GET /api/v1/reconciliation/open-cases",
             "GET /api/v1/reports/day-sales",
             "GET /api/v1/reports/day-sales-with-refunds",
+            "GET /api/v1/financial-actions/pending",
             "GET /api/v1/identity-drafts/{id}",
             "GET /api/v1/identity-drafts/recent",
             "GET /api/v1/identity-drafts",
@@ -722,6 +723,19 @@ class IdentityLoginStarterContextTest {
                     "email", email,
                     "password", "wrong-password-no-identity"))))
             .andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void financialReviewIsClosedByDefaultAndCannotBeMutated() throws Exception {
+        String uri="/api/v1/financial-actions/pending";
+        String merchant=UUID.randomUUID().toString(),store=UUID.randomUUID().toString();
+        mvc.perform(get(uri).param("merchantId",merchant).param("storeId",store))
+            .andExpect(status().isUnauthorized());
+        String jwt=activeToken("financial-off-"+UUID.randomUUID());
+        mvc.perform(get(uri).param("merchantId",merchant).param("storeId",store)
+            .header(HttpHeaders.AUTHORIZATION,"Bearer "+jwt)).andExpect(status().isForbidden());
+        mvc.perform(post(uri).header(HttpHeaders.AUTHORIZATION,"Bearer "+jwt)
+            .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isForbidden());
     }
 
     @Test

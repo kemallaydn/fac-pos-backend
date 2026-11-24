@@ -1,0 +1,26 @@
+package com.fac.pos.sales.controller;
+
+import com.fac.pos.identity.adapter.CurrentPosIdentity;
+import com.fac.pos.sales.service.FinancialActionReviewService;
+import java.util.UUID;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/v1/financial-actions")
+public class FinancialActionReviewController {
+    private final CurrentPosIdentity identity;
+    private final FinancialActionReviewService review;
+    public FinancialActionReviewController(CurrentPosIdentity identity,FinancialActionReviewService review) {
+        this.identity=identity;this.review=review;
+    }
+    @GetMapping("/pending")
+    public ResponseEntity<FinancialActionReviewService.Page> list(Authentication authentication,
+            @RequestParam UUID merchantId,@RequestParam UUID storeId,
+            @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int limit) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
+            review.list(identity.requireIdentityId(authentication),merchantId,storeId,page,limit));
+    }
+}
