@@ -67,6 +67,19 @@ public class IdentityDraftController {
     }
 
     @GetMapping
+    public com.fac.pos.drafts.model.IdentityDraftHistoryResponse historyPage(
+            Authentication authentication, @RequestParam UUID merchantId,
+            @RequestParam UUID storeId, @RequestParam UUID terminalId,
+            @RequestParam(defaultValue = "10") int limit,
+            @RequestParam(required = false) String beforeUpdatedAt,
+            @RequestParam(required = false) UUID beforeDraftId) {
+        if (beforeUpdatedAt == null && beforeDraftId == null) {
+            return history(authentication, merchantId, storeId, terminalId, limit);
+        }
+        return drafts.historyBefore(principal.requireIdentityId(authentication),
+            merchantId, storeId, terminalId, limit, beforeUpdatedAt, beforeDraftId);
+    }
+
     public com.fac.pos.drafts.model.IdentityDraftHistoryResponse history(
             Authentication authentication, @RequestParam UUID merchantId,
             @RequestParam UUID storeId, @RequestParam UUID terminalId,

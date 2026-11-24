@@ -128,6 +128,29 @@ public class IdentityDraftRepository {
                 rs.getTimestamp("updated_at").toInstant()));
     }
 
+    /** Exclusive timestamp/UUID cursor, with full author and terminal scope. */
+    public List<Summary> historyBefore(UUID merchant, UUID store, UUID terminal, UUID user,
+            int limit, Instant before, UUID beforeId) {
+        if (limit < 1 || limit > 20 || before == null || beforeId == null) {
+            throw new IllegalArgumentException("Invalid draft history cursor");
+        }
+        return sql.query("""
+            SELECT id, version, jsonb_array_length(items_json) AS item_count, updated_at
+              FROM pos_identity_drafts
+             WHERE merchant_id = :merchant AND store_id = :store
+               AND terminal_id = :terminal AND created_by_user_id = :user
+               AND (updated_at, id) < (:before, :beforeId)
+             ORDER BY updated_at DESC, id DESC
+             LIMIT :limit
+            """, new MapSqlParameterSource().addValue("merchant", merchant)
+                .addValue("store", store).addValue("terminal", terminal)
+                .addValue("user", user).addValue("limit", limit)
+                .addValue("before", java.sql.Timestamp.from(before)).addValue("beforeId", beforeId),
+            (rs, row) -> new Summary(rs.getObject("id", UUID.class),
+                rs.getInt("version"), rs.getInt("item_count"),
+                rs.getTimestamp("updated_at").toInstant()));
+    }
+
     private MapSqlParameterSource params(
             UUID id, UUID merchant, UUID store, UUID terminal, UUID user) {
         return new MapSqlParameterSource()

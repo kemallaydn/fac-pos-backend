@@ -1,5 +1,8 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-023: Paired timestamp+UUID cursor for caller-owned UNPRICED history, unchanged response shape, PostgreSQL scope/tie-break tests. Exact-head CI pending; mobile POS-MOB-023 dependent. No financial API.
+
+
 - [ ] POS-BE-022: OWNER-only immutable operational audit history, sensitive-reference redaction, allowlisted actions and timestamp+UUID cursor. Code, PostgreSQL/JWT and docs staged; depends on POS-BE-021 PR #48 and exact-head CI. No production financial mutation exposed.
 
 

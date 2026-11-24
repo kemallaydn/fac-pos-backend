@@ -1,5 +1,11 @@
 # FAC POS Backend | Project status
 
+## POS-BE-023: Own draft history keyset pagination (2026-11-24)
+
+- Existing GET history adds optional paired `beforeUpdatedAt`/`beforeDraftId`, exclusive descending timestamp+UUID SQL, full current terminal/author authorization and unchanged response schema. Older clients remain compatible. No payment, price or stock effect.
+- Controller, service and real PostgreSQL integration cases staged. Exact-head CI NOT RUN at authoring; mobile companion POS-MOB-023 must wait for backend merge. Cursor is not a snapshot of mutable drafts; refresh for recent changes. See `docs/POS_IDENTITY_DRAFT_HISTORY_PAGINATION_V1.md`.
+
+
 ## POS-BE-022: OWNER read-only operational audit history (2026-11-23)
 
 - Added `GET /api/v1/merchants/{merchantId}/audit-events` for server-verified active OWNER only, with exact merchant isolation, limit 1–50, descending immutable timestamp+UUID keyset and uncached JSON. Action allowlist includes only merchant membership, store assignment, operator provisioning and trusted terminal lifecycle events; provider/financial and unknown actions are excluded.

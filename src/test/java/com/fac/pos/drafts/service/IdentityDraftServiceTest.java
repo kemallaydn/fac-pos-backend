@@ -197,6 +197,31 @@ class IdentityDraftServiceTest {
     }
 
     @Test
+    void historyCursorRequiresBothPartsAndFreshAuthorization() {
+        when(repository.historyBefore(merchant, store, terminal, author, 10, instant, draft))
+            .thenReturn(List.of(new IdentityDraftRepository.Summary(draft, 1, 1, instant.minusSeconds(1))));
+        assertEquals(1, service.historyBefore("verified-user", merchant, store, terminal, 10,
+            instant.toString(), draft).drafts().size());
+        verify(repository).historyBefore(merchant, store, terminal, author, 10, instant, draft);
+        clearInvocations(repository);
+        for (String bad : new String[]{null, "", "bad", "2026-11-21T11:00:00.000000001Z",
+                "2026-11-21T24:00:00Z"}) {
+            assertEquals(400, assertThrows(ResponseStatusException.class,
+                () -> service.historyBefore("verified-user", merchant, store, terminal, 10, bad, draft))
+                .getStatusCode().value());
+        }
+        assertEquals(400, assertThrows(ResponseStatusException.class,
+            () -> service.historyBefore("verified-user", merchant, store, terminal, 10,
+                instant.toString(), null)).getStatusCode().value());
+        when(authorization.requireActiveTerminalForSale("verified-user", merchant, store, terminal))
+            .thenThrow(new AccessDeniedException("revoked"));
+        assertThrows(AccessDeniedException.class,
+            () -> service.historyBefore("verified-user", merchant, store, terminal, 10,
+                instant.toString(), draft));
+        verifyNoInteractions(repository);
+    }
+
+    @Test
     void historyAuthorizesBeforeAnyEnumerationAndReturnsBoundedOwnMetadata() {
         var repoRows = List.of(
             new IdentityDraftRepository.Summary(draft, 2, 1, instant),

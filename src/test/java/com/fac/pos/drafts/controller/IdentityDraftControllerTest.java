@@ -81,6 +81,18 @@ class IdentityDraftControllerTest {
     }
 
     @Test
+    void historyPageUsesVerifiedActorAndPairedCursor() {
+        UUID merchant = UUID.randomUUID(), store = UUID.randomUUID(), terminal = UUID.randomUUID();
+        when(principal.requireIdentityId(authentication)).thenReturn("verified-user");
+        controller.historyPage(authentication, merchant, store, terminal, 10,
+            "2026-11-21T11:00:00Z", draft);
+        verify(service).historyBefore("verified-user", merchant, store, terminal, 10,
+            "2026-11-21T11:00:00Z", draft);
+        controller.historyPage(authentication, merchant, store, terminal, 10, null, null);
+        verify(service).history("verified-user", merchant, store, terminal, 10);
+    }
+
+    @Test
     void listHistoryUsesOnlyVerifiedUserAndNeverQueriesForForgedIdentity() {
         UUID merchant = UUID.randomUUID();
         UUID store = UUID.randomUUID();
