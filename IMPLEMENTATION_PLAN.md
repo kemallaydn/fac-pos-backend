@@ -1,5 +1,8 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-024: Immutable sale lifecycle model (PROPOSED), distinct payment/recording/receipt/sync with fail-closed UNKNOWN; domain tests staged. Exact-head CI, durable persistence and trusted provider evidence remain OPEN.
+
+
 - [ ] POS-BE-023: Paired timestamp+UUID cursor for caller-owned UNPRICED history, unchanged response shape, PostgreSQL scope/tie-break tests. Exact-head CI pending; mobile POS-MOB-023 dependent. No financial API.
 
 

@@ -1,5 +1,11 @@
 # FAC POS Backend | Project status
 
+## POS-BE-024: Independent sale lifecycle domain transitions (2026-11-24)
+
+- Added immutable acquiring/TMS/receipt/sync state machine with guarded stage ordering, UNKNOWN reconciliation, no duplicate starts and no false COMPLETE. Single fully funded payment design only; not wired to HTTP, DB or providers.
+- JUnit regression and exhaustive state graph cases staged, included in pure unit CI. Exact-head CI NOT RUN at authoring. Next: durable versioned evidence-bound transition persistence. See `docs/SALE_LIFECYCLE_MODEL_V1.md`. Financial flags unchanged.
+
+
 ## POS-BE-023: Own draft history keyset pagination (2026-11-24)
 
 - Existing GET history adds optional paired `beforeUpdatedAt`/`beforeDraftId`, exclusive descending timestamp+UUID SQL, full current terminal/author authorization and unchanged response schema. Older clients remain compatible. No payment, price or stock effect.
