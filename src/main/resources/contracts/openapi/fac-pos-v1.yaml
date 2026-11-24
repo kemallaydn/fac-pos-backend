@@ -23,7 +23,148 @@ tags:
     description: OWNER-only, read-only active membership and store assignment inventory.
   - name: Owner Audit
     description: OWNER-only nonfinancial staff and trusted-terminal lifecycle audit history.
+  - name: Day Sales
+    description: Disabled by default modeled quote-bound reservation-day cohort, not settlement.
+  - name: Financial Review
+    description: Default-off read-only request previews, no approval authority.
 paths:
+  /api/v1/financial-actions/pending:
+    get:
+      tags: [Financial Review]
+      operationId: getPendingFinancialActionsV1
+      summary: Owner-only pending financial request previews
+      description: Default and production disabled. REFUND and OWNER required. Excludes own, expired, rejected and approved requests and historical requests without previews. Not proof of current eligibility.
+      x-fac-feature-flag: fac.pos.sales.financial-review-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, maximum: 1000, default: 0 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: Scoped read-only preview page, Cache-Control no-store.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FinancialReviewPage' }
+        '400': { description: Invalid page or scope. }
+        '401': { description: Missing verified JWT. }
+        '403': { description: Disabled or unauthorized. }
+  /api/v1/financial-actions/pending/{requestId}:
+    get:
+      tags: [Financial Review]
+      operationId: getFinancialActionDetailV1
+      summary: Owner-only archived pending request detail
+      x-fac-feature-flag: fac.pos.sales.financial-review-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Scoped immutable preview and selected original lines, not current eligibility.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FinancialReviewDetail' }
+        '401': { description: Missing verified JWT. }
+        '403': { description: Disabled or unauthorized. }
+        '404': { description: Request unavailable in scope. }
+        '409': { description: Not pending or inconsistent. }
+  /api/v1/financial-actions/pending/{requestId}/status:
+    get:
+      tags: [Financial Review]
+      operationId: getFinancialDecisionStatusV1
+      summary: Read scoped local financial request decision state
+      description: Default and production disabled. OWNER plus REFUND, other requester only. APPROVED is local admission, not payment or refund completion. No write or retry.
+      x-fac-feature-flag: fac.pos.sales.financial-review-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Local journal status, Cache-Control no-store.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FinancialDecisionStatus' }
+        '401': { description: Missing verified JWT. }
+        '403': { description: Disabled or unauthorized. }
+        '404': { description: Request unavailable in scope. }
+        '409': { description: Inconsistent stored request. }
+  /api/v1/financial-actions/pending/{requestId}/reject:
+    post:
+      tags: [Financial Review]
+      operationId: rejectFinancialActionV1
+      summary: Record a negative decision only
+      description: Both review and reject flags must be enabled. OWNER other than requester. No payment or stock effect.
+      x-fac-feature-flag: fac.pos.sales.financial-reject-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Negative decision or exact same-owner replay.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FinancialRejection' }
+        '401': { description: Missing verified JWT. }
+        '403': { description: Disabled or unauthorized. }
+        '404': { description: Request unavailable in scope. }
+        '409': { description: Not pending or inconsistent. }
+  /api/v1/reports/day-sales:
+    get:
+      tags: [Day Sales]
+      operationId: getDaySalesReportV1
+      summary: Gated store reservation-day sales cohort
+      description: Default and production disabled. VIEW_REPORTS required. Europe/Istanbul, previous 90 days inclusive of today, max 200 bound sales. Unbound reservations excluded from monetary totals and explicitly counted. Not fiscal close or settlement.
+      x-fac-feature-flag: fac.pos.sales.day-report-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: day, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Scoped bounded current cohort, Cache-Control no-store.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DaySalesReport' }
+        '400': { description: Invalid day or scope. }
+        '401': { description: Missing verified JWT. }
+        '403': { description: Disabled or unauthorized. }
+        '500': { description: Report unavailable, inconsistent or exceeds cohort bound. No partial totals. }
+  /api/v1/reports/day-sales-with-refunds:
+    get:
+      tags: [Day Sales]
+      operationId: getDaySalesRefundReportV1
+      summary: Gated reservation-day sales and refund cohort
+      description: Default and production disabled. VIEW_REPORTS required. Europe/Istanbul, previous 90 days inclusive of today, max 200 bound sales. Unbound reservations excluded from monetary totals and explicitly counted. Refunds reflect the original reservation cohort, not refund day. Not fiscal close or settlement.
+      x-fac-feature-flag: fac.pos.sales.day-report-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: day, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Scoped bounded current cohort, Cache-Control no-store.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DaySalesRefundReport' }
+        '400': { description: Invalid day or scope. }
+        '401': { description: Missing verified JWT. }
+        '403': { description: Disabled or unauthorized. }
+        '500': { description: Report unavailable, inconsistent or exceeds cohort bound. No partial totals. }
   /api/v1/reconciliation/open-cases:
     get:
       tags: [Reconciliation Review]
@@ -476,6 +617,136 @@ components:
       bearerFormat: JWT
       description: identity-login 1.0.0 access token; token and session are validated server-side.
   schemas:
+    NonnegativeLongString:
+      type: string
+      pattern: '^(0|[1-9][0-9]{0,18})$'
+      description: Nonnegative decimal string, maximum 9223372036854775807 checked by server and client.
+    DaySalesReport:
+      type: object
+      additionalProperties: false
+      required: [merchantId, storeId, day, zone, start, endExclusive, asOf, basis, unboundReservationCount, currencies]
+      properties:
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        day: { type: string, format: date }
+        zone: { type: string, const: Europe/Istanbul }
+        start: { type: string, format: date-time }
+        endExclusive: { type: string, format: date-time }
+        asOf: { type: string, format: date-time }
+        basis: { type: string, const: QUOTE_BOUND_RESERVATION_DAY }
+        unboundReservationCount: { $ref: '#/components/schemas/NonnegativeLongString' }
+        currencies:
+          type: array
+          maxItems: 200
+          items: { $ref: '#/components/schemas/DaySalesCurrencyTotals' }
+    DaySalesCurrencyTotals:
+      type: object
+      additionalProperties: false
+      required: [currency, minorDigits, completedCount, pendingCount, reconciliationCount, completedNetMinor, completedTaxMinor, completedGrossMinor, completedCashMinor, completedCardMinor, pendingConfirmedMinor, reconciliationConfirmedMinor, unresolvedRequestedMinor]
+      properties:
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        minorDigits: { type: integer, minimum: 0, maximum: 3 }
+        completedCount: { type: integer, minimum: 0, maximum: 200 }
+        pendingCount: { type: integer, minimum: 0, maximum: 200 }
+        reconciliationCount: { type: integer, minimum: 0, maximum: 200 }
+        completedNetMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+        completedTaxMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+        completedGrossMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+        completedCashMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+        completedCardMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+        pendingConfirmedMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+        reconciliationConfirmedMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+        unresolvedRequestedMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+    DaySalesRefundReport:
+      type: object
+      additionalProperties: false
+      required: [sales, refunds]
+      properties:
+        sales: { $ref: '#/components/schemas/DaySalesReport' }
+        refunds:
+          type: array
+          maxItems: 200
+          items: { $ref: '#/components/schemas/DayRefundCurrencyTotals' }
+    DayRefundCurrencyTotals:
+      type: object
+      additionalProperties: false
+      required: [currency, minorDigits, refundReviewSaleCount, excludedReviewSaleCount, confirmedRefundMinor, refundedCashMinor, refundedCardMinor, retainedCompletedMinor, unresolvedRefundRequestedMinor, excludedConfirmedRefundMinor, excludedUnresolvedRefundMinor]
+      properties:
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        minorDigits: { type: integer, minimum: 0, maximum: 3 }
+        refundReviewSaleCount: { type: integer, minimum: 0, maximum: 200 }
+        excludedReviewSaleCount: { type: integer, minimum: 0, maximum: 200 }
+        confirmedRefundMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+        refundedCashMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+        refundedCardMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+        retainedCompletedMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+        unresolvedRefundRequestedMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+        excludedConfirmedRefundMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+        excludedUnresolvedRefundMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+    FinancialReviewPage:
+      type: object
+      additionalProperties: false
+      required: [merchantId, storeId, page, hasNext, entries]
+      properties:
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        page: { type: integer, minimum: 0, maximum: 1000 }
+        hasNext: { type: boolean }
+        entries:
+          type: array
+          maxItems: 50
+          items: { $ref: '#/components/schemas/FinancialReviewEntry' }
+    FinancialReviewEntry:
+      type: object
+      additionalProperties: false
+      required: [requestId, kind, requestedAt, expiresAt, currency, minorDigits, requestedAmountMinor, lineCount, quantity]
+      properties:
+        requestId: { type: string, format: uuid }
+        kind: { type: string, enum: [LOCAL_CANCEL, ITEM_REFUND] }
+        requestedAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        minorDigits: { type: integer, minimum: 0, maximum: 3 }
+        requestedAmountMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+        lineCount: { type: integer, minimum: 0, maximum: 500 }
+        quantity: { type: integer, minimum: 0, maximum: 50000000 }
+    FinancialReviewDetail:
+      type: object
+      additionalProperties: false
+      required: [merchantId, storeId, preview, lines]
+      properties:
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        preview: { $ref: '#/components/schemas/FinancialReviewEntry' }
+        lines:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            additionalProperties: false
+            required: [lineIndex, barcode, stockCode, soldQuantity, requestedQuantity]
+            properties:
+              lineIndex: { type: integer, minimum: 0, maximum: 499 }
+              barcode: { type: string, maxLength: 64 }
+              stockCode: { type: string, maxLength: 128 }
+              soldQuantity: { type: integer, minimum: 1, maximum: 100000 }
+              requestedQuantity: { type: integer, minimum: 1, maximum: 100000 }
+    FinancialDecisionStatus:
+      type: object
+      additionalProperties: false
+      required: [merchantId, storeId, requestId, state]
+      properties:
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        requestId: { type: string, format: uuid }
+        state: { type: string, enum: [PENDING, EXPIRED, APPROVED, REJECTED] }
+    FinancialRejection:
+      type: object
+      additionalProperties: false
+      required: [requestId, duplicate]
+      properties:
+        requestId: { type: string, format: uuid }
+        duplicate: { type: boolean }
     ReconciliationReviewPage:
       type: object
       additionalProperties: false

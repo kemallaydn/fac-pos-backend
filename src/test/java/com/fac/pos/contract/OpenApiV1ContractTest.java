@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fac.pos.system.SystemController;
+import com.fac.pos.reporting.controller.DaySalesReportController;
+import com.fac.pos.sales.controller.FinancialActionReviewController;
 import com.fac.pos.synchronization.controller.ReconciliationReviewController;
 import com.fac.pos.catalog.controller.CatalogLookupController;
 import com.fac.pos.drafts.controller.IdentityDraftController;
@@ -47,6 +49,19 @@ class OpenApiV1ContractTest {
     }
 
     @Test
+    void reportAndReconciliationSchemasRemainDistinctAndComplete() {
+        var schemas=map(map(contract().get("components")).get("schemas"));
+        var amount=map(schemas.get("NonnegativeLongString"));
+        assertEquals("string",amount.get("type"));
+        assertEquals("^(0|[1-9][0-9]{0,18})$",amount.get("pattern"));
+        var fields=map(map(schemas.get("DaySalesCurrencyTotals")).get("properties"));
+        assertEquals(Set.of("currency","minorDigits","completedCount","pendingCount","reconciliationCount",
+            "completedNetMinor","completedTaxMinor","completedGrossMinor","completedCashMinor","completedCardMinor",
+            "pendingConfirmedMinor","reconciliationConfirmedMinor","unresolvedRequestedMinor"),fields.keySet());
+        assertTrue(map(map(schemas.get("ReconciliationReviewPage")).get("properties")).containsKey("entries"));
+    }
+
+    @Test
     void declaresOnlyShippedGetAndStagingSessionEndpoints() {
         Map<?, ?> spec = contract();
         assertEquals("3.1.0", spec.get("openapi"));
@@ -57,13 +72,13 @@ class OpenApiV1ContractTest {
             "/api/v1/catalog/items/lookup", "/api/v1/terminals/eligible",
             "/api/v1/merchants/{merchantId}/operators",
             "/api/v1/merchants/{merchantId}/audit-events",
-            "/api/v1/reconciliation/open-cases",
+            "/api/v1/reconciliation/open-cases", "/api/v1/reports/day-sales", "/api/v1/reports/day-sales-with-refunds", "/api/v1/financial-actions/pending", "/api/v1/financial-actions/pending/{requestId}", "/api/v1/financial-actions/pending/{requestId}/reject", "/api/v1/financial-actions/pending/{requestId}/status",
             "/api/v1/identity-drafts", "/api/v1/identity-drafts/{id}",
             "/api/v1/identity-drafts/recent"), paths.keySet());
         for (String path : Set.of("/api/v1/system/ping", "/api/v1/auth/me", "/api/v1/auth/context",
                 "/api/v1/catalog/items/lookup", "/api/v1/terminals/eligible",
                 "/api/v1/merchants/{merchantId}/operators",
-                "/api/v1/merchants/{merchantId}/audit-events", "/api/v1/reconciliation/open-cases")) {
+                "/api/v1/merchants/{merchantId}/audit-events", "/api/v1/reconciliation/open-cases", "/api/v1/reports/day-sales", "/api/v1/reports/day-sales-with-refunds", "/api/v1/financial-actions/pending", "/api/v1/financial-actions/pending/{requestId}", "/api/v1/financial-actions/pending/{requestId}/status")) {
             Map<?, ?> operations = map(paths.get(path));
             assertEquals(Set.of("get"), operations.keySet());
             assertTrue(map(map(operations.get("get")).get("responses")).containsKey("200"));
@@ -77,7 +92,7 @@ class OpenApiV1ContractTest {
             assertTrue(map(map(map(paths.get("/api/v1/identity-drafts")).get(action))
                 .get("responses")).containsKey("200"));
         }
-        for (String path : Set.of("/api/v1/auth/password-login", "/api/v1/auth/logout")) {
+        for (String path : Set.of("/api/v1/auth/password-login", "/api/v1/auth/logout", "/api/v1/financial-actions/pending/{requestId}/reject")) {
             assertEquals(Set.of("post"), map(paths.get(path)).keySet());
         }
         Map<?, ?> loginResponses = map(map(map(paths.get("/api/v1/auth/password-login"))
@@ -177,7 +192,27 @@ class OpenApiV1ContractTest {
             UUID.class, UUID.class, int.class, int.class).getAnnotation(GetMapping.class);
         assertNotNull(reviewRoot);
         assertNotNull(reviewList);
+        RequestMapping reportRoot=DaySalesReportController.class.getAnnotation(RequestMapping.class);
+        GetMapping reportGet=DaySalesReportController.class.getMethod("report",Authentication.class,
+            UUID.class,UUID.class,String.class).getAnnotation(GetMapping.class);
+        assertNotNull(reportRoot);assertNotNull(reportGet);
+        GetMapping refundGet=DaySalesReportController.class.getMethod("reportWithRefunds",Authentication.class,
+            UUID.class,UUID.class,String.class).getAnnotation(GetMapping.class);
+        assertNotNull(refundGet);
+        var financialRoot=FinancialActionReviewController.class.getAnnotation(RequestMapping.class);
+        var financialGet=FinancialActionReviewController.class.getMethod("list",Authentication.class,UUID.class,UUID.class,int.class,int.class).getAnnotation(GetMapping.class);
+        assertNotNull(financialRoot);assertNotNull(financialGet);
+        var detailGet=FinancialActionReviewController.class.getMethod("detail",Authentication.class,UUID.class,UUID.class,UUID.class).getAnnotation(GetMapping.class);
+        var rejectPost=FinancialActionReviewController.class.getMethod("reject",Authentication.class,UUID.class,UUID.class,UUID.class).getAnnotation(PostMapping.class);
+        assertNotNull(detailGet);assertNotNull(rejectPost);
+        var statusGet=FinancialActionReviewController.class.getMethod("decisionStatus",Authentication.class,UUID.class,UUID.class,UUID.class).getAnnotation(GetMapping.class);
+        assertNotNull(statusGet);
         Set<String> annotatedRoutes = Set.of(
+            financialRoot.value()[0]+statusGet.value()[0],
+            financialRoot.value()[0]+detailGet.value()[0],financialRoot.value()[0]+rejectPost.value()[0],
+            financialRoot.value()[0]+financialGet.value()[0],
+            reportRoot.value()[0]+refundGet.value()[0],
+            reportRoot.value()[0]+reportGet.value()[0],
             reviewRoot.value()[0] + reviewList.value()[0],
             systemRoot.value()[0] + ping.value()[0],
             authRoot.value()[0] + me.value()[0],

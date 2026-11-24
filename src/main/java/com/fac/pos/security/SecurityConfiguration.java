@@ -24,13 +24,14 @@ public class SecurityConfiguration {
             // exactly the admitted non-cookie authentication endpoints.
             .csrf(csrf -> csrf.ignoringRequestMatchers(
                 "/api/v1/auth/password-login", "/api/v1/auth/logout",
-                "/api/v1/identity-drafts", "/api/v1/identity-drafts/*"))
+                "/api/v1/identity-drafts", "/api/v1/identity-drafts/*", "/api/v1/financial-actions/pending/*/reject"))
             .authorizeHttpRequests(authorize -> authorize
                 .requestMatchers("/actuator/health", "/api/v1/system/ping").permitAll()
                 .requestMatchers(HttpMethod.GET,
                     "/api/v1/merchants/*/operators",
                     "/api/v1/merchants/*/audit-events",
-                    "/api/v1/reconciliation/open-cases").authenticated()
+                    "/api/v1/reconciliation/open-cases", "/api/v1/reports/day-sales", "/api/v1/reports/day-sales-with-refunds", "/api/v1/financial-actions/pending", "/api/v1/financial-actions/pending/*", "/api/v1/financial-actions/pending/*/status").authenticated()
+                .requestMatchers(HttpMethod.POST, "/api/v1/financial-actions/pending/*/reject").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/v1/auth/me", "/api/v1/auth/context",
                     "/api/v1/catalog/items/lookup", "/api/v1/terminals/eligible",
                     "/api/v1/identity-drafts", "/api/v1/identity-drafts/*").authenticated()

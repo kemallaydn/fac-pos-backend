@@ -1,5 +1,46 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-051: Local financial decision status GET; CI and mobile explicit recovery pending.
+
+- [ ] POS-BE-050: Detail and separately gated rejection, immutable exclusive decision, audit; CI, mobile and public approval admission OPEN.
+
+
+- [ ] POS-BE-049: V31 review previews, pending OWNER-only GET and approval recheck; CI and mobile read-only panel pending.
+
+
+- [ ] POS-BE-048: V30 two-person financial action request/approval, exact command and atomic audit; CI, approved RBAC, identity/session recheck and enabled integration OPEN.
+
+
+- [ ] POS-BE-047: Local cancellation marker and conservative VOID/refund classification; CI, actual provider entitlement/settlement contract, authorization and reporting status OPEN.
+
+
+- [ ] POS-BE-046: Compatible separate refund-aware report GET, scoped single snapshot, OpenAPI and tests; CI/mobile/E2E pending.
+
+
+- [ ] POS-BE-045: Internal refund-aware day cohort projection from same durable snapshot. CI, compatible versioned reporting API/mobile and fiscal/settlement policy OPEN.
+
+
+- [ ] POS-BE-044: V28 confirmed item refund followup obligations, scoped exact replay. CI, stock inspection/receipt policy and fiscal correction authority OPEN.
+
+
+- [ ] POS-BE-043: V27 unified item-aware refund journal and immutable allocation replay. CI, approved tax policy, multi-tender and external authority OPEN.
+
+
+- [ ] POS-BE-042: PROPOSED item-aware refund calculation, quantity capacity and original rounded tax conservation. CI and atomic integration with V26 refund journal OPEN.
+
+
+- [ ] POS-BE-041: V26 scoped immutable refund event/review journal, serialized replay and capacity. CI, independent evidence/authority, review resolution and fiscal/stock/report policy OPEN.
+
+
+- [ ] POS-BE-040: PROPOSED per-original-tender refund capacity model; exact-head CI, durable authorization/reconciliation and fiscal/item/void policy OPEN.
+
+
+- [ ] POS-BE-039: Gated scoped day report GET and lossless decimal contract. CI, enabled staging authorization/E2E, scalable projection and mobile integration OPEN.
+
+
+- [ ] POS-BE-038: Strict canonical quote archive decoder and bounded DB snapshot reader. CI, production read-only projection, authorized endpoint and provider evidence OPEN.
+
+
 - [ ] POS-BE-037: PROPOSED scoped day cohort summary; CI, consistent DB projection, authorized reporting API and provider reconciliation OPEN.
 
 

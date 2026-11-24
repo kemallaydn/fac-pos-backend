@@ -123,6 +123,14 @@ final class SplitTenderJournal {
             }
             if (history.stream().anyMatch(row->row.kind()==Kind.UNKNOWN))
                 SaleLifecycleReconciliationIntent.requireExisting(sql,lifecycleScope);
+            Integer cancelled=sql.queryForObject("""
+                SELECT count(*) FROM pos_local_sale_cancellations
+                WHERE merchant_id=:merchant AND sale_key_id=:sale
+                """,p,Integer.class);
+            if(cancelled==null || cancelled>1)throw conflict();
+            if(cancelled==1 && (!seals.isEmpty() || lifecycleCount!=0 || funding.hasOutstanding() || funding.confirmedMinor()!=0))
+                throw conflict();
+            if(cancelled==1 && sealVersion!=null)throw conflict();
             if (!seals.isEmpty()) {
                 var seal=seals.getFirst();
                 if (!funding.fullyFunded() || seal.tenderVersion()!=version
@@ -155,7 +163,7 @@ final class SplitTenderJournal {
                     return new Snapshot(version,funding,true);
                 }
             }
-            if (!seals.isEmpty() || command.expectedVersion()!=version) throw conflict();
+            if (cancelled==1 || !seals.isEmpty() || command.expectedVersion()!=version) throw conflict();
             var at=clock.instant();
             // Conservative provisional policy: expiry blocks any new attempt, never recovery.
             if (command.kind()==Kind.START && !quote.matchesCurrentContext(scope,quote.draft(),at))

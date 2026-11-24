@@ -18,6 +18,9 @@ fac:
   pos:
     sales:
       reconciliation-review-enabled: false
+      day-report-enabled: false
+      financial-review-enabled: false
+      financial-reject-enabled: false
     provisioning:
       # Internal operator service is not approved for production activation.
       operator-provisioning-enabled: false

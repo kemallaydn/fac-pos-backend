@@ -1,5 +1,88 @@
 # FAC POS Backend | Project status
 
+## POS-BE-051: Local financial decision status (2026-11-24)
+
+- Default-off OWNER/REFUND scoped GET for other requesters' archived request status, exact archived command validation, PENDING/EXPIRED/APPROVED/REJECTED from one DB observation, reauthorization and no-store. No provider status, approval action or payment movement. Integration, route and OpenAPI tests staged; exact-head CI NOT RUN. Mobile explicit status recovery pending.
+
+## CI repair (2026-11-24)
+
+- #69 run 45417701672: Java compile passed, four OpenAPI parser errors; item refund tests passed. Reconstruct schema section from CI-green #64 and explicit new DTO schemas, restore anchored decimal regex and remove duplicated fragments. Regression test added. New head CI NOT RUN. Intermediate old heads remain uncorrected until rebased/merged; do not merge their failed runs.
+
+
+## POS-BE-050: Financial review detail and negative decision (2026-11-24)
+
+- V32 immutable rejection and mutually exclusive approval/rejection; scoped owner detail decodes exact archived quote and canonical action; default-off separate rejection endpoint with same-transaction audit and no monetary effect. Approval remains internal; no public approve dispatch. Tests staged; exact-head CI NOT RUN. Staging authorization/identity and mobile decision flow OPEN.
+
+
+## POS-BE-049: Pending financial review (2026-11-24)
+
+- V31 immutable server-derived preview, exact recheck at approval. Default-off owner-only GET for other users’ unexpired unapproved requests, bounded pagination, no-store, exact decimal amounts. No approval mutation endpoint. Tests/docs staged; exact-head CI NOT RUN. Request details/decision UI and real authorized integration pending.
+
+
+## POS-BE-048: Proposed two-person financial admission (2026-11-24)
+
+- V30 immutable exact-command request and single-use approval; active terminal + REFUND permission, OWNER/MANAGER requester and distinct OWNER approver, 5-minute expiry. Recheck requester POS/terminal authority; approval executes internal local cancel or item refund START and audit atomically under shared reservation lock. No public endpoint, runtime grants or provider dispatch.
+- PostgreSQL test staged with mocked authorization; exact-head CI NOT RUN. Final RBAC, shared identity/session revocation at approval, actual provider authority, and integration gate enforcement before activation OPEN.
+
+
+## POS-BE-047: Local cancellation and VOID classification (2026-11-24)
+
+- V29 immutable zero-funded unsealed cancellation under shared reservation lock. Blocks new tender and seal; exact cancellation replay. Conservative classification distinguishes local cancellation, candidate VOID review, completed-sale refund review and reconciliation. No actual provider reversal or public endpoint. Unit/PostgreSQL tests staged; exact-head CI NOT RUN. Report status projection and authorized admission OPEN.
+
+
+## POS-BE-046: Refund-aware report API (2026-11-24)
+
+- Separate GET `/api/v1/reports/day-sales-with-refunds`, same default-off flag and fresh VIEW_REPORTS checks, one shared snapshot, `{sales, refunds}` exact decimal contract. Original route unchanged. Missing/inconsistent refund projection fails closed. Unit/route/security tests staged; exact-head CI NOT RUN. Mobile and staging E2E pending.
+
+
+## POS-BE-045: Refund-aware daily cohort projection (2026-11-24)
+
+- Internal same-transaction refund replay and per-currency original gross/confirmed refund/cash-card refund/retained amount, outstanding requested amount and historical review count; refunds of excluded sales separate. Exact arithmetic and original scope/evidence checks. Existing strict V1 HTTP contract unchanged and gross-only.
+- Unit/PostgreSQL tests staged; exact-head CI NOT RUN. Versioned public contract/mobile update, fiscal correction and payment-date settlement remain OPEN. See `docs/DAY_REFUND_SUMMARY_V1.md`.
+
+
+## POS-BE-044: Refund followup obligations (2026-11-24)
+
+- V28 immutable fiscal correction preparation and per-line stock inspection obligations linked to exact confirmed ITEM refund and original allocation. Explicit internal prepare/recovery under existing reservation lock; exact replay, no duplicate or implicit stock receipt. No stock mutation, fiscal issuance, provider call or activation.
+- PostgreSQL tests staged; exact-head CI NOT RUN. Automatic scheduling/coverage, authorized inspection, fiscal authority and actual effect journal OPEN. See `docs/REFUND_FOLLOWUP_INTENT_V1.md`.
+
+
+## POS-BE-043: Durable item allocation in refund journal (2026-11-24)
+
+- V27 immutable original line quantities and net/tax/gross attached to exact monetary START. Unified reservation lock, derived amount and allocation insert in same transaction, exact selection replay and deterministic reconstruction; first history selects MONEY or ITEM and rejects mixing. Historical UNKNOWN review still blocks new starts.
+- PostgreSQL tests staged; exact-head CI NOT RUN. No stock/fiscal/provider action, production grants or authorization. See `docs/ITEM_REFUND_JOURNAL_V1.md`.
+
+
+## POS-BE-042: Proposed item-aware refund allocation (2026-11-24)
+
+- Immutable original quote line ordinal/quantity selection; cumulative original rounded tax distribution, exact full-line conservation, quantity holds for in-flight/unknown, releases only verified zero decline; wraps monetary per-tender cap. No client-provided price or tax. Unit tests staged; exact-head CI NOT RUN.
+- V26 monetary journal is not yet integrated with item allocation; never activate both independently. Multi-tender item refunds, zero-value returns, approved tax/fiscal/stock rules and durable allocation OPEN. See `docs/ITEM_REFUND_ALLOCATION_V1.md`.
+
+
+## POS-BE-041: Dormant refund event journal (2026-11-24)
+
+- V26 append-only scoped refund history references original confirmed tender event; reuses shared reservation lock, reconstructs original quote/funding/lifecycle, exact command replay and version checks. UNKNOWN atomically creates separate immutable refund review intent; historical review blocks new refunds even after observed resolution pending approved review policy.
+- PostgreSQL integration tests staged; exact-head CI NOT RUN. No provider calls, runtime grants, authorization, review worker or fiscal/report adjustment. See `docs/REFUND_JOURNAL_V1.md`.
+
+
+## POS-BE-040: Proposed monetary refund ledger (2026-11-24)
+
+- Immutable original-sale/confirmed-tender linked partial refunds, exact currency and per-tender caps, outstanding hold, UNKNOWN blocks any subsequent refund, exact amount/zero decline, attempt/evidence reuse guard. Completed modeled sale without open case required at initial admission. No void, item return, credit note, provider or persistence.
+- Pure unit tests staged; exact-head CI NOT RUN. Durable admission, refund authority, separate reconciliation, fiscal/stock policy and report treatment OPEN. See `docs/REFUND_LEDGER_V1.md`.
+
+
+## POS-BE-039: Gated day report API (2026-11-24)
+
+- GET `/api/v1/reports/day-sales`: default and production OFF; fresh VIEW_REPORTS before/after bounded cohort read; proposed Europe/Istanbul and 90-day lookback. Lossless decimal strings for all amounts, explicit reservation-day basis and unbound count, no-store. OpenAPI and route tests staged.
+- Exact-head CI NOT RUN. Not fiscal closure or settlement. Staging enabled E2E, scalable nonlocking report projection and mobile integration OPEN. See `docs/DAY_SALES_REPORT_API_V1.md`.
+
+
+## POS-BE-038: Canonical archive recovery and bounded report snapshot (2026-11-24)
+
+- Strict V1 decode/recompute and exact bytes/digest check; scoped archive metadata comparison. Dormant bounded quote-bound cohort reader, dedicated repeatable-read transaction and existing reservation-locking journal reconstruction; explicit unbound count, rejects >200 instead of truncated totals. No endpoint, fiscal closure or settlement.
+- Unit and PostgreSQL tests staged; exact-head CI NOT RUN. See `docs/DAY_SALES_SNAPSHOT_V1.md`.
+
+
 ## POS-BE-037: Reservation-day sales summary model (2026-11-24)
 
 - PROPOSED pure scoped cohort calculation, explicit local day/zone and as-of instant, currency-separated completed net/tax/gross and cash/card; pending and reconciliation confirmed amounts separate from completed totals, unresolved requested amounts never counted as confirmed. Duplicate/scope/overflow rejection.

@@ -305,6 +305,374 @@ class SplitTenderJournalIntegrationTest {
     }
 
     @Test
+    void reportReconstructsStoredQuoteAndSeparatesPendingAndUnbound() {
+        UUID sale=bindQuote();
+        var attempt=UUID.randomUUID();
+        journal(NOW).append(quote,sale,start(0,attempt,10000));
+        journal(NOW).append(quote,sale,outcome(1,attempt,SplitTenderJournal.Kind.CONFIRMED,10000L,UUID.randomUUID()));
+        var at=Timestamp.from(NOW);
+        jdbc.update("""
+            INSERT INTO pos_sale_idempotency_keys
+                (id,merchant_id,store_id,terminal_id,client_transaction_id,payload_sha256,created_by_user_id,state,created_at,updated_at)
+            VALUES (?,?,?,?,?,?,?,'RESERVED',?,?)
+            """,UUID.randomUUID(),scope.merchantId(),scope.storeId(),scope.terminalId(),UUID.randomUUID(),
+            "a".repeat(64),scope.actorId(),at,at);
+        var reportScope=new com.fac.pos.reporting.model.DaySalesSummary.Scope(scope.merchantId(),scope.storeId());
+        var window=new com.fac.pos.reporting.model.DaySalesSummary.Window(
+            java.time.LocalDate.of(2026,11,24),java.time.ZoneId.of("Europe/Istanbul"));
+        var reader=new DaySalesSnapshotReader(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        var report=reader.read(reportScope,window);
+        assertEquals(1L,report.unboundReservationCount());
+        var totals=report.summary().byCurrency().get(quote.policy().currency());
+        assertEquals(1L,totals.pendingCount());
+        assertEquals(10000L,totals.pendingConfirmedMinor());
+        assertEquals(0L,totals.completedGrossMinor());
+        var other=reader.read(new com.fac.pos.reporting.model.DaySalesSummary.Scope(
+            scope.merchantId(),UUID.randomUUID()),window);
+        assertTrue(other.summary().byCurrency().isEmpty());
+        assertEquals(0L,other.unboundReservationCount());
+    }
+
+    private UUID completedSaleForRefund(UUID attempt) {
+        var sale=bindQuote();
+        var j=journal(NOW);
+        j.append(quote,sale,start(0,attempt,24000));
+        j.append(quote,sale,outcome(1,attempt,SplitTenderJournal.Kind.CONFIRMED,24000L,UUID.randomUUID()));
+        j.seal(quote,sale,2);
+        var ls=new SaleLifecycleJournal.Scope(scope.merchantId(),scope.storeId(),scope.terminalId(),sale);
+        var lifecycle=new SaleLifecycleJournal(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        new TmsRecordingIntent(named,manager,Clock.fixed(NOW,ZoneOffset.UTC)).prepare(quote,sale,UUID.randomUUID());
+        lifecycle.append(ls,new SaleLifecycleJournal.Command(UUID.randomUUID(),1,scope.actorId(),
+            com.fac.pos.sales.model.SaleLifecycle.Event.VERIFIED_RECORDED,UUID.randomUUID()));
+        new FiscalReceiptIntent(named,manager,Clock.fixed(NOW,ZoneOffset.UTC)).prepare(quote,sale,UUID.randomUUID(),2);
+        lifecycle.append(ls,new SaleLifecycleJournal.Command(UUID.randomUUID(),3,scope.actorId(),
+            com.fac.pos.sales.model.SaleLifecycle.Event.VERIFIED_RECEIPT_ISSUED,UUID.randomUUID()));
+        new SaleSyncIntent(named,manager,Clock.fixed(NOW,ZoneOffset.UTC)).prepare(quote,sale,UUID.randomUUID(),4);
+        lifecycle.append(ls,new SaleLifecycleJournal.Command(UUID.randomUUID(),5,scope.actorId(),
+            com.fac.pos.sales.model.SaleLifecycle.Event.VERIFIED_SYNCED,UUID.randomUUID()));
+        return sale;
+    }
+
+    @Test
+    void refundJournalReplayAndUnknownReviewAreDurableAndSeparate() {
+        var attempt=UUID.randomUUID();
+        var sale=completedSaleForRefund(attempt);
+        var r=new RefundJournal(named,manager,Clock.fixed(NOW.plusSeconds(300),ZoneOffset.UTC));
+        var refund=UUID.randomUUID();
+        var begin=new RefundJournal.Command(UUID.randomUUID(),0,scope.actorId(),refund,attempt,
+            RefundJournal.Kind.START,10000L,null);
+        assertEquals(14000,r.append(quote,sale,begin).ledger().unallocatedMinor());
+        assertTrue(r.append(quote,sale,begin).duplicate());
+        var uncertain=new RefundJournal.Command(UUID.randomUUID(),1,scope.actorId(),refund,attempt,
+            RefundJournal.Kind.UNKNOWN,null,null);
+        assertTrue(r.append(quote,sale,uncertain).reviewRequired());
+        var restarted=new RefundJournal(named,manager,Clock.fixed(NOW.plusSeconds(600),ZoneOffset.UTC));
+        assertTrue(restarted.read(quote,sale).reviewRequired());
+        assertTrue(restarted.append(quote,sale,uncertain).duplicate());
+        var confirmed=new RefundJournal.Command(UUID.randomUUID(),2,scope.actorId(),refund,attempt,
+            RefundJournal.Kind.CONFIRMED,10000L,UUID.randomUUID());
+        assertEquals(10000,restarted.append(quote,sale,confirmed).ledger().confirmedRefundMinor());
+        assertTrue(restarted.read(quote,sale).reviewRequired());
+        assertThrows(IllegalStateException.class,()->r.append(quote,sale,
+            new RefundJournal.Command(UUID.randomUUID(),3,scope.actorId(),UUID.randomUUID(),attempt,
+                RefundJournal.Kind.START,1L,null)));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM pos_refund_review_intents WHERE sale_key_id=?",
+            Integer.class,sale));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM pos_sale_reconciliation_cases WHERE sale_key_id=?",
+            Integer.class,sale));
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update(
+            "DELETE FROM pos_refund_events WHERE sale_key_id=?",sale));
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update(
+            "DELETE FROM pos_refund_review_intents WHERE sale_key_id=?",sale));
+    }
+
+    @Test
+    void itemRefundSharesMonetaryJournalAndReplaysExactAllocation() {
+        var tenderId=UUID.randomUUID();
+        var sale=completedSaleForRefund(tenderId);
+        var r=new RefundJournal(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        var refund=UUID.randomUUID();
+        var event=UUID.randomUUID();
+        var selection=new com.fac.pos.refund.model.ItemRefundLedger.Selection(0,1);
+        var start=new RefundJournal.ItemStart(event,0,scope.actorId(),refund,tenderId,List.of(selection));
+        var first=r.startItems(quote,sale,start);
+        assertEquals(12000,first.ledger().unallocatedMinor());
+        assertEquals(1,first.itemLedger().remainingQuantity(0));
+        assertTrue(r.startItems(quote,sale,start).duplicate());
+        assertThrows(IllegalStateException.class,()->r.startItems(quote,sale,
+            new RefundJournal.ItemStart(event,0,scope.actorId(),refund,tenderId,
+                List.of(new com.fac.pos.refund.model.ItemRefundLedger.Selection(0,2)))));
+        assertThrows(IllegalStateException.class,()->r.append(quote,sale,
+            new RefundJournal.Command(event,0,scope.actorId(),refund,tenderId,RefundJournal.Kind.START,12000L,null)));
+        var confirmed=r.append(quote,sale,new RefundJournal.Command(UUID.randomUUID(),1,scope.actorId(),refund,tenderId,
+            RefundJournal.Kind.CONFIRMED,12000L,UUID.randomUUID()));
+        assertEquals(new Amounts(10000,2000,12000),confirmed.itemLedger().confirmedAmounts());
+        var restart=new RefundJournal(named,manager,Clock.fixed(NOW.plusSeconds(300),ZoneOffset.UTC));
+        assertEquals(confirmed.itemLedger().confirmedAmounts(),restart.read(quote,sale).itemLedger().confirmedAmounts());
+        assertThrows(IllegalStateException.class,()->restart.append(quote,sale,
+            new RefundJournal.Command(UUID.randomUUID(),2,scope.actorId(),UUID.randomUUID(),tenderId,RefundJournal.Kind.START,1L,null)));
+        assertThrows(IllegalStateException.class,()->restart.startItems(quote,sale,
+            new RefundJournal.ItemStart(UUID.randomUUID(),2,scope.actorId(),UUID.randomUUID(),tenderId,
+                List.of(new com.fac.pos.refund.model.ItemRefundLedger.Selection(0,2)))));
+        var second=restart.startItems(quote,sale,new RefundJournal.ItemStart(UUID.randomUUID(),2,scope.actorId(),
+            UUID.randomUUID(),tenderId,List.of(selection)));
+        assertEquals(0,second.itemLedger().remainingQuantity(0));
+        assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM pos_refund_item_allocations WHERE sale_key_id=?",
+            Integer.class,sale));
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update(
+            "DELETE FROM pos_refund_item_allocations WHERE sale_key_id=?",sale));
+    }
+
+    @Test
+    void reportProjectsConfirmedAndUncertainRefundsFromSameSnapshot() {
+        var tenderId=UUID.randomUUID();
+        var sale=completedSaleForRefund(tenderId);
+        var r=new RefundJournal(named,manager,Clock.fixed(NOW.plusSeconds(300),ZoneOffset.UTC));
+        var refund=UUID.randomUUID();
+        r.append(quote,sale,new RefundJournal.Command(UUID.randomUUID(),0,scope.actorId(),refund,tenderId,
+            RefundJournal.Kind.START,10000L,null));
+        r.append(quote,sale,new RefundJournal.Command(UUID.randomUUID(),1,scope.actorId(),refund,tenderId,
+            RefundJournal.Kind.CONFIRMED,10000L,UUID.randomUUID()));
+        var second=UUID.randomUUID();
+        r.append(quote,sale,new RefundJournal.Command(UUID.randomUUID(),2,scope.actorId(),second,tenderId,
+            RefundJournal.Kind.START,1000L,null));
+        r.append(quote,sale,new RefundJournal.Command(UUID.randomUUID(),3,scope.actorId(),second,tenderId,
+            RefundJournal.Kind.UNKNOWN,null,null));
+        var reportScope=new com.fac.pos.reporting.model.DaySalesSummary.Scope(scope.merchantId(),scope.storeId());
+        var window=new com.fac.pos.reporting.model.DaySalesSummary.Window(
+            java.time.LocalDate.of(2026,11,24),java.time.ZoneId.of("Europe/Istanbul"));
+        var report=new DaySalesSnapshotReader(named,manager,Clock.fixed(NOW,ZoneOffset.UTC)).read(reportScope,window);
+        var unit=quote.policy().currency();
+        assertEquals(24000,report.summary().byCurrency().get(unit).completedGrossMinor());
+        var totals=report.refunds().byCurrency().get(unit);
+        assertEquals(10000,totals.confirmedRefundMinor());
+        assertEquals(10000,totals.refundedCardMinor());
+        assertEquals(14000,totals.retainedCompletedMinor());
+        assertEquals(1000,totals.unresolvedRefundRequestedMinor());
+        assertEquals(1,totals.refundReviewSaleCount());
+        assertEquals(0,totals.excludedConfirmedRefundMinor());
+    }
+
+    @Test
+    void refundFollowupRequiresConfirmedItemRefundAndIsExactlyReplayable() {
+        var tenderId=UUID.randomUUID();
+        var sale=completedSaleForRefund(tenderId);
+        var r=new RefundJournal(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        var f=new RefundFollowupIntent(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        var refund=UUID.randomUUID();
+        var intent=UUID.randomUUID();
+        var selection=new com.fac.pos.refund.model.ItemRefundLedger.Selection(0,1);
+        assertThrows(IllegalStateException.class,()->f.prepare(quote,sale,refund,intent,scope.actorId()));
+        r.startItems(quote,sale,new RefundJournal.ItemStart(UUID.randomUUID(),0,scope.actorId(),refund,tenderId,List.of(selection)));
+        assertThrows(IllegalStateException.class,()->f.prepare(quote,sale,refund,intent,scope.actorId()));
+        r.append(quote,sale,new RefundJournal.Command(UUID.randomUUID(),1,scope.actorId(),refund,tenderId,
+            RefundJournal.Kind.CONFIRMED,12000L,UUID.randomUUID()));
+        var prepared=f.prepare(quote,sale,refund,intent,scope.actorId());
+        assertFalse(prepared.duplicate());
+        assertEquals(new Amounts(10000,2000,12000),prepared.correction());
+        assertEquals(1,prepared.inspections().getFirst().quantity());
+        var restarted=new RefundFollowupIntent(named,manager,Clock.fixed(NOW.plusSeconds(300),ZoneOffset.UTC));
+        assertTrue(restarted.prepare(quote,sale,refund,intent,scope.actorId()).duplicate());
+        assertThrows(IllegalStateException.class,()->f.prepare(quote,sale,refund,UUID.randomUUID(),scope.actorId()));
+        assertThrows(IllegalStateException.class,()->f.prepare(quote,sale,refund,intent,UUID.randomUUID()));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM pos_refund_followup_intents WHERE sale_key_id=?",
+            Integer.class,sale));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM pos_refund_stock_inspection_intents WHERE sale_key_id=?",
+            Integer.class,sale));
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update(
+            "DELETE FROM pos_refund_stock_inspection_intents WHERE sale_key_id=?",sale));
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update(
+            "UPDATE pos_refund_followup_intents SET tax_minor=0 WHERE sale_key_id=?",sale));
+        assertEquals(2,r.read(quote,sale).version());
+    }
+
+    @Test
+    void monetaryHistoryCannotBeReinterpretedAsItemHistory() {
+        var tenderId=UUID.randomUUID();
+        var sale=completedSaleForRefund(tenderId);
+        var r=new RefundJournal(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        var refund=UUID.randomUUID();
+        r.append(quote,sale,new RefundJournal.Command(UUID.randomUUID(),0,scope.actorId(),refund,tenderId,
+            RefundJournal.Kind.START,100L,null));
+        r.append(quote,sale,new RefundJournal.Command(UUID.randomUUID(),1,scope.actorId(),refund,tenderId,
+            RefundJournal.Kind.CONFIRMED,100L,UUID.randomUUID()));
+        assertThrows(IllegalStateException.class,()->r.startItems(quote,sale,
+            new RefundJournal.ItemStart(UUID.randomUUID(),2,scope.actorId(),UUID.randomUUID(),tenderId,
+                List.of(new com.fac.pos.refund.model.ItemRefundLedger.Selection(0,1)))));
+        assertNull(r.read(quote,sale).itemLedger());
+    }
+
+    @Test
+    void concurrentRefundStartsSerializeOnOriginalSale() throws Exception {
+        var attempt=UUID.randomUUID();
+        var sale=completedSaleForRefund(attempt);
+        var r=new RefundJournal(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        var ready=new CountDownLatch(2);
+        var go=new CountDownLatch(1);
+        Callable<Boolean> task=()->{
+            ready.countDown();
+            if(!go.await(10,TimeUnit.SECONDS))throw new IllegalStateException("start timeout");
+            try {
+                r.append(quote,sale,new RefundJournal.Command(UUID.randomUUID(),0,scope.actorId(),
+                    UUID.randomUUID(),attempt,RefundJournal.Kind.START,20000L,null));
+                return true;
+            } catch(IllegalStateException expected){return false;}
+        };
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var a=pool.submit(task);var b=pool.submit(task);
+            assertTrue(ready.await(10,TimeUnit.SECONDS));go.countDown();
+            assertNotEquals(a.get(20,TimeUnit.SECONDS),b.get(20,TimeUnit.SECONDS));
+        }
+        assertEquals(1,r.read(quote,sale).version());
+        assertEquals(4000,r.read(quote,sale).ledger().unallocatedMinor());
+    }
+
+    @Test
+    void financialReviewListsOnlyOtherPendingUnexpiredRequests() {
+        var sale=bindQuote();
+        var owner=UUID.randomUUID();
+        var now=jdbc.queryForObject("SELECT statement_timestamp()",Timestamp.class).toInstant();
+        var at=Timestamp.from(now);
+        jdbc.update("INSERT INTO pos_users (id,identity_id,display_name,active,created_at,updated_at) VALUES (?,?,?,true,?,?)",
+            owner,"owner-"+owner,"Owner",at,at);
+        var auth=org.mockito.Mockito.mock(com.fac.pos.authorization.service.PosAuthorizationService.class);
+        var managerScope=new com.fac.pos.authorization.service.PosAuthorizationService.AuthorizedStore(
+            scope.actorId(),scope.merchantId(),scope.storeId(),com.fac.pos.authorization.entity.MerchantRole.MANAGER);
+        var ownerScope=new com.fac.pos.authorization.service.PosAuthorizationService.AuthorizedStore(
+            owner,scope.merchantId(),scope.storeId(),com.fac.pos.authorization.entity.MerchantRole.OWNER);
+        for(var a:List.of(managerScope,ownerScope)) {
+            var identity=a.userId().equals(owner)?"owner-"+owner:"quote-"+scope.actorId();
+            org.mockito.Mockito.when(auth.requireStorePermission(identity,scope.merchantId(),scope.storeId(),
+                com.fac.pos.authorization.service.PosPermission.REFUND)).thenReturn(a);
+            org.mockito.Mockito.when(auth.requireActiveTerminalForSale(identity,scope.merchantId(),scope.storeId(),
+                scope.terminalId())).thenReturn(a);
+        }
+        var gate=new FinancialActionApproval(named,manager,auth,Clock.fixed(now.minusSeconds(1),ZoneOffset.UTC));
+        var action=new FinancialActionApproval.Cancel(UUID.randomUUID(),0);
+        var request=UUID.randomUUID();
+        gate.request("quote-"+scope.actorId(),quote,sale,request,action);
+        gate.request("owner-"+owner,quote,sale,UUID.randomUUID(),new FinancialActionApproval.Cancel(UUID.randomUUID(),0));
+        var expiredRequest=UUID.randomUUID();
+        new FinancialActionApproval(named,manager,auth,Clock.fixed(now.minusSeconds(600),ZoneOffset.UTC))
+            .request("quote-"+scope.actorId(),quote,sale,expiredRequest,new FinancialActionApproval.Cancel(UUID.randomUUID(),0));
+        var review=new FinancialActionReviewService(auth,named,true);
+        assertEquals(FinancialActionReviewService.DecisionState.EXPIRED,
+            review.decisionStatus("owner-"+owner,scope.merchantId(),scope.storeId(),expiredRequest).state());
+        var result=review.list("owner-"+owner,scope.merchantId(),scope.storeId(),0,20);
+        assertEquals(1,result.entries().size());
+        assertEquals(request,result.entries().getFirst().requestId());
+        assertEquals("0",result.entries().getFirst().requestedAmountMinor());
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->review.list("quote-"+scope.actorId(),scope.merchantId(),scope.storeId(),0,20));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->new FinancialActionReviewService(auth,named,false).list("owner-"+owner,scope.merchantId(),scope.storeId(),0,20));
+        assertEquals(FinancialActionReviewService.DecisionState.PENDING,
+            review.decisionStatus("owner-"+owner,scope.merchantId(),scope.storeId(),request).state());
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->new FinancialActionReviewService(auth,named,false).decisionStatus("owner-"+owner,scope.merchantId(),scope.storeId(),request));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->review.decisionStatus("quote-"+scope.actorId(),scope.merchantId(),scope.storeId(),request));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            ()->review.decisionStatus("owner-"+owner,scope.merchantId(),scope.storeId(),UUID.randomUUID()));
+        var detail=review.detail("owner-"+owner,scope.merchantId(),scope.storeId(),request);
+        assertEquals(request,detail.preview().requestId());
+        assertTrue(detail.lines().isEmpty());
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->review.reject("owner-"+owner,scope.merchantId(),scope.storeId(),request));
+        // Manually created service is not proxied: wrap it in the same transaction as production.
+        var decisions=new FinancialActionReviewService(auth,named,true,true);
+        var tx=new org.springframework.transaction.support.TransactionTemplate(manager);
+        assertFalse(tx.execute(status->decisions.reject("owner-"+owner,scope.merchantId(),scope.storeId(),request)).duplicate());
+        assertTrue(tx.execute(status->decisions.reject("owner-"+owner,scope.merchantId(),scope.storeId(),request)).duplicate());
+        assertThrows(IllegalStateException.class,()->gate.approve("owner-"+owner,quote,sale,request,action));
+        assertTrue(review.list("owner-"+owner,scope.merchantId(),scope.storeId(),0,20).entries().isEmpty());
+        var decision=review.decisionStatus("owner-"+owner,scope.merchantId(),scope.storeId(),request);
+        assertEquals(FinancialActionReviewService.DecisionState.REJECTED,decision.state());
+        assertEquals(request,decision.requestId());
+        assertEquals(scope.merchantId(),decision.merchantId());
+        assertEquals(scope.storeId(),decision.storeId());
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM pos_audit_events WHERE approval_reference=? AND action='FINANCIAL_ACTION_REJECTED'",
+            Integer.class,request.toString()));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM pos_local_sale_cancellations WHERE sale_key_id=?",Integer.class,sale));
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update(
+            "DELETE FROM pos_financial_action_rejections WHERE request_id=?",request));
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update(
+            "DELETE FROM pos_financial_action_review_details WHERE request_id=?",request));
+    }
+
+    @Test
+    void financialApprovalRequiresDistinctOwnerAndCommitsAuditWithCancellation() {
+        var sale=bindQuote();
+        var owner=UUID.randomUUID();
+        var at=Timestamp.from(NOW);
+        jdbc.update("INSERT INTO pos_users (id,identity_id,display_name,active,created_at,updated_at) VALUES (?,?,?,true,?,?)",
+            owner,"owner-"+owner,"Owner",at,at);
+        var auth=org.mockito.Mockito.mock(com.fac.pos.authorization.service.PosAuthorizationService.class);
+        var requesterIdentity="quote-"+scope.actorId();
+        var ownerIdentity="owner-"+owner;
+        var managerScope=new com.fac.pos.authorization.service.PosAuthorizationService.AuthorizedStore(
+            scope.actorId(),scope.merchantId(),scope.storeId(),com.fac.pos.authorization.entity.MerchantRole.MANAGER);
+        var ownerScope=new com.fac.pos.authorization.service.PosAuthorizationService.AuthorizedStore(
+            owner,scope.merchantId(),scope.storeId(),com.fac.pos.authorization.entity.MerchantRole.OWNER);
+        for(var a:List.of(managerScope,ownerScope)) {
+            var identity=a.userId().equals(owner)?ownerIdentity:requesterIdentity;
+            org.mockito.Mockito.when(auth.requireStorePermission(identity,scope.merchantId(),scope.storeId(),
+                com.fac.pos.authorization.service.PosPermission.REFUND)).thenReturn(a);
+            org.mockito.Mockito.when(auth.requireActiveTerminalForSale(identity,scope.merchantId(),scope.storeId(),
+                scope.terminalId())).thenReturn(a);
+        }
+        var gate=new FinancialActionApproval(named,manager,auth,Clock.fixed(NOW,ZoneOffset.UTC));
+        var request=UUID.randomUUID();
+        var action=new FinancialActionApproval.Cancel(UUID.randomUUID(),0);
+        assertFalse(gate.request(requesterIdentity,quote,sale,request,action).duplicate());
+        assertTrue(gate.request(requesterIdentity,quote,sale,request,action).duplicate());
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->gate.approve(requesterIdentity,quote,sale,request,action));
+        assertThrows(IllegalStateException.class,()->gate.approve(ownerIdentity,quote,sale,request,
+            new FinancialActionApproval.Cancel(UUID.randomUUID(),0)));
+        var expired=new FinancialActionApproval(named,manager,auth,Clock.fixed(NOW.plusSeconds(300),ZoneOffset.UTC));
+        assertThrows(IllegalStateException.class,()->expired.approve(ownerIdentity,quote,sale,request,action));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM pos_local_sale_cancellations WHERE sale_key_id=?",
+            Integer.class,sale));
+        assertFalse(gate.approve(ownerIdentity,quote,sale,request,action).duplicate());
+        assertTrue(expired.approve(ownerIdentity,quote,sale,request,action).duplicate());
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM pos_local_sale_cancellations WHERE sale_key_id=?",
+            Integer.class,sale));
+        assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM pos_audit_events WHERE subject_id=? AND approval_reference=?",
+            Integer.class,sale,request.toString()));
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update(
+            "DELETE FROM pos_financial_action_approvals WHERE request_id=?",request));
+    }
+
+    @Test
+    void localCancellationBlocksNewTenderAndIsExactlyReplayable() {
+        var sale=bindQuote();
+        var cancellation=UUID.randomUUID();
+        var local=new LocalSaleCancellation(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        assertFalse(local.cancel(quote,sale,cancellation,scope.actorId(),0).duplicate());
+        assertTrue(local.cancel(quote,sale,cancellation,scope.actorId(),0).duplicate());
+        assertThrows(IllegalStateException.class,()->local.cancel(quote,sale,UUID.randomUUID(),scope.actorId(),0));
+        assertThrows(IllegalStateException.class,()->journal(NOW).append(quote,sale,start(0,UUID.randomUUID(),12000)));
+        assertThrows(IllegalStateException.class,()->journal(NOW).seal(quote,sale,1));
+        assertEquals(0,journal(NOW).read(quote,sale).version());
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update(
+            "DELETE FROM pos_local_sale_cancellations WHERE sale_key_id=?",sale));
+    }
+
+    @Test
+    void localCancellationRejectsFundedAndOutstandingSales() {
+        var sale=bindQuote();
+        var tender=UUID.randomUUID();
+        var local=new LocalSaleCancellation(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        journal(NOW).append(quote,sale,start(0,tender,24000));
+        assertThrows(IllegalStateException.class,()->local.cancel(quote,sale,UUID.randomUUID(),scope.actorId(),1));
+        journal(NOW).append(quote,sale,outcome(1,tender,SplitTenderJournal.Kind.CONFIRMED,24000L,UUID.randomUUID()));
+        assertThrows(IllegalStateException.class,()->local.cancel(quote,sale,UUID.randomUUID(),scope.actorId(),2));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM pos_local_sale_cancellations WHERE sale_key_id=?",
+            Integer.class,sale));
+    }
+
+    @Test
     void concurrentStartsOnlyOneWins() throws Exception {
         UUID sale=bindQuote();
         var ready=new CountDownLatch(2);
