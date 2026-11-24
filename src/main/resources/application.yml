@@ -56,6 +56,7 @@ fac:
       reconciliation-review-enabled: ${FAC_POS_RECONCILIATION_REVIEW_ENABLED:false}
       day-report-enabled: ${FAC_POS_DAY_REPORT_ENABLED:false}
       financial-review-enabled: ${FAC_POS_FINANCIAL_REVIEW_ENABLED:false}
+      financial-reject-enabled: ${FAC_POS_FINANCIAL_REJECT_ENABLED:false}
       # Read-only provider status ports are disabled; fallback probes always return UNKNOWN.
       status-probe-enabled: ${FAC_POS_SALE_STATUS_PROBE_ENABLED:false}
       # Requires a verified provider attestor and 32+ byte base64 HMAC key.

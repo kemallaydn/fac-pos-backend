@@ -1,5 +1,8 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-050: Detail and separately gated rejection, immutable exclusive decision, audit; CI, mobile and public approval admission OPEN.
+
+
 - [ ] POS-BE-049: V31 review previews, pending OWNER-only GET and approval recheck; CI and mobile read-only panel pending.
 
 

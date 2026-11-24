@@ -123,6 +123,8 @@ final class FinancialActionApproval {
             if(stored==null)throw conflict();
             requireExact(stored,action,p);
             if(stored.requester().equals(approver.userId()))throw denied();
+            if(sql.queryForObject("SELECT count(*) FROM pos_financial_action_rejections WHERE request_id=:request",p,Integer.class)!=0)
+                throw conflict();
             var existing=sql.query("""
                 SELECT approver_id FROM pos_financial_action_approvals WHERE request_id=:request
                 """,p,(rs,n)->rs.getObject("approver_id",UUID.class));
@@ -211,6 +213,7 @@ final class FinancialActionApproval {
             SELECT requester_id,action_kind,command_sha256,expires_at FROM pos_financial_action_requests
             WHERE id=:request AND merchant_id=:merchant AND store_id=:store AND terminal_id=:terminal
               AND sale_key_id=:sale AND quote_id=:quote AND original_actor_id=:originalActor
+            FOR UPDATE
             """,p,(rs,n)->new Request(rs.getObject("requester_id",UUID.class),rs.getString("action_kind"),
                 rs.getString("command_sha256"),rs.getTimestamp("expires_at").toInstant()));
         if(rows.size()>1)throw conflict();
@@ -222,16 +225,18 @@ final class FinancialActionApproval {
     private static MapSqlParameterSource params(CanonicalSaleQuote quote,UUID sale,UUID request,Action action) {
         Objects.requireNonNull(sale);
         var q=quote.scope();
-        String digest;
-        try {
-            digest=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(
-                ("FAC-POS-FINANCIAL-APPROVAL-V1:"+sale+":"+quote.sha256()+":"+action.canonical())
-                    .getBytes(StandardCharsets.UTF_8)));
-        } catch(NoSuchAlgorithmException e){throw new IllegalStateException(e);}
+        String digest=commandDigest(sale,quote,action);
         return new MapSqlParameterSource().addValue("merchant",q.merchantId()).addValue("store",q.storeId())
             .addValue("terminal",q.terminalId()).addValue("originalActor",q.actorId())
             .addValue("sale",sale).addValue("quote",quote.quoteId()).addValue("request",request)
             .addValue("kind",action.kind()).addValue("digest",digest);
+    }
+    static String commandDigest(UUID sale,CanonicalSaleQuote quote,Action action) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(
+                ("FAC-POS-FINANCIAL-APPROVAL-V1:"+sale+":"+quote.sha256()+":"+action.canonical())
+                    .getBytes(StandardCharsets.UTF_8)));
+        } catch(NoSuchAlgorithmException e){throw new IllegalStateException(e);}
     }
     private void audit(MapSqlParameterSource p,UUID actor,String action,Instant now) {
         if(sql.update("""

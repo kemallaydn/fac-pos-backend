@@ -16,6 +16,18 @@ public class FinancialActionReviewController {
     public FinancialActionReviewController(CurrentPosIdentity identity,FinancialActionReviewService review) {
         this.identity=identity;this.review=review;
     }
+    @GetMapping("/pending/{requestId}")
+    public ResponseEntity<FinancialActionReviewService.Detail> detail(Authentication authentication,
+            @RequestParam UUID merchantId,@RequestParam UUID storeId,@PathVariable UUID requestId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
+            review.detail(identity.requireIdentityId(authentication),merchantId,storeId,requestId));
+    }
+    @PostMapping("/pending/{requestId}/reject")
+    public ResponseEntity<FinancialActionReviewService.Rejected> reject(Authentication authentication,
+            @RequestParam UUID merchantId,@RequestParam UUID storeId,@PathVariable UUID requestId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
+            review.reject(identity.requireIdentityId(authentication),merchantId,storeId,requestId));
+    }
     @GetMapping("/pending")
     public ResponseEntity<FinancialActionReviewService.Page> list(Authentication authentication,
             @RequestParam UUID merchantId,@RequestParam UUID storeId,

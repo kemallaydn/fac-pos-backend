@@ -33,7 +33,7 @@ paths:
       tags: [Financial Review]
       operationId: getPendingFinancialActionsV1
       summary: Owner-only pending financial request previews
-      description: Default and production disabled. REFUND and OWNER required. Excludes own, expired and approved requests and historical requests without previews. Not proof of current eligibility.
+      description: Default and production disabled. REFUND and OWNER required. Excludes own, expired, rejected and approved requests and historical requests without previews. Not proof of current eligibility.
       x-fac-feature-flag: fac.pos.sales.financial-review-enabled
       security:
         - bearerAuth: []
@@ -51,6 +51,51 @@ paths:
         '400': { description: Invalid page or scope. }
         '401': { description: Missing verified JWT. }
         '403': { description: Disabled or unauthorized. }
+  /api/v1/financial-actions/pending/{requestId}:
+    get:
+      tags: [Financial Review]
+      operationId: getFinancialActionDetailV1
+      summary: Owner-only archived pending request detail
+      x-fac-feature-flag: fac.pos.sales.financial-review-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Scoped immutable preview and selected original lines, not current eligibility.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FinancialReviewDetail' }
+        '401': { description: Missing verified JWT. }
+        '403': { description: Disabled or unauthorized. }
+        '404': { description: Request unavailable in scope. }
+        '409': { description: Not pending or inconsistent. }
+  /api/v1/financial-actions/pending/{requestId}/reject:
+    post:
+      tags: [Financial Review]
+      operationId: rejectFinancialActionV1
+      summary: Record a negative decision only
+      description: Both review and reject flags must be enabled. OWNER other than requester. No payment or stock effect.
+      x-fac-feature-flag: fac.pos.sales.financial-reject-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Negative decision or exact same-owner replay.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FinancialRejection' }
+        '401': { description: Missing verified JWT. }
+        '403': { description: Disabled or unauthorized. }
+        '404': { description: Request unavailable in scope. }
+        '409': { description: Not pending or inconsistent. }
   /api/v1/reports/day-sales:
     get:
       tags: [Day Sales]
@@ -549,6 +594,34 @@ components:
       bearerFormat: JWT
       description: identity-login 1.0.0 access token; token and session are validated server-side.
   schemas:
+    FinancialReviewDetail:
+      type: object
+      additionalProperties: false
+      required: [merchantId, storeId, preview, lines]
+      properties:
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        preview: { $ref: '#/components/schemas/FinancialReviewEntry' }
+        lines:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            additionalProperties: false
+            required: [lineIndex, barcode, stockCode, soldQuantity, requestedQuantity]
+            properties:
+              lineIndex: { type: integer, minimum: 0, maximum: 499 }
+              barcode: { type: string, maxLength: 64 }
+              stockCode: { type: string, maxLength: 128 }
+              soldQuantity: { type: integer, minimum: 1, maximum: 100000 }
+              requestedQuantity: { type: integer, minimum: 1, maximum: 100000 }
+    FinancialRejection:
+      type: object
+      additionalProperties: false
+      required: [requestId, duplicate]
+      properties:
+        requestId: { type: string, format: uuid }
+        duplicate: { type: boolean }
     FinancialReviewPage:
       type: object
       additionalProperties: false

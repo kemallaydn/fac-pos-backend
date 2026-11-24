@@ -59,13 +59,13 @@ class OpenApiV1ContractTest {
             "/api/v1/catalog/items/lookup", "/api/v1/terminals/eligible",
             "/api/v1/merchants/{merchantId}/operators",
             "/api/v1/merchants/{merchantId}/audit-events",
-            "/api/v1/reconciliation/open-cases", "/api/v1/reports/day-sales", "/api/v1/reports/day-sales-with-refunds", "/api/v1/financial-actions/pending",
+            "/api/v1/reconciliation/open-cases", "/api/v1/reports/day-sales", "/api/v1/reports/day-sales-with-refunds", "/api/v1/financial-actions/pending", "/api/v1/financial-actions/pending/{requestId}", "/api/v1/financial-actions/pending/{requestId}/reject",
             "/api/v1/identity-drafts", "/api/v1/identity-drafts/{id}",
             "/api/v1/identity-drafts/recent"), paths.keySet());
         for (String path : Set.of("/api/v1/system/ping", "/api/v1/auth/me", "/api/v1/auth/context",
                 "/api/v1/catalog/items/lookup", "/api/v1/terminals/eligible",
                 "/api/v1/merchants/{merchantId}/operators",
-                "/api/v1/merchants/{merchantId}/audit-events", "/api/v1/reconciliation/open-cases", "/api/v1/reports/day-sales", "/api/v1/reports/day-sales-with-refunds", "/api/v1/financial-actions/pending")) {
+                "/api/v1/merchants/{merchantId}/audit-events", "/api/v1/reconciliation/open-cases", "/api/v1/reports/day-sales", "/api/v1/reports/day-sales-with-refunds", "/api/v1/financial-actions/pending", "/api/v1/financial-actions/pending/{requestId}")) {
             Map<?, ?> operations = map(paths.get(path));
             assertEquals(Set.of("get"), operations.keySet());
             assertTrue(map(map(operations.get("get")).get("responses")).containsKey("200"));
@@ -79,7 +79,7 @@ class OpenApiV1ContractTest {
             assertTrue(map(map(map(paths.get("/api/v1/identity-drafts")).get(action))
                 .get("responses")).containsKey("200"));
         }
-        for (String path : Set.of("/api/v1/auth/password-login", "/api/v1/auth/logout")) {
+        for (String path : Set.of("/api/v1/auth/password-login", "/api/v1/auth/logout", "/api/v1/financial-actions/pending/{requestId}/reject")) {
             assertEquals(Set.of("post"), map(paths.get(path)).keySet());
         }
         Map<?, ?> loginResponses = map(map(map(paths.get("/api/v1/auth/password-login"))
@@ -189,7 +189,11 @@ class OpenApiV1ContractTest {
         var financialRoot=FinancialActionReviewController.class.getAnnotation(RequestMapping.class);
         var financialGet=FinancialActionReviewController.class.getMethod("list",Authentication.class,UUID.class,UUID.class,int.class,int.class).getAnnotation(GetMapping.class);
         assertNotNull(financialRoot);assertNotNull(financialGet);
+        var detailGet=FinancialActionReviewController.class.getMethod("detail",Authentication.class,UUID.class,UUID.class,UUID.class).getAnnotation(GetMapping.class);
+        var rejectPost=FinancialActionReviewController.class.getMethod("reject",Authentication.class,UUID.class,UUID.class,UUID.class).getAnnotation(PostMapping.class);
+        assertNotNull(detailGet);assertNotNull(rejectPost);
         Set<String> annotatedRoutes = Set.of(
+            financialRoot.value()[0]+detailGet.value()[0],financialRoot.value()[0]+rejectPost.value()[0],
             financialRoot.value()[0]+financialGet.value()[0],
             reportRoot.value()[0]+refundGet.value()[0],
             reportRoot.value()[0]+reportGet.value()[0],

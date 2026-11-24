@@ -176,6 +176,8 @@ class IdentityLoginStarterContextTest {
             "GET /api/v1/reports/day-sales",
             "GET /api/v1/reports/day-sales-with-refunds",
             "GET /api/v1/financial-actions/pending",
+            "GET /api/v1/financial-actions/pending/{requestId}",
+            "POST /api/v1/financial-actions/pending/{requestId}/reject",
             "GET /api/v1/identity-drafts/{id}",
             "GET /api/v1/identity-drafts/recent",
             "GET /api/v1/identity-drafts",
@@ -723,6 +725,20 @@ class IdentityLoginStarterContextTest {
                     "email", email,
                     "password", "wrong-password-no-identity"))))
             .andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void financialDecisionEndpointsAreClosedByDefault() throws Exception {
+        String uri="/api/v1/financial-actions/pending/"+UUID.randomUUID();
+        String merchant=UUID.randomUUID().toString(),store=UUID.randomUUID().toString();
+        mvc.perform(get(uri).param("merchantId",merchant).param("storeId",store)).andExpect(status().isUnauthorized());
+        String jwt=activeToken("decision-off-"+UUID.randomUUID());
+        mvc.perform(get(uri).param("merchantId",merchant).param("storeId",store)
+            .header(HttpHeaders.AUTHORIZATION,"Bearer "+jwt)).andExpect(status().isForbidden());
+        mvc.perform(post(uri+"/reject").param("merchantId",merchant).param("storeId",store)
+            .header(HttpHeaders.AUTHORIZATION,"Bearer "+jwt)).andExpect(status().isForbidden());
+        mvc.perform(post(uri+"/approve").param("merchantId",merchant).param("storeId",store)
+            .header(HttpHeaders.AUTHORIZATION,"Bearer "+jwt)).andExpect(status().isForbidden());
     }
 
     @Test

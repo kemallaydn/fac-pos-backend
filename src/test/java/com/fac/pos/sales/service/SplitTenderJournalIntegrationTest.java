@@ -563,8 +563,23 @@ class SplitTenderJournalIntegrationTest {
             ()->review.list("quote-"+scope.actorId(),scope.merchantId(),scope.storeId(),0,20));
         assertThrows(org.springframework.security.access.AccessDeniedException.class,
             ()->new FinancialActionReviewService(auth,named,false).list("owner-"+owner,scope.merchantId(),scope.storeId(),0,20));
-        gate.approve("owner-"+owner,quote,sale,request,action);
+        var detail=review.detail("owner-"+owner,scope.merchantId(),scope.storeId(),request);
+        assertEquals(request,detail.preview().requestId());
+        assertTrue(detail.lines().isEmpty());
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->review.reject("owner-"+owner,scope.merchantId(),scope.storeId(),request));
+        // Manually created service is not proxied: wrap it in the same transaction as production.
+        var decisions=new FinancialActionReviewService(auth,named,true,true);
+        var tx=new org.springframework.transaction.support.TransactionTemplate(manager);
+        assertFalse(tx.execute(status->decisions.reject("owner-"+owner,scope.merchantId(),scope.storeId(),request)).duplicate());
+        assertTrue(tx.execute(status->decisions.reject("owner-"+owner,scope.merchantId(),scope.storeId(),request)).duplicate());
+        assertThrows(IllegalStateException.class,()->gate.approve("owner-"+owner,quote,sale,request,action));
         assertTrue(review.list("owner-"+owner,scope.merchantId(),scope.storeId(),0,20).entries().isEmpty());
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM pos_audit_events WHERE approval_reference=? AND action='FINANCIAL_ACTION_REJECTED'",
+            Integer.class,request.toString()));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM pos_local_sale_cancellations WHERE sale_key_id=?",Integer.class,sale));
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update(
+            "DELETE FROM pos_financial_action_rejections WHERE request_id=?",request));
         assertThrows(DataIntegrityViolationException.class,()->jdbc.update(
             "DELETE FROM pos_financial_action_review_details WHERE request_id=?",request));
     }

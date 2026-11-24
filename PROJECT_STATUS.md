@@ -1,5 +1,10 @@
 # FAC POS Backend | Project status
 
+## POS-BE-050: Financial review detail and negative decision (2026-11-24)
+
+- V32 immutable rejection and mutually exclusive approval/rejection; scoped owner detail decodes exact archived quote and canonical action; default-off separate rejection endpoint with same-transaction audit and no monetary effect. Approval remains internal; no public approve dispatch. Tests staged; exact-head CI NOT RUN. Staging authorization/identity and mobile decision flow OPEN.
+
+
 ## POS-BE-049: Pending financial review (2026-11-24)
 
 - V31 immutable server-derived preview, exact recheck at approval. Default-off owner-only GET for other users’ unexpired unapproved requests, bounded pagination, no-store, exact decimal amounts. No approval mutation endpoint. Tests/docs staged; exact-head CI NOT RUN. Request details/decision UI and real authorized integration pending.
