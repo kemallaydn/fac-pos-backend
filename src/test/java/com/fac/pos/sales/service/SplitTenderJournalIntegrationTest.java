@@ -1,0 +1,163 @@
+package com.fac.pos.sales.service;
+
+import static com.fac.pos.pricing.model.CanonicalSaleQuote.*;
+import static com.fac.pos.pricing.model.QuoteAmountCalculator.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import com.fac.pos.pricing.model.CanonicalSaleQuote;
+
+@Testcontainers
+@SpringBootTest(properties = {
+    "identity.login.jwt.secret=integration-test-secret-longer-than-32-characters",
+    "identity.login.web.enabled=false",
+    "identity.login.security.filter-enabled=false"
+})
+class SplitTenderJournalIntegrationTest {
+    @Container static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+    @DynamicPropertySource
+    static void postgres(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+    }
+    @Autowired JdbcTemplate jdbc;
+    @Autowired NamedParameterJdbcTemplate named;
+    @Autowired PlatformTransactionManager manager;
+    private static final Instant NOW = Instant.parse("2026-11-24T10:00:00Z");
+    private Scope scope;
+    private DraftRef draft;
+    private CanonicalSaleQuote quote;
+
+    @BeforeEach
+    void setup() {
+        scope = new Scope(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        draft = new DraftRef(UUID.randomUUID(), 1);
+        Timestamp at = Timestamp.from(NOW);
+        jdbc.update("INSERT INTO pos_merchants (id,code,name,status,created_at,updated_at) VALUES (?,?,?,'ACTIVE',?,?)",
+            scope.merchantId(), "M-"+scope.merchantId(), "Merchant", at, at);
+        jdbc.update("INSERT INTO pos_stores (id,merchant_id,code,name,status,created_at,updated_at) VALUES (?,?,?,?,'ACTIVE',?,?)",
+            scope.storeId(), scope.merchantId(), "S-"+scope.storeId(), "Store", at, at);
+        jdbc.update("INSERT INTO pos_terminals (id,merchant_id,store_id,code,status,created_at,updated_at) VALUES (?,?,?,?,'PENDING',?,?)",
+            scope.terminalId(), scope.merchantId(), scope.storeId(), "T-"+scope.terminalId(), at, at);
+        jdbc.update("INSERT INTO pos_users (id,identity_id,display_name,active,created_at,updated_at) VALUES (?,?,?,true,?,?)",
+            scope.actorId(), "quote-"+scope.actorId(), "Actor", at, at);
+        jdbc.update("""
+            INSERT INTO pos_identity_drafts
+                (id,merchant_id,store_id,terminal_id,created_by_user_id,items_json,version,created_at,updated_at)
+            VALUES (?,?,?,?,?,CAST(? AS jsonb),1,?,?)
+            """, draft.draftId(), scope.merchantId(), scope.storeId(), scope.terminalId(), scope.actorId(),
+            "[{\"barcode\":\"001\",\"stockCode\":\"STOCK-A\",\"description\":\"Item\",\"quantity\":2}]", at, at);
+        quote = assemble(UUID.randomUUID(), scope, draft, NOW, NOW.plusSeconds(120),
+            new Policy(new CurrencyUnit("TRY",2),TaxTreatment.INCLUDED,TaxRounding.HALF_UP),
+            List.of(new PricedLine("001","STOCK-A",12000,2,2000,UUID.randomUUID(),NOW.plusSeconds(120))));
+    }
+
+    private UUID bindQuote() {
+        var sale=UUID.randomUUID();
+        var at=Timestamp.from(NOW);
+        jdbc.update("""
+            INSERT INTO pos_sale_idempotency_keys
+                (id,merchant_id,store_id,terminal_id,client_transaction_id,payload_sha256,created_by_user_id,state,created_at,updated_at)
+            VALUES (?,?,?,?,?,?,?,'RESERVED',?,?)
+            """,sale,scope.merchantId(),scope.storeId(),scope.terminalId(),UUID.randomUUID(),
+                quote.sha256(),scope.actorId(),at,at);
+        jdbc.update("""
+            INSERT INTO pos_sale_quotes
+                (id,merchant_id,store_id,terminal_id,actor_user_id,draft_id,draft_version,
+                 issued_at,expires_at,document_sha256,canonical_document)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?)
+            """,quote.quoteId(),scope.merchantId(),scope.storeId(),scope.terminalId(),scope.actorId(),
+            draft.draftId(),draft.version(),at,Timestamp.from(quote.expiresAt()),quote.sha256(),quote.canonicalBytes());
+        jdbc.update("""
+            INSERT INTO pos_sale_quote_bindings
+                (quote_id,merchant_id,store_id,terminal_id,actor_user_id,sale_key_id,document_sha256,bound_at)
+            VALUES (?,?,?,?,?,?,?,?)
+            """,quote.quoteId(),scope.merchantId(),scope.storeId(),scope.terminalId(),scope.actorId(),sale,quote.sha256(),at);
+        return sale;
+    }
+    private SplitTenderJournal journal(Instant at) {
+        return new SplitTenderJournal(named,manager,Clock.fixed(at,ZoneOffset.UTC));
+    }
+    private SplitTenderJournal.Command start(int version,UUID attempt,long amount) {
+        return new SplitTenderJournal.Command(UUID.randomUUID(),version,attempt,
+            SplitTenderJournal.Kind.START,com.fac.pos.sales.model.SplitTender.Method.CARD,amount,null);
+    }
+    private SplitTenderJournal.Command outcome(int version,UUID attempt,SplitTenderJournal.Kind kind,Long amount,UUID evidence) {
+        return new SplitTenderJournal.Command(UUID.randomUUID(),version,attempt,kind,null,amount,evidence);
+    }
+    @Test
+    void replayUnknownRecoveryAndFunding() {
+        UUID sale=bindQuote(), attempt=UUID.randomUUID();
+        var j=journal(NOW);
+        var begin=start(0,attempt,24000);
+        assertEquals(1,j.append(quote,sale,begin).version());
+        var unknown=outcome(1,attempt,SplitTenderJournal.Kind.UNKNOWN,null,null);
+        assertTrue(j.append(quote,sale,unknown).funding().reconciliationRequired());
+        assertTrue(journal(NOW.plusSeconds(300)).append(quote,sale,unknown).duplicate());
+        assertThrows(IllegalStateException.class,()->j.append(quote,sale,start(2,UUID.randomUUID(),1)));
+        assertTrue(journal(NOW.plusSeconds(300)).append(quote,sale,
+            outcome(2,attempt,SplitTenderJournal.Kind.CONFIRMED,24000L,UUID.randomUUID())).funding().fullyFunded());
+        assertEquals(24000,j.read(quote,sale).funding().confirmedMinor());
+        assertEquals(1,jdbc.queryForObject("""
+            SELECT count(*) FROM pos_sale_reconciliation_cases c JOIN pos_sale_sync_outbox o
+                ON o.reconciliation_case_id=c.id WHERE c.sale_key_id=? AND c.reason_code='PAYMENT_UNCERTAIN'
+            """,Integer.class,sale));
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update(
+            "DELETE FROM pos_sale_tender_events WHERE sale_key_id=?",sale));
+        var single=new SaleLifecycleJournal(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        assertThrows(IllegalStateException.class,()->single.append(
+            new SaleLifecycleJournal.Scope(scope.merchantId(),scope.storeId(),scope.terminalId(),sale),
+            new SaleLifecycleJournal.Command(UUID.randomUUID(),0,scope.actorId(),
+                com.fac.pos.sales.model.SaleLifecycle.Event.START_PAYMENT,null)));
+    }
+
+    @Test
+    void rejectsUnboundSaleAndExpiredNewAttempt() {
+        assertThrows(IllegalStateException.class,()->journal(NOW).read(quote,UUID.randomUUID()));
+        UUID sale=bindQuote();
+        assertThrows(IllegalStateException.class,()->journal(quote.expiresAt()).append(quote,sale,start(0,UUID.randomUUID(),1)));
+        assertEquals(0,journal(NOW).read(quote,sale).version());
+    }
+
+    @Test
+    void concurrentStartsOnlyOneWins() throws Exception {
+        UUID sale=bindQuote();
+        var ready=new CountDownLatch(2);
+        var go=new CountDownLatch(1);
+        Callable<Boolean> task=()->{
+            ready.countDown();
+            if(!go.await(10,TimeUnit.SECONDS))throw new IllegalStateException("start timeout");
+            try { journal(NOW).append(quote,sale,start(0,UUID.randomUUID(),12000));return true; }
+            catch(IllegalStateException expected){return false;}
+        };
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var a=pool.submit(task);var b=pool.submit(task);
+            assertTrue(ready.await(10,TimeUnit.SECONDS));go.countDown();
+            assertNotEquals(a.get(20,TimeUnit.SECONDS),b.get(20,TimeUnit.SECONDS));
+        }
+        assertEquals(1,journal(NOW).read(quote,sale).version());
+    }
+}

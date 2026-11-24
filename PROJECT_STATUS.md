@@ -1,5 +1,11 @@
 # FAC POS Backend | Project status
 
+## POS-BE-032: Dormant durable split tender journal (2026-11-24)
+
+- V21 append-only scoped tender events, canonical quote binding, reservation lock, exact event replay, version guard, unique attempt/evidence and UNKNOWN case/outbox/audit in same transaction. Mutually excludes old single-payment lifecycle writers. Recovery after expiry permitted; new attempts after expiry blocked pending policy approval.
+- PostgreSQL integration tests staged, exact-head CI NOT RUN. No active bean, evidence verifier, provider dispatch or full-funding lifecycle bridge. See `docs/SPLIT_TENDER_JOURNAL_V1.md`.
+
+
 ## POS-BE-031: Proposed split tender model (2026-11-24)
 
 - Immutable exact-amount CASH/CARD tender ledger; checked remaining amount, one outstanding attempt, UNKNOWN blocks new attempts, independently verified full amount/zero decline only, unique attempt/evidence IDs and explicit currency. No partial approval, cash change or automatic retry. No provider/API/DB/lifecycle wiring.
