@@ -1,5 +1,11 @@
 # FAC POS Backend | Project status
 
+## POS-BE-048: Proposed two-person financial admission (2026-11-24)
+
+- V30 immutable exact-command request and single-use approval; active terminal + REFUND permission, OWNER/MANAGER requester and distinct OWNER approver, 5-minute expiry. Recheck requester POS/terminal authority; approval executes internal local cancel or item refund START and audit atomically under shared reservation lock. No public endpoint, runtime grants or provider dispatch.
+- PostgreSQL test staged with mocked authorization; exact-head CI NOT RUN. Final RBAC, shared identity/session revocation at approval, actual provider authority, and integration gate enforcement before activation OPEN.
+
+
 ## POS-BE-047: Local cancellation and VOID classification (2026-11-24)
 
 - V29 immutable zero-funded unsealed cancellation under shared reservation lock. Blocks new tender and seal; exact cancellation replay. Conservative classification distinguishes local cancellation, candidate VOID review, completed-sale refund review and reconciliation. No actual provider reversal or public endpoint. Unit/PostgreSQL tests staged; exact-head CI NOT RUN. Report status projection and authorized admission OPEN.

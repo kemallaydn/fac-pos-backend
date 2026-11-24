@@ -104,10 +104,10 @@ class ProductionMigrationBoundaryIntegrationTest {
 
     @Test
     void productionProfileStartsOnlyAgainstAlreadyMigratedSchema() {
-        // V29 adds dormant local sale cancellation.
+        // V30 adds dormant financial action approvals.
         // Production must run it with the separate migrator identity, never
         // through the restricted runtime application account.
-        assertEquals(29, jdbc.queryForObject("""
+        assertEquals(30, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
             """, Integer.class));

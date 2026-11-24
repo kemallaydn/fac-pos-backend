@@ -528,6 +528,50 @@ class SplitTenderJournalIntegrationTest {
     }
 
     @Test
+    void financialApprovalRequiresDistinctOwnerAndCommitsAuditWithCancellation() {
+        var sale=bindQuote();
+        var owner=UUID.randomUUID();
+        var at=Timestamp.from(NOW);
+        jdbc.update("INSERT INTO pos_users (id,identity_id,display_name,active,created_at,updated_at) VALUES (?,?,?,true,?,?)",
+            owner,"owner-"+owner,"Owner",at,at);
+        var auth=org.mockito.Mockito.mock(com.fac.pos.authorization.service.PosAuthorizationService.class);
+        var requesterIdentity="quote-"+scope.actorId();
+        var ownerIdentity="owner-"+owner;
+        var managerScope=new com.fac.pos.authorization.service.PosAuthorizationService.AuthorizedStore(
+            scope.actorId(),scope.merchantId(),scope.storeId(),com.fac.pos.authorization.entity.MerchantRole.MANAGER);
+        var ownerScope=new com.fac.pos.authorization.service.PosAuthorizationService.AuthorizedStore(
+            owner,scope.merchantId(),scope.storeId(),com.fac.pos.authorization.entity.MerchantRole.OWNER);
+        for(var a:List.of(managerScope,ownerScope)) {
+            var identity=a.userId().equals(owner)?ownerIdentity:requesterIdentity;
+            org.mockito.Mockito.when(auth.requireStorePermission(identity,scope.merchantId(),scope.storeId(),
+                com.fac.pos.authorization.service.PosPermission.REFUND)).thenReturn(a);
+            org.mockito.Mockito.when(auth.requireActiveTerminalForSale(identity,scope.merchantId(),scope.storeId(),
+                scope.terminalId())).thenReturn(a);
+        }
+        var gate=new FinancialActionApproval(named,manager,auth,Clock.fixed(NOW,ZoneOffset.UTC));
+        var request=UUID.randomUUID();
+        var action=new FinancialActionApproval.Cancel(UUID.randomUUID(),0);
+        assertFalse(gate.request(requesterIdentity,quote,sale,request,action).duplicate());
+        assertTrue(gate.request(requesterIdentity,quote,sale,request,action).duplicate());
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->gate.approve(requesterIdentity,quote,sale,request,action));
+        assertThrows(IllegalStateException.class,()->gate.approve(ownerIdentity,quote,sale,request,
+            new FinancialActionApproval.Cancel(UUID.randomUUID(),0)));
+        var expired=new FinancialActionApproval(named,manager,auth,Clock.fixed(NOW.plusSeconds(300),ZoneOffset.UTC));
+        assertThrows(IllegalStateException.class,()->expired.approve(ownerIdentity,quote,sale,request,action));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM pos_local_sale_cancellations WHERE sale_key_id=?",
+            Integer.class,sale));
+        assertFalse(gate.approve(ownerIdentity,quote,sale,request,action).duplicate());
+        assertTrue(expired.approve(ownerIdentity,quote,sale,request,action).duplicate());
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM pos_local_sale_cancellations WHERE sale_key_id=?",
+            Integer.class,sale));
+        assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM pos_audit_events WHERE subject_id=? AND approval_reference=?",
+            Integer.class,sale,request.toString()));
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update(
+            "DELETE FROM pos_financial_action_approvals WHERE request_id=?",request));
+    }
+
+    @Test
     void localCancellationBlocksNewTenderAndIsExactlyReplayable() {
         var sale=bindQuote();
         var cancellation=UUID.randomUUID();

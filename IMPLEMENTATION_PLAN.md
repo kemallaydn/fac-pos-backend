@@ -1,5 +1,8 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-048: V30 two-person financial action request/approval, exact command and atomic audit; CI, approved RBAC, identity/session recheck and enabled integration OPEN.
+
+
 - [ ] POS-BE-047: Local cancellation marker and conservative VOID/refund classification; CI, actual provider entitlement/settlement contract, authorization and reporting status OPEN.
 
 
