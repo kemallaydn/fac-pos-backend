@@ -143,7 +143,8 @@ class OpenApiV1ContractTest {
             .getAnnotation(GetMapping.class);
         assertNotNull(draftLatest);
         GetMapping draftHistory = IdentityDraftController.class.getMethod(
-            "history", Authentication.class, UUID.class, UUID.class, UUID.class, int.class)
+            "historyPage", Authentication.class, UUID.class, UUID.class, UUID.class, int.class,
+            String.class, UUID.class)
             .getAnnotation(GetMapping.class);
         assertNotNull(draftHistory);
         PostMapping draftCreate = IdentityDraftController.class.getMethod(
