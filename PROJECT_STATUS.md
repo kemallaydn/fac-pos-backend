@@ -1,5 +1,11 @@
 # FAC POS Backend | Project status
 
+## POS-BE-045: Refund-aware daily cohort projection (2026-11-24)
+
+- Internal same-transaction refund replay and per-currency original gross/confirmed refund/cash-card refund/retained amount, outstanding requested amount and historical review count; refunds of excluded sales separate. Exact arithmetic and original scope/evidence checks. Existing strict V1 HTTP contract unchanged and gross-only.
+- Unit/PostgreSQL tests staged; exact-head CI NOT RUN. Versioned public contract/mobile update, fiscal correction and payment-date settlement remain OPEN. See `docs/DAY_REFUND_SUMMARY_V1.md`.
+
+
 ## POS-BE-044: Refund followup obligations (2026-11-24)
 
 - V28 immutable fiscal correction preparation and per-line stock inspection obligations linked to exact confirmed ITEM refund and original allocation. Explicit internal prepare/recovery under existing reservation lock; exact replay, no duplicate or implicit stock receipt. No stock mutation, fiscal issuance, provider call or activation.

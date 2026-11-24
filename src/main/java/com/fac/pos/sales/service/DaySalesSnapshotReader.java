@@ -3,6 +3,7 @@ package com.fac.pos.sales.service;
 import com.fac.pos.pricing.model.CanonicalQuoteDecoder;
 import com.fac.pos.pricing.model.CanonicalSaleQuote;
 import com.fac.pos.reporting.model.DaySalesSummary;
+import com.fac.pos.reporting.model.DayRefundSummary;
 import com.fac.pos.sales.model.SaleLifecycle;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -23,14 +24,21 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 final class DaySalesSnapshotReader {
     static final int MAX_SALES=200;
-    record Report(DaySalesSummary.Summary summary,long unboundReservationCount) {}
+    record Report(DaySalesSummary.Summary summary,long unboundReservationCount,
+            DayRefundSummary.Summary refunds) {
+        // Existing service fixtures and V1 response remain gross-only.
+        Report(DaySalesSummary.Summary summary,long unboundReservationCount) {
+            this(summary,unboundReservationCount,null);
+        }
+    }
     private record Row(UUID sale, Instant reserved, UUID quoteId, UUID terminal, UUID actor,
             UUID draft, int draftVersion, Instant issued, Instant expires, String digest,
-            byte[] document, boolean sealed, boolean openCase) {}
+            byte[] document, boolean sealed, boolean openCase, boolean hasRefunds) {}
     private final NamedParameterJdbcTemplate sql;
     private final TransactionTemplate tx;
     private final SplitTenderJournal tender;
     private final SaleLifecycleJournal lifecycle;
+    private final RefundJournal refunds;
 
     DaySalesSnapshotReader(NamedParameterJdbcTemplate sql,PlatformTransactionManager manager,Clock clock) {
         this.sql=Objects.requireNonNull(sql);
@@ -40,6 +48,7 @@ final class DaySalesSnapshotReader {
         tx.setTimeout(15);
         tender=new SplitTenderJournal(sql,manager,clock);
         lifecycle=new SaleLifecycleJournal(sql,manager,clock);
+        refunds=new RefundJournal(sql,manager,clock);
     }
 
     Report read(DaySalesSummary.Scope scope,DaySalesSummary.Window window) {
@@ -63,7 +72,8 @@ final class DaySalesSnapshotReader {
                     k.payload_sha256,q.canonical_document,
                     EXISTS (SELECT 1 FROM pos_sale_funding_seals s WHERE s.sale_key_id=k.id) AS sealed,
                     EXISTS (SELECT 1 FROM pos_sale_reconciliation_cases c
-                       WHERE c.merchant_id=k.merchant_id AND c.sale_key_id=k.id AND c.status='OPEN') AS open_case
+                       WHERE c.merchant_id=k.merchant_id AND c.sale_key_id=k.id AND c.status='OPEN') AS open_case,
+                    EXISTS (SELECT 1 FROM pos_refund_events f WHERE f.merchant_id=k.merchant_id AND f.sale_key_id=k.id) AS has_refunds
                 FROM pos_sale_idempotency_keys k
                 JOIN pos_sale_quote_bindings b ON b.sale_key_id=k.id
                   AND b.merchant_id=k.merchant_id AND b.store_id=k.store_id AND b.terminal_id=k.terminal_id
@@ -80,9 +90,9 @@ final class DaySalesSnapshotReader {
                     rs.getObject("draft_id",UUID.class),rs.getInt("draft_version"),
                     rs.getTimestamp("issued_at").toInstant(),rs.getTimestamp("expires_at").toInstant(),
                     rs.getString("payload_sha256"),rs.getBytes("canonical_document"),
-                    rs.getBoolean("sealed"),rs.getBoolean("open_case")));
+                    rs.getBoolean("sealed"),rs.getBoolean("open_case"),rs.getBoolean("has_refunds")));
             if(unbound==null || rows.size()>MAX_SALES) throw new IllegalStateException("Report cohort limit or integrity conflict");
-            var sales=new ArrayList<DaySalesSummary.Sale>(rows.size());
+            var sales=new ArrayList<DayRefundSummary.Entry>(rows.size());
             for(var row:rows) {
                 var quote=CanonicalQuoteDecoder.decode(row.document(),row.digest());
                 var expectedScope=new CanonicalSaleQuote.Scope(scope.merchantId(),scope.storeId(),row.terminal(),row.actor());
@@ -93,9 +103,14 @@ final class DaySalesSnapshotReader {
                 var funding=tender.read(quote,row.sale()).funding();
                 var state=row.sealed()?lifecycle.read(new SaleLifecycleJournal.Scope(
                     scope.merchantId(),scope.storeId(),row.terminal(),row.sale())).state():SaleLifecycle.initial();
-                sales.add(new DaySalesSummary.Sale(row.sale(),row.reserved(),quote,funding,state,row.openCase()));
+                var sale=new DaySalesSummary.Sale(row.sale(),row.reserved(),quote,funding,state,row.openCase());
+                var refund=row.hasRefunds()?refunds.read(quote,row.sale()):null;
+                if(refund!=null && refund.version()==0)throw new IllegalStateException("Missing refund history");
+                sales.add(new DayRefundSummary.Entry(sale,refund==null?null:refund.ledger(),
+                    refund!=null && refund.reviewRequired()));
             }
-            return new Report(DaySalesSummary.calculate(scope,window,asOf,sales),unbound);
+            var projection=DayRefundSummary.calculate(scope,window,asOf,sales);
+            return new Report(projection.original(),unbound,projection);
         }));
     }
 }

@@ -1,5 +1,8 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-045: Internal refund-aware day cohort projection from same durable snapshot. CI, compatible versioned reporting API/mobile and fiscal/settlement policy OPEN.
+
+
 - [ ] POS-BE-044: V28 confirmed item refund followup obligations, scoped exact replay. CI, stock inspection/receipt policy and fiscal correction authority OPEN.
 
 

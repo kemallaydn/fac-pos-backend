@@ -42,6 +42,13 @@ public final class RefundLedger {
                 || quote.calculated().total().grossMinor()!=original.totalMinor()) throw conflict();
         return new RefundLedger(saleId,quote,original,List.of());
     }
+    /** Structural association only; not independent evidence of payment. */
+    public boolean matchesOriginal(UUID sale,CanonicalSaleQuote document,SplitTender funding) {
+        return saleId.equals(sale) && quote.scope().equals(document.scope())
+            && quote.quoteId().equals(document.quoteId()) && quote.sha256().equals(document.sha256())
+            && original.currency().equals(funding.currency()) && original.totalMinor()==funding.totalMinor()
+            && original.attempts().equals(funding.attempts());
+    }
     public UUID saleId() { return saleId; }
     public UUID quoteId() { return quote.quoteId(); }
     public CanonicalSaleQuote.Scope scope() { return quote.scope(); }

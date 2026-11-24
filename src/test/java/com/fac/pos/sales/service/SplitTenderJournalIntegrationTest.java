@@ -424,6 +424,36 @@ class SplitTenderJournalIntegrationTest {
     }
 
     @Test
+    void reportProjectsConfirmedAndUncertainRefundsFromSameSnapshot() {
+        var tenderId=UUID.randomUUID();
+        var sale=completedSaleForRefund(tenderId);
+        var r=new RefundJournal(named,manager,Clock.fixed(NOW.plusSeconds(300),ZoneOffset.UTC));
+        var refund=UUID.randomUUID();
+        r.append(quote,sale,new RefundJournal.Command(UUID.randomUUID(),0,scope.actorId(),refund,tenderId,
+            RefundJournal.Kind.START,10000L,null));
+        r.append(quote,sale,new RefundJournal.Command(UUID.randomUUID(),1,scope.actorId(),refund,tenderId,
+            RefundJournal.Kind.CONFIRMED,10000L,UUID.randomUUID()));
+        var second=UUID.randomUUID();
+        r.append(quote,sale,new RefundJournal.Command(UUID.randomUUID(),2,scope.actorId(),second,tenderId,
+            RefundJournal.Kind.START,1000L,null));
+        r.append(quote,sale,new RefundJournal.Command(UUID.randomUUID(),3,scope.actorId(),second,tenderId,
+            RefundJournal.Kind.UNKNOWN,null,null));
+        var reportScope=new com.fac.pos.reporting.model.DaySalesSummary.Scope(scope.merchantId(),scope.storeId());
+        var window=new com.fac.pos.reporting.model.DaySalesSummary.Window(
+            java.time.LocalDate.of(2026,11,24),java.time.ZoneId.of("Europe/Istanbul"));
+        var report=new DaySalesSnapshotReader(named,manager,Clock.fixed(NOW,ZoneOffset.UTC)).read(reportScope,window);
+        var unit=quote.policy().currency();
+        assertEquals(24000,report.summary().byCurrency().get(unit).completedGrossMinor());
+        var totals=report.refunds().byCurrency().get(unit);
+        assertEquals(10000,totals.confirmedRefundMinor());
+        assertEquals(10000,totals.refundedCardMinor());
+        assertEquals(14000,totals.retainedCompletedMinor());
+        assertEquals(1000,totals.unresolvedRefundRequestedMinor());
+        assertEquals(1,totals.refundReviewSaleCount());
+        assertEquals(0,totals.excludedConfirmedRefundMinor());
+    }
+
+    @Test
     void refundFollowupRequiresConfirmedItemRefundAndIsExactlyReplayable() {
         var tenderId=UUID.randomUUID();
         var sale=completedSaleForRefund(tenderId);

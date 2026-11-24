@@ -99,6 +99,30 @@ class DaySalesSummaryTest {
     }
 
     @Test
+    void refundProjectionRetainsOriginalGrossAndSeparatesUnknownAndExcluded() {
+        var q=quote(tryUnit,12000,store);
+        var paid=confirmed(confirmed(SplitTender.open(tryUnit,12000),CASH,3000),CARD,9000);
+        var s=sale(q,paid,complete(),false);
+        var id=UUID.randomUUID();
+        var refund=com.fac.pos.refund.model.RefundLedger.open(s.saleKeyId(),q,paid,complete(),false)
+            .start(id,paid.attempts().getLast().id(),tryUnit,2000)
+            .verify(id,com.fac.pos.refund.model.RefundLedger.Outcome.CONFIRMED,tryUnit,2000,UUID.randomUUID());
+        var unknown=UUID.randomUUID();
+        refund=refund.start(unknown,paid.attempts().getFirst().id(),tryUnit,1000).uncertain(unknown);
+        var result=DayRefundSummary.calculate(scope,window,at,List.of(new DayRefundSummary.Entry(s,refund,true)));
+        assertEquals(12000,result.original().byCurrency().get(tryUnit).completedGrossMinor());
+        assertEquals(new DayRefundSummary.Totals(12000,2000,0,2000,10000,1000,1,0,0,0),
+            result.byCurrency().get(tryUnit));
+        var excluded=new DaySalesSummary.Sale(s.saleKeyId(),at,q,paid,complete(),true);
+        var e=DayRefundSummary.calculate(scope,window,at,List.of(new DayRefundSummary.Entry(excluded,refund,true)));
+        assertEquals(new DayRefundSummary.Totals(0,0,0,0,0,0,0,2000,1000,1),e.byCurrency().get(tryUnit));
+        var finalRefund=refund;
+        assertThrows(IllegalArgumentException.class,()->new DayRefundSummary.Entry(s,finalRefund,false));
+        assertThrows(IllegalArgumentException.class,()->new DayRefundSummary.Entry(
+            sale(q,paid,complete(),false),finalRefund,true));
+    }
+
+    @Test
     void rejectsReusedTenderAcrossDistinctSalesAndOverflow() {
         var q=quote(tryUnit,12000,store);
         var paid=confirmed(SplitTender.open(tryUnit,12000),CARD,12000);
