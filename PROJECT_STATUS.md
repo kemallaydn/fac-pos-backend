@@ -1,5 +1,9 @@
 # FAC POS Backend | Project status
 
+## CI repair (2026-11-24)
+
+- #69 run 45417701672: Java compile passed, four OpenAPI parser errors; item refund tests passed. Reconstruct schema section from CI-green #64 and explicit new DTO schemas, restore anchored decimal regex and remove duplicated fragments. Regression test added. New head CI NOT RUN. Intermediate old heads remain uncorrected until rebased/merged; do not merge their failed runs.
+
 ## POS-BE-040: Proposed monetary refund ledger (2026-11-24)
 
 - Immutable original-sale/confirmed-tender linked partial refunds, exact currency and per-tender caps, outstanding hold, UNKNOWN blocks any subsequent refund, exact amount/zero decline, attempt/evidence reuse guard. Completed modeled sale without open case required at initial admission. No void, item return, credit note, provider or persistence.
