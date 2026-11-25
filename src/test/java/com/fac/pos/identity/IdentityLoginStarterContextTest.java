@@ -182,6 +182,7 @@ class IdentityLoginStarterContextTest {
             "GET /api/v1/sale-recovery/status",
             "GET /api/v1/sale-recovery/reconciliation",
             "GET /api/v1/sale-recovery/evidence",
+            "GET /api/v1/sale-recovery/review-requests",
             "POST /api/v1/financial-actions/pending/{requestId}/reject",
             "GET /api/v1/identity-drafts/{id}",
             "GET /api/v1/identity-drafts/recent",
@@ -734,7 +735,7 @@ class IdentityLoginStarterContextTest {
 
     @Test
     void saleRecoveryStatusRequiresJwtAndIsClosedByDefault() throws Exception {
-        for(String uri: java.util.List.of("/api/v1/sale-recovery/status","/api/v1/sale-recovery/reconciliation","/api/v1/sale-recovery/evidence")) {
+        for(String uri: java.util.List.of("/api/v1/sale-recovery/status","/api/v1/sale-recovery/reconciliation","/api/v1/sale-recovery/evidence","/api/v1/sale-recovery/review-requests")) {
         String merchant=UUID.randomUUID().toString(),store=UUID.randomUUID().toString(),
             terminal=UUID.randomUUID().toString(),transaction=UUID.randomUUID().toString();
         mvc.perform(get(uri).param("merchantId",merchant).param("storeId",store)
