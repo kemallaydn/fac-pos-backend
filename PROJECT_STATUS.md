@@ -1,5 +1,9 @@
 # FAC POS Backend | Project status
 
+## POS-BE-058: Durable HOLD review request (2026-11-25)
+
+- V34 introduces immutable review requests for an exact archived evidence row and OPEN case, with OWNER/MANAGER + REFUND and VIEW_REPORTS rechecks under sale reservation lock. Same request ID and actor/evidence scope replays original expiry; a second ID for the same evidence/requester is rejected. Five-minute decision window is proposed; no renewal of an expired request against the same evidence. First insert and audit are atomic. PostgreSQL replay/authorization/immutability and production migration tests staged. Internal non-bean only, no public mutation, approval, closure, release or provider calls. Exact-head CI pending.
+
 ## POS-BE-057: Scoped reconciliation evidence history (2026-11-25)
 
 - Separate GET `/api/v1/sale-recovery/evidence` under existing default/production-off recovery flag; OWNER with VIEW_REPORTS + REFUND, exact merchant/store/terminal/client transaction/case, reauthorization after one SQL observation. Bounded pages, historical HOLD metadata only; no evidence hashes, actor IDs or provider references. Valid empty page differs from 404. Offset pages may shift. OpenAPI, security and PostgreSQL tests staged; exact-head CI and mobile integration pending. No provider I/O, closure or device release.
