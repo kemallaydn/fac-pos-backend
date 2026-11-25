@@ -165,9 +165,45 @@ class ProviderReferenceVaultIntegrationTest {
             ()->requests.request("reviewer",scope,id,requestId));
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM pos_audit_events WHERE subject_id=? AND action='RECONCILIATION_REVIEW_REQUESTED'",Integer.class,caseId));
         assertThrows(DataAccessException.class,()->jdbc.update("DELETE FROM pos_reconciliation_review_requests WHERE id=?",requestId));
+        var decisions=new ReconciliationReviewDecisionJournal(named,admission,txManager,Clock.fixed(now,java.time.ZoneOffset.UTC));
+        var approve=ReconciliationReviewDecisionJournal.Decision.APPROVE_HOLD;
+        var reject=ReconciliationReviewDecisionJournal.Decision.REJECT;
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->decisions.decide("requester","requester",scope,id,requestId,approve));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->decisions.decide("requester","reviewer",scope,UUID.randomUUID(),requestId,approve));
+        assertFalse(decisions.decide("requester","reviewer",scope,id,requestId,approve).duplicate());
+        assertTrue(decisions.decide("requester","reviewer",scope,id,requestId,approve).duplicate());
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->decisions.decide("requester","reviewer",scope,id,requestId,reject));
+        var expired=new ReconciliationReviewDecisionJournal(named,admission,txManager,
+            Clock.fixed(now.plusSeconds(300),java.time.ZoneOffset.UTC));
+        assertTrue(expired.decide("requester","reviewer",scope,id,requestId,approve).duplicate());
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM pos_audit_events WHERE subject_id=? AND action='RECONCILIATION_HOLD_APPROVED'",Integer.class,caseId));
+        assertThrows(DataAccessException.class,()->jdbc.update("UPDATE pos_reconciliation_review_decisions SET decision='REJECT' WHERE request_id=?",requestId));
+        assertThrows(DataAccessException.class,()->jdbc.update("DELETE FROM pos_reconciliation_review_decisions WHERE request_id=?",requestId));
+        // Independently attested second observation: an expired request cannot be decided,
+        // and a stale observation cannot be approved even within the request window.
+        var secondProof=new com.fac.pos.synchronization.port.ProviderStatusAttestation.VerifiedStatus(binding,
+            com.fac.pos.synchronization.port.ProviderStatusAttestation.Observation.PENDING,"d".repeat(64),now.minusSeconds(2));
+        org.mockito.Mockito.when(verifier.verify(binding,"second-proof")).thenReturn(java.util.Optional.of(secondProof));
+        UUID secondId=UUID.randomUUID(), secondRequest=UUID.randomUUID();
+        journal.record("requester","reviewer",scope,secondId,Kind.TMS,"second-proof");
+        requests.request("requester",scope,secondId,secondRequest);
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->expired.decide("requester","reviewer",scope,secondId,secondRequest,reject));
+        var stale=new ReconciliationReviewDecisionJournal(named,admission,txManager,
+            Clock.fixed(now.plusSeconds(299),java.time.ZoneOffset.UTC));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->stale.decide("requester","reviewer",scope,secondId,secondRequest,approve));
+        assertFalse(stale.decide("requester","reviewer",scope,secondId,secondRequest,reject).duplicate());
+        assertTrue(stale.decide("requester","reviewer",scope,secondId,secondRequest,reject).duplicate());
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->decisions.decide("requester","reviewer",scope,secondId,secondRequest,approve));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM pos_audit_events WHERE subject_id=? AND action='RECONCILIATION_REVIEW_REJECTED'",Integer.class,caseId));
         assertEquals("HOLD",jdbc.queryForObject("SELECT disposition FROM pos_reconciliation_review_evidence WHERE id=?",String.class,id));
         assertEquals("OPEN",jdbc.queryForObject("SELECT status FROM pos_sale_reconciliation_cases WHERE id=?",String.class,caseId));
-        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM pos_audit_events WHERE subject_id=? AND action='RECONCILIATION_EVIDENCE_RECORDED'",Integer.class,caseId));
+        assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM pos_audit_events WHERE subject_id=? AND action='RECONCILIATION_EVIDENCE_RECORDED'",Integer.class,caseId));
         assertThrows(DataAccessException.class,()->jdbc.update("DELETE FROM pos_reconciliation_review_evidence WHERE id=?",id));
         assertThrows(DataAccessException.class,()->jdbc.update("UPDATE pos_reconciliation_review_evidence SET disposition='HOLD' WHERE id=?",id));
     }
