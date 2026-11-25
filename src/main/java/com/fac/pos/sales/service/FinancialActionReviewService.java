@@ -84,6 +84,43 @@ public class FinancialActionReviewService {
         return new DecisionStatus(merchant,store,requestId,state);
     }
 
+    public record HistoryEntry(UUID requestId,Kind kind,Instant requestedAt,DecisionState state) {}
+    public record HistoryPage(UUID merchantId,UUID storeId,int page,boolean hasNext,List<HistoryEntry> entries) {
+        public HistoryPage {entries=List.copyOf(entries);}
+    }
+
+    /** Bounded local journal metadata, not a current eligibility or provider status check. */
+    public HistoryPage history(String identity,UUID merchant,UUID store,int page,int limit) {
+        if(!enabled)throw denied();
+        if(merchant==null || store==null || page<0 || page>1000 || limit<1 || limit>50)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid financial history page");
+        var actor=authorize(identity,merchant,store);
+        var p=new MapSqlParameterSource().addValue("merchant",merchant).addValue("store",store)
+            .addValue("actor",actor.userId()).addValue("offset",page*limit).addValue("limit",limit+1);
+        var rows=sql.query("""
+            SELECT r.id,r.action_kind,r.requested_at,r.expires_at,statement_timestamp() AS observed_at,
+                a.request_id IS NOT NULL AS approved,x.request_id IS NOT NULL AS rejected
+            FROM pos_financial_action_requests r
+            JOIN pos_financial_action_review_details d ON d.request_id=r.id
+            LEFT JOIN pos_financial_action_approvals a ON a.request_id=r.id
+            LEFT JOIN pos_financial_action_rejections x ON x.request_id=r.id
+            WHERE r.merchant_id=:merchant AND r.store_id=:store AND r.requester_id<>:actor
+                AND r.requested_at<=statement_timestamp()
+            ORDER BY r.requested_at DESC,r.id DESC OFFSET :offset LIMIT :limit
+            """,p,(rs,n)->{
+                var requested=rs.getTimestamp("requested_at").toInstant();
+                var expires=rs.getTimestamp("expires_at").toInstant();
+                var now=rs.getTimestamp("observed_at").toInstant();
+                boolean approved=rs.getBoolean("approved"),rejected=rs.getBoolean("rejected");
+                if((approved && rejected) || !expires.isAfter(requested))throw unavailable();
+                var state=approved?DecisionState.APPROVED:rejected?DecisionState.REJECTED:
+                    !now.isBefore(expires)?DecisionState.EXPIRED:DecisionState.PENDING;
+                return new HistoryEntry(rs.getObject("id",UUID.class),Kind.valueOf(rs.getString("action_kind")),requested,state);
+            });
+        if(!actor.equals(authorize(identity,merchant,store)))throw denied();
+        return new HistoryPage(merchant,store,page,page<1000 && rows.size()>limit,rows.stream().limit(limit).toList());
+    }
+
     public Detail detail(String identity,UUID merchant,UUID store,UUID requestId) {
         if(!enabled)throw denied();
         var actor=authorize(identity,merchant,store);

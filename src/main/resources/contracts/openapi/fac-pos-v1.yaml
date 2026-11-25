@@ -28,6 +28,30 @@ tags:
   - name: Financial Review
     description: Default-off read-only request previews, no approval authority.
 paths:
+  /api/v1/financial-actions/history:
+    get:
+      tags: [Financial Review]
+      operationId: getFinancialDecisionHistoryV1
+      summary: Read scoped local financial request history
+      description: Default and production disabled. OWNER plus REFUND, other requesters only. Includes pending, expired and decided requests with previews. Metadata only, not a snapshot or proof of payment. No write.
+      x-fac-feature-flag: fac.pos.sales.financial-review-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, maximum: 1000, default: 0 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: Local decision journal metadata page, Cache-Control no-store.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FinancialDecisionHistoryPage' }
+        '400': { description: Invalid page or scope. }
+        '401': { description: Missing verified JWT. }
+        '403': { description: Disabled or unauthorized. }
+        '409': { description: Inconsistent stored request. }
   /api/v1/financial-actions/pending:
     get:
       tags: [Financial Review]
@@ -731,6 +755,28 @@ components:
               stockCode: { type: string, maxLength: 128 }
               soldQuantity: { type: integer, minimum: 1, maximum: 100000 }
               requestedQuantity: { type: integer, minimum: 1, maximum: 100000 }
+    FinancialDecisionHistoryPage:
+      type: object
+      additionalProperties: false
+      required: [merchantId, storeId, page, hasNext, entries]
+      properties:
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        page: { type: integer, minimum: 0, maximum: 1000 }
+        hasNext: { type: boolean }
+        entries:
+          type: array
+          maxItems: 50
+          items: { $ref: '#/components/schemas/FinancialDecisionHistoryEntry' }
+    FinancialDecisionHistoryEntry:
+      type: object
+      additionalProperties: false
+      required: [requestId, kind, requestedAt, state]
+      properties:
+        requestId: { type: string, format: uuid }
+        kind: { type: string, enum: [LOCAL_CANCEL, ITEM_REFUND] }
+        requestedAt: { type: string, format: date-time }
+        state: { type: string, enum: [PENDING, EXPIRED, APPROVED, REJECTED] }
     FinancialDecisionStatus:
       type: object
       additionalProperties: false

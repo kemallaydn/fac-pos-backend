@@ -1,5 +1,9 @@
 # FAC POS Backend | Project status
 
+## POS-BE-052: Durable decision history discovery (2026-11-24)
+
+- Default-off scoped OWNER/REFUND GET history; other requesters with preview only, bounded pages ordered by request time/UUID, local decision state including expired and pending. One SQL observation, fresh authorization, no-store. No amount, identity or provider reference exposed; no write or payment. Exact-head CI NOT RUN. Mobile history integration pending. Offset pages are not a snapshot; exact status GET remains the verification path.
+
 ## POS-BE-051: Local financial decision status (2026-11-24)
 
 - Default-off OWNER/REFUND scoped GET for other requesters' archived request status, exact archived command validation, PENDING/EXPIRED/APPROVED/REJECTED from one DB observation, reauthorization and no-store. No provider status, approval action or payment movement. Integration, route and OpenAPI tests staged; exact-head CI NOT RUN. Mobile explicit status recovery pending.
