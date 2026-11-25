@@ -1,5 +1,9 @@
 # FAC POS Backend | Project status
 
+## POS-BE-056: Immutable reconciliation evidence review journal (2026-11-25)
+
+- V33 adds a scoped, append-only provider observation journal with dual-control actor IDs, exact case/sale/provider-binding FKs, unique binding/evidence digest, provider-specific status constraints and HOLD-only disposition. Independent local verifier port must attest provenance and binding; no real implementation registered. Freshness limited to five minutes (proposed); recheck admission, binding and time under sale reservation lock before insert; exact replay is idempotent, first insert and audit atomic. Four unit tests, PostgreSQL replay/immutability test and production migration boundary updated. No actual resolution, release, payment, provider call or runtime grants. CI NOT RUN at authoring. See `docs/RECONCILIATION_EVIDENCE_JOURNAL_V1.md`.
+
 ## POS-BE-055: Proposed dual-control reconciliation review admission (2026-11-25)
 
 - Internal-only `ReconciliationReviewAdmission` checks two independently authenticated identities, distinct POS user IDs, OWNER/MANAGER requester and distinct OWNER reviewer, both REFUND and VIEW_REPORTS, exact OPEN case and RESERVED sale scope including terminal/client transaction; rechecks both permissions after reading. Historical terminal review does not authorize selling. Eight unit cases staged. No reusable authorization token, actual decision, evidence validation, provider lookup, HTTP route or state change. RBAC policy, independent authenticated provider evidence, atomic decision/audit, retention and device release remain OPEN. Exact-head CI pending. See `docs/RECONCILIATION_REVIEW_ADMISSION_V1.md`.
