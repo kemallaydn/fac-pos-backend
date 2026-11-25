@@ -1,5 +1,9 @@
 # FAC POS Backend | Project status
 
+## POS-BE-061: Default-off OWNER HOLD review request submission (2026-11-25)
+
+- Adds exact bearer-only POST `/api/v1/sale-recovery/review-requests/{requestId}/submit` (six scope/evidence query UUIDs), same durable request ID replay and 409 for duplicate evidence/requester. Both recovery-status and reconciliation-request flags required, both false in production. OWNER restriction enforced inside existing sale lock transaction and rechecked; no reviewer supplied by client. No provider call, case closure, approval or release. Extends runtime DB privilege preflight to all V33–V35 immutable tables. OpenAPI and authorization/integration tests staged; CI NOT RUN. Prepared on POS-BE-060 branch without new PR.
+
 ## POS-BE-060: Historical reconciliation review requests (2026-11-25)
 
 - Prepared on a separate branch while existing CI queue drains; no new PR yet. Default-off OWNER scoped GET returns exact OPEN case request history, own-request flag, archived decision or pending/expired state, bounded pages and reauthorization. Also includes exact request status GET by requestId, independent of page position. No actor identities, decision authority, provider I/O or release. OpenAPI, security and PostgreSQL regression cases staged; CI NOT RUN. Backend #79–82 merged; #83–84 superseded by cumulative #85, #86 dependent. Mobile #41–42 merged; #43–49 superseded by cumulative #50; runner pending.
