@@ -150,6 +150,11 @@ class ProviderReferenceVaultIntegrationTest {
         assertEquals("HOLD",page.entries().getFirst().disposition());
         assertFalse(page.hasNext());
         assertTrue(history.evidence("reviewer",s.merchant,s.store,s.terminal,client,caseId,1,1).entries().isEmpty());
+        assertTrue(history.reviewRequests("reviewer",s.merchant,s.store,s.terminal,client,caseId,0,20).entries().isEmpty());
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->history.reviewRequests("requester",s.merchant,s.store,s.terminal,client,caseId,0,20));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            ()->history.reviewRequests("reviewer",s.merchant,s.store,s.terminal,client,UUID.randomUUID(),0,20));
         var requests=new ReconciliationReviewRequestJournal(named,auth,txManager,Clock.fixed(now,java.time.ZoneOffset.UTC));
         UUID requestId=UUID.randomUUID();
         var requested=requests.request("requester",scope,id,requestId);
@@ -201,6 +206,13 @@ class ProviderReferenceVaultIntegrationTest {
         assertThrows(org.springframework.security.access.AccessDeniedException.class,
             ()->decisions.decide("requester","reviewer",scope,secondId,secondRequest,approve));
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM pos_audit_events WHERE subject_id=? AND action='RECONCILIATION_REVIEW_REJECTED'",Integer.class,caseId));
+        var reviewPage=history.reviewRequests("reviewer",s.merchant,s.store,s.terminal,client,caseId,0,20);
+        assertEquals(2,reviewPage.entries().size());
+        assertEquals(java.util.Set.of("HOLD_APPROVED","REJECTED"),
+            reviewPage.entries().stream().map(e->e.state().name()).collect(java.util.stream.Collectors.toSet()));
+        assertTrue(reviewPage.entries().stream().allMatch(e->!e.ownRequest() && e.decidedAt()!=null));
+        assertFalse(reviewPage.hasNext());
+        assertTrue(history.reviewRequests("reviewer",s.merchant,s.store,s.terminal,client,caseId,0,1).hasNext());
         assertEquals("HOLD",jdbc.queryForObject("SELECT disposition FROM pos_reconciliation_review_evidence WHERE id=?",String.class,id));
         assertEquals("OPEN",jdbc.queryForObject("SELECT status FROM pos_sale_reconciliation_cases WHERE id=?",String.class,caseId));
         assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM pos_audit_events WHERE subject_id=? AND action='RECONCILIATION_EVIDENCE_RECORDED'",Integer.class,caseId));
