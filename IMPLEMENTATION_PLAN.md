@@ -1,6 +1,6 @@
 # FAC POS Backend implementation plan
 
-- [ ] POS-BE-062: Internal dual-session admission and revocation recheck staged; real active-session verifier and independent authentication orchestration remain OPEN. No public decision endpoint or release. CI pending.
+- [ ] POS-BE-062: Internal dual-session admission and revocation recheck staged; active-session verifier implemented using published v1.0.0 ports; independent fresh-token authentication orchestration and decision integration remain OPEN. No public decision endpoint or release. CI pending.
 
 - [ ] POS-BE-061: Default-off OWNER HOLD request submission with durable idempotency, no-store receipt and exact scoped evidence. Prepared on POS-BE-060 branch; CI, grant review and mobile durable submission pending. Actual decision endpoint and independent reauthentication remain OPEN.
 
