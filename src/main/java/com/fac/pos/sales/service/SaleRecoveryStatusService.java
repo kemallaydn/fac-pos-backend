@@ -3,7 +3,9 @@ package com.fac.pos.sales.service;
 import com.fac.pos.authorization.entity.MerchantRole;
 import com.fac.pos.authorization.service.PosAuthorizationService;
 import com.fac.pos.authorization.service.PosPermission;
+import java.time.Instant;
 import java.util.UUID;
+import com.fac.pos.synchronization.entity.SaleReconciliationCase;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -47,6 +49,30 @@ public class SaleRecoveryStatusService {
         if(rows.size()!=1)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Local reservation unavailable");
         return rows.getFirst();
     }
+
+    /** Exact existing OPEN case, not an authorization to resolve or release the device. */
+    public ReconciliationHandoff reconciliation(String identity,UUID merchant,UUID store,UUID terminal,UUID clientTransaction) {
+        if(!enabled || merchant==null || store==null || terminal==null || clientTransaction==null)throw denied();
+        var actor=authorize(identity,merchant,store);
+        var rows=sql.query("""
+            SELECT r.id,r.reason_code,r.created_at
+            FROM pos_sale_idempotency_keys k
+            JOIN pos_sale_reconciliation_cases r ON r.sale_key_id=k.id
+              AND r.merchant_id=k.merchant_id AND r.store_id=k.store_id AND r.terminal_id=k.terminal_id
+            WHERE k.merchant_id=:merchant AND k.store_id=:store AND k.terminal_id=:terminal
+              AND k.client_transaction_id=:transaction AND k.state='RESERVED' AND r.status='OPEN'
+            """,new MapSqlParameterSource().addValue("merchant",merchant).addValue("store",store)
+                .addValue("terminal",terminal).addValue("transaction",clientTransaction),
+            (rs,n)->new ReconciliationHandoff(merchant,store,terminal,clientTransaction,
+                rs.getObject("id",UUID.class),SaleReconciliationCase.Reason.valueOf(rs.getString("reason_code")),
+                SaleReconciliationCase.Status.OPEN,rs.getTimestamp("created_at").toInstant()));
+        if(!actor.equals(authorize(identity,merchant,store)))throw denied();
+        if(rows.size()!=1)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Scoped open case unavailable");
+        return rows.getFirst();
+    }
+
+    public record ReconciliationHandoff(UUID merchantId,UUID storeId,UUID terminalId,UUID clientTransactionId,
+        UUID caseId,SaleReconciliationCase.Reason reason,SaleReconciliationCase.Status status,Instant openedAt) {}
 
     private PosAuthorizationService.AuthorizedStore authorize(String identity,UUID merchant,UUID store) {
         var actor=authorization.requireStorePermission(identity,merchant,store,PosPermission.VIEW_REPORTS);
