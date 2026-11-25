@@ -47,7 +47,10 @@ class ProviderEvidenceDbRolePreflightIntegrationTest {
                     pos_sale_provider_reference_vault,
                     pos_sale_provider_reference_vault_versions,
                     pos_provider_reference_write_policy,
-                    pos_provider_v2_integrity_audit_events
+                    pos_provider_v2_integrity_audit_events,
+                    pos_reconciliation_review_evidence,
+                    pos_reconciliation_review_requests,
+                    pos_reconciliation_review_decisions
                 TO %s
                 """.formatted(RESTRICTED_ROLE));
             statement.execute("""
@@ -83,6 +86,13 @@ class ProviderEvidenceDbRolePreflightIntegrationTest {
 
         ownerJdbc.execute("REVOKE TRUNCATE ON pos_provider_v2_integrity_audit_events FROM " + RESTRICTED_ROLE);
         assertDoesNotThrow(guard::verify);
+        for(String relation:java.util.List.of("pos_reconciliation_review_evidence",
+                "pos_reconciliation_review_requests","pos_reconciliation_review_decisions")){
+            ownerJdbc.execute("GRANT UPDATE ON "+relation+" TO "+RESTRICTED_ROLE);
+            assertThrows(IllegalStateException.class,guard::verify);
+            ownerJdbc.execute("REVOKE UPDATE ON "+relation+" FROM "+RESTRICTED_ROLE);
+            assertDoesNotThrow(guard::verify);
+        }
         ownerJdbc.execute("CREATE ROLE pos_evidence_group_owner NOLOGIN");
         ownerJdbc.execute("ALTER TABLE pos_provider_v2_integrity_audit_events OWNER TO pos_evidence_group_owner");
         ownerJdbc.execute("GRANT pos_evidence_group_owner TO " + RESTRICTED_ROLE +
