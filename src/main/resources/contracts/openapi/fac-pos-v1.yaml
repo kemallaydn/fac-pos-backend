@@ -28,6 +28,33 @@ tags:
   - name: Financial Review
     description: Default-off read-only request previews, no approval authority.
 paths:
+  /api/v1/sale-recovery/review-requests:
+    get:
+      tags: [Financial Review]
+      operationId: getSaleRecoveryReviewRequestsV1
+      summary: Exact open case review history
+      description: Default and production disabled. OWNER with VIEW_REPORTS and REFUND. Local review state only, never release authority.
+      x-fac-feature-flag: fac.pos.sales.recovery-status-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: terminalId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: clientTransactionId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: caseId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, maximum: 1000, default: 0 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: Scoped historical review page, no-store.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SaleRecoveryReviewRequestPage' }
+        '400': { description: Invalid page or parameters. }
+        '401': { description: Missing verified JWT. }
+        '403': { description: Disabled or unauthorized. }
+        '404': { description: Matching open case unavailable. }
   /api/v1/sale-recovery/evidence:
     get:
       tags: [Financial Review]
@@ -828,6 +855,33 @@ components:
               stockCode: { type: string, maxLength: 128 }
               soldQuantity: { type: integer, minimum: 1, maximum: 100000 }
               requestedQuantity: { type: integer, minimum: 1, maximum: 100000 }
+    SaleRecoveryReviewRequestPage:
+      type: object
+      additionalProperties: false
+      required: [merchantId, storeId, terminalId, clientTransactionId, caseId, page, hasNext, entries]
+      properties:
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        terminalId: { type: string, format: uuid }
+        clientTransactionId: { type: string, format: uuid }
+        caseId: { type: string, format: uuid }
+        page: { type: integer, minimum: 0, maximum: 1000 }
+        hasNext: { type: boolean }
+        entries:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [requestId, evidenceId, ownRequest, requestedAt, expiresAt, state, decidedAt]
+            properties:
+              requestId: { type: string, format: uuid }
+              evidenceId: { type: string, format: uuid }
+              ownRequest: { type: boolean }
+              requestedAt: { type: string, format: date-time }
+              expiresAt: { type: string, format: date-time }
+              state: { type: string, enum: [PENDING, EXPIRED, HOLD_APPROVED, REJECTED] }
+              decidedAt: { type: string, format: date-time, nullable: true }
     SaleRecoveryEvidencePage:
       type: object
       additionalProperties: false
