@@ -1,5 +1,9 @@
 # FAC POS Backend | Project status
 
+## POS-BE-054: Scoped reconciliation handoff (2026-11-25)
+
+- Adds separate read-only GET `/api/v1/sale-recovery/reconciliation` under existing default/production-off recovery flag; exact merchant/store/terminal/client transaction lookup returns only matching OPEN case UUID, reason and time. OWNER/MANAGER + VIEW_REPORTS rechecked after SQL; historical terminals remain readable. Missing case is 404/unknown, never a release or payment decision. OpenAPI, route denial and PostgreSQL scope/no-mutation regression tests staged. Backend #79 and #80 exact-head CI passed; new head CI and mobile integration OPEN.
+
 ## POS-BE-053: Scoped sale recovery metadata (2026-11-24)
 
 - Separately default/production-off GET, OWNER/MANAGER + VIEW_REPORTS, exact four UUID scope, single SQL observation of local reservation/quote/tender/lifecycle/cancellation/open case metadata, reauthorization and no-store. No provider probe, evidence claim, amount, retry or journal release. Missing scope is 404/unknown, never no-charge. Tests staged, exact-head CI NOT RUN. Mobile must not send unbound legacy local IDs to arbitrary origins; trusted origin/actor binding remains open.
