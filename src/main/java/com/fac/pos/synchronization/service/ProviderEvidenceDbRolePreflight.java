@@ -60,7 +60,11 @@ public final class ProviderEvidenceDbRolePreflight implements ApplicationRunner 
                      OR pg_has_role(c.relowner, 'USAGE')) AS inherits_owner,
                    has_table_privilege(c.oid, 'UPDATE') AS can_update,
                    has_table_privilege(c.oid, 'DELETE') AS can_delete,
-                   has_table_privilege(c.oid, 'TRUNCATE') AS can_truncate
+                   has_table_privilege(c.oid, 'TRUNCATE') AS can_truncate,
+                   (c.relname IN ('pos_reconciliation_review_evidence',
+                     'pos_reconciliation_review_requests','pos_reconciliation_review_decisions')
+                     AND (has_table_privilege(c.oid, 'INSERT') OR has_any_column_privilege(c.oid, 'INSERT')))
+                     AS can_insert_dormant
               FROM pg_catalog.pg_class c
               JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
              WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
@@ -79,7 +83,8 @@ public final class ProviderEvidenceDbRolePreflight implements ApplicationRunner 
                 rs.getBoolean("inherits_owner"),
                 rs.getBoolean("can_update"),
                 rs.getBoolean("can_delete"),
-                rs.getBoolean("can_truncate")));
+                rs.getBoolean("can_truncate"),
+                rs.getBoolean("can_insert_dormant")));
 
         if (privileges.size() != EXPECTED_TABLES
                 || privileges.stream().anyMatch(EvidencePrivilege::unsafe)) {
@@ -98,9 +103,9 @@ public final class ProviderEvidenceDbRolePreflight implements ApplicationRunner 
 
     private record EvidencePrivilege(String relation, boolean inheritsOwner,
                                      boolean canUpdate, boolean canDelete,
-                                     boolean canTruncate) {
+                                     boolean canTruncate, boolean canInsertDormant) {
         boolean unsafe() {
-            return inheritsOwner || canUpdate || canDelete || canTruncate;
+            return inheritsOwner || canUpdate || canDelete || canTruncate || canInsertDormant;
         }
     }
 }
