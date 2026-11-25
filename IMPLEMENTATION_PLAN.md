@@ -1,5 +1,7 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-055: Proposed internal dual-control review admission with exact case/sale scope and fresh role checks. CI pending; independent evidence admission, atomic decision/audit and actual resolution remain OPEN.
+
 - [ ] POS-BE-054: Exact sale-to-open-case read-only handoff, contract and regression tests; CI/mobile integration pending. Real case resolution and independent provider evidence remain OPEN.
 
 - [ ] POS-BE-053: Scoped sale recovery metadata GET, CI and approved staging/mobile binding pending.
