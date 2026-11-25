@@ -92,6 +92,17 @@ class ProviderEvidenceDbRolePreflightIntegrationTest {
             assertThrows(IllegalStateException.class,guard::verify);
             ownerJdbc.execute("REVOKE UPDATE ON "+relation+" FROM "+RESTRICTED_ROLE);
             assertDoesNotThrow(guard::verify);
+            ownerJdbc.execute("GRANT INSERT ON "+relation+" TO "+RESTRICTED_ROLE);
+            assertThrows(IllegalStateException.class,guard::verify);
+            ownerJdbc.execute("REVOKE INSERT ON "+relation+" FROM "+RESTRICTED_ROLE);
+            assertDoesNotThrow(guard::verify);
+            String column=relation.endsWith("_decisions")?"request_id":"id";
+            for(String privilege:java.util.List.of("INSERT","UPDATE")){
+                ownerJdbc.execute("GRANT "+privilege+" ("+column+") ON "+relation+" TO "+RESTRICTED_ROLE);
+                assertThrows(IllegalStateException.class,guard::verify,"Column grants must not bypass startup guard");
+                ownerJdbc.execute("REVOKE "+privilege+" ("+column+") ON "+relation+" FROM "+RESTRICTED_ROLE);
+                assertDoesNotThrow(guard::verify);
+            }
         }
         ownerJdbc.execute("CREATE ROLE pos_evidence_group_owner NOLOGIN");
         ownerJdbc.execute("ALTER TABLE pos_provider_v2_integrity_audit_events OWNER TO pos_evidence_group_owner");
