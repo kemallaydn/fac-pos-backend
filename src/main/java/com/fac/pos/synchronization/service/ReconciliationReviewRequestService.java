@@ -19,11 +19,17 @@ public class ReconciliationReviewRequestService {
     private final ReconciliationReviewRequestJournal journal;
     private final boolean enabled;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public ReconciliationReviewRequestService(NamedParameterJdbcTemplate sql,PosAuthorizationService auth,
             PlatformTransactionManager manager,
             @Value("${fac.pos.sales.recovery-status-enabled:false}") boolean recoveryEnabled,
             @Value("${fac.pos.sales.reconciliation-request-enabled:false}") boolean requestEnabled) {
-        journal=new ReconciliationReviewRequestJournal(sql,auth,manager,Clock.systemUTC());
+        this(sql,auth,manager,recoveryEnabled,requestEnabled,Clock.systemUTC());
+    }
+
+    ReconciliationReviewRequestService(NamedParameterJdbcTemplate sql,PosAuthorizationService auth,
+            PlatformTransactionManager manager,boolean recoveryEnabled,boolean requestEnabled,Clock clock) {
+        journal=new ReconciliationReviewRequestJournal(sql,auth,manager,clock);
         enabled=recoveryEnabled && requestEnabled;
     }
 
