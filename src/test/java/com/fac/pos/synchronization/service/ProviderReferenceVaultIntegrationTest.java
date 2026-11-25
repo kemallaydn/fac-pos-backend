@@ -150,6 +150,21 @@ class ProviderReferenceVaultIntegrationTest {
         assertEquals("HOLD",page.entries().getFirst().disposition());
         assertFalse(page.hasNext());
         assertTrue(history.evidence("reviewer",s.merchant,s.store,s.terminal,client,caseId,1,1).entries().isEmpty());
+        var requests=new ReconciliationReviewRequestJournal(named,auth,txManager,Clock.fixed(now,java.time.ZoneOffset.UTC));
+        UUID requestId=UUID.randomUUID();
+        var requested=requests.request("requester",scope,id,requestId);
+        assertFalse(requested.duplicate());
+        assertEquals(now.plusSeconds(300),requested.expiresAt());
+        assertTrue(requests.request("requester",scope,id,requestId).duplicate());
+        assertThrows(DataAccessException.class,()->requests.request("requester",scope,id,UUID.randomUUID()));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->requests.request("requester",scope,UUID.randomUUID(),UUID.randomUUID()));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->requests.request("unknown",scope,id,UUID.randomUUID()));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->requests.request("reviewer",scope,id,requestId));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM pos_audit_events WHERE subject_id=? AND action='RECONCILIATION_REVIEW_REQUESTED'",Integer.class,caseId));
+        assertThrows(DataAccessException.class,()->jdbc.update("DELETE FROM pos_reconciliation_review_requests WHERE id=?",requestId));
         assertEquals("HOLD",jdbc.queryForObject("SELECT disposition FROM pos_reconciliation_review_evidence WHERE id=?",String.class,id));
         assertEquals("OPEN",jdbc.queryForObject("SELECT status FROM pos_sale_reconciliation_cases WHERE id=?",String.class,caseId));
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM pos_audit_events WHERE subject_id=? AND action='RECONCILIATION_EVIDENCE_RECORDED'",Integer.class,caseId));
