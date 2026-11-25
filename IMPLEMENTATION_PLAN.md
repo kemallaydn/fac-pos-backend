@@ -1,6 +1,6 @@
 # FAC POS Backend implementation plan
 
-- [ ] POS-BE-060: Read-only review request and decision history page, exact scope and OWNER authorization. Prepared branch only; open PR after existing CI backlog clears. Exact status endpoint and mobile integration remain OPEN.
+- [ ] POS-BE-060: Read-only review request and decision history page and exact request status GET, exact scope and OWNER authorization. Prepared branch only; open PR after existing CI backlog clears. Mobile integration and exact-head CI remain OPEN.
 
 - [ ] POS-BE-059: V35 exclusive immutable HOLD acknowledgment/rejection with dual control, expiry, evidence freshness and audit. CI pending. Public decision admission and actual financial resolution remain OPEN.
 
