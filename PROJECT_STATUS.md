@@ -1,5 +1,9 @@
 # FAC POS Backend | Project status
 
+## POS-BE-059: Exclusive immutable HOLD review decision (2026-11-25)
+
+- V35 stores exactly one APPROVE_HOLD or REJECT decision per exact request. Two independently authenticated actors are rechecked after sale/request lock; requester must match the original durable actor, reviewer must be a distinct OWNER with REFUND and VIEW_REPORTS. Decision must be inside request expiry; positive HOLD acknowledgment additionally requires observation age <= five minutes. Exact same reviewer/decision replay returns the original timestamp; conflicting decision or scope denied. Audit appended atomically. PostgreSQL regression cases (both outcomes, expiry, stale evidence, replay, self-review and immutability) and production migration boundary updated. Internal non-bean only; no actual resolution, HTTP write, provider call or release. Exact-head CI pending.
+
 ## POS-BE-058: Durable HOLD review request (2026-11-25)
 
 - V34 introduces immutable review requests for an exact archived evidence row and OPEN case, with OWNER/MANAGER + REFUND and VIEW_REPORTS rechecks under sale reservation lock. Same request ID and actor/evidence scope replays original expiry; a second ID for the same evidence/requester is rejected. Five-minute decision window is proposed; no renewal of an expired request against the same evidence. First insert and audit are atomic. PostgreSQL replay/authorization/immutability and production migration tests staged. Internal non-bean only, no public mutation, approval, closure, release or provider calls. Exact-head CI pending.
