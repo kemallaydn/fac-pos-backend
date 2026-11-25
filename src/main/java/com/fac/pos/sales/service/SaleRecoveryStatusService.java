@@ -157,6 +157,45 @@ public class SaleRecoveryStatusService {
             page<1000 && rows.size()>limit,rows.stream().filter(java.util.Objects::nonNull).limit(limit).toList());
     }
 
+    /** Exact request status; never infer a result from an offset page or missing row. */
+    public ReviewRequestStatus reviewRequestStatus(String identity,UUID merchant,UUID store,UUID terminal,
+            UUID clientTransaction,UUID caseId,UUID requestId) {
+        if(!enabled || merchant==null || store==null || terminal==null || clientTransaction==null
+                || caseId==null || requestId==null)throw denied();
+        var actor=authorizeEvidence(identity,merchant,store);
+        var rows=sql.query("""
+            SELECT q.id,q.evidence_id,q.requester_id=:actor AS own_request,q.requested_at,q.expires_at,
+                CASE WHEN d.decision='APPROVE_HOLD' THEN 'HOLD_APPROVED'
+                     WHEN d.decision='REJECT' THEN 'REJECTED'
+                     WHEN q.expires_at<=statement_timestamp() THEN 'EXPIRED'
+                     ELSE 'PENDING' END AS review_state,d.decided_at
+            FROM pos_sale_idempotency_keys k
+            JOIN pos_sale_reconciliation_cases c ON c.sale_key_id=k.id
+              AND c.merchant_id=k.merchant_id AND c.store_id=k.store_id AND c.terminal_id=k.terminal_id
+            JOIN pos_reconciliation_review_requests q ON q.sale_key_id=k.id AND q.case_id=c.id
+              AND q.merchant_id=k.merchant_id AND q.store_id=k.store_id AND q.terminal_id=k.terminal_id
+            LEFT JOIN pos_reconciliation_review_decisions d ON d.request_id=q.id
+            WHERE k.merchant_id=:merchant AND k.store_id=:store AND k.terminal_id=:terminal
+                AND k.client_transaction_id=:transaction AND k.state='RESERVED'
+                AND c.id=:caseId AND c.status='OPEN' AND q.id=:requestId AND q.requested_disposition='HOLD'
+            """,new MapSqlParameterSource().addValue("merchant",merchant).addValue("store",store)
+                .addValue("terminal",terminal).addValue("transaction",clientTransaction).addValue("caseId",caseId)
+                .addValue("actor",actor.userId()).addValue("requestId",requestId),
+            (rs,n)->{
+                var decided=rs.getTimestamp("decided_at");
+                return new ReviewRequestEntry(rs.getObject("id",UUID.class),rs.getObject("evidence_id",UUID.class),
+                    rs.getBoolean("own_request"),rs.getTimestamp("requested_at").toInstant(),
+                    rs.getTimestamp("expires_at").toInstant(),ReviewState.valueOf(rs.getString("review_state")),
+                    decided==null?null:decided.toInstant());
+            });
+        if(!actor.equals(authorizeEvidence(identity,merchant,store)))throw denied();
+        if(rows.size()!=1)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Scoped review request unavailable");
+        return new ReviewRequestStatus(merchant,store,terminal,clientTransaction,caseId,rows.getFirst());
+    }
+
+    public record ReviewRequestStatus(UUID merchantId,UUID storeId,UUID terminalId,UUID clientTransactionId,
+        UUID caseId,ReviewRequestEntry entry) {}
+
     public enum ReviewState { PENDING, EXPIRED, HOLD_APPROVED, REJECTED }
     public record ReviewRequestEntry(UUID requestId,UUID evidenceId,boolean ownRequest,Instant requestedAt,
         Instant expiresAt,ReviewState state,Instant decidedAt) {}
