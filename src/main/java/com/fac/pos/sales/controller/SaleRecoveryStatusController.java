@@ -41,4 +41,12 @@ public class SaleRecoveryStatusController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
             service.evidence(identity.requireIdentityId(authentication),merchantId,storeId,terminalId,clientTransactionId,caseId,page,limit));
     }
+    @GetMapping("/review-requests")
+    public ResponseEntity<SaleRecoveryStatusService.ReviewRequestPage> reviewRequests(Authentication authentication,
+            @RequestParam UUID merchantId,@RequestParam UUID storeId,@RequestParam UUID terminalId,
+            @RequestParam UUID clientTransactionId,@RequestParam UUID caseId,
+            @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int limit) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
+            service.reviewRequests(identity.requireIdentityId(authentication),merchantId,storeId,terminalId,clientTransactionId,caseId,page,limit));
+    }
 }
