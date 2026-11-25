@@ -112,6 +112,57 @@ public class SaleRecoveryStatusService {
             page<1000 && rows.size()>limit,entries);
     }
 
+    /** Scoped historical review requests, including own requests; no decision authority. */
+    public ReviewRequestPage reviewRequests(String identity,UUID merchant,UUID store,UUID terminal,
+            UUID clientTransaction,UUID caseId,int page,int limit) {
+        if(!enabled || merchant==null || store==null || terminal==null || clientTransaction==null || caseId==null)throw denied();
+        if(page<0 || page>1000 || limit<1 || limit>50)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid review page");
+        var actor=authorizeEvidence(identity,merchant,store);
+        var rows=sql.query("""
+            SELECT h.id,h.evidence_id,h.own_request,h.requested_at,h.expires_at,h.review_state,h.decided_at
+            FROM pos_sale_idempotency_keys k
+            JOIN pos_sale_reconciliation_cases c ON c.sale_key_id=k.id
+                AND c.merchant_id=k.merchant_id AND c.store_id=k.store_id AND c.terminal_id=k.terminal_id
+            LEFT JOIN LATERAL (
+                SELECT q.id,q.evidence_id,q.requester_id=:actor AS own_request,q.requested_at,q.expires_at,
+                    CASE WHEN d.decision='APPROVE_HOLD' THEN 'HOLD_APPROVED'
+                         WHEN d.decision='REJECT' THEN 'REJECTED'
+                         WHEN q.expires_at<=statement_timestamp() THEN 'EXPIRED'
+                         ELSE 'PENDING' END AS review_state,d.decided_at
+                FROM pos_reconciliation_review_requests q
+                LEFT JOIN pos_reconciliation_review_decisions d ON d.request_id=q.id
+                WHERE q.merchant_id=k.merchant_id AND q.store_id=k.store_id AND q.terminal_id=k.terminal_id
+                  AND q.sale_key_id=k.id AND q.case_id=c.id AND q.requested_disposition='HOLD'
+                ORDER BY q.requested_at DESC,q.id DESC LIMIT :fetch OFFSET :offset
+            ) h ON true
+            WHERE k.merchant_id=:merchant AND k.store_id=:store AND k.terminal_id=:terminal
+                AND k.client_transaction_id=:transaction AND k.state='RESERVED'
+                AND c.id=:caseId AND c.status='OPEN'
+            ORDER BY h.requested_at DESC,h.id DESC
+            """,new MapSqlParameterSource().addValue("merchant",merchant).addValue("store",store)
+                .addValue("terminal",terminal).addValue("transaction",clientTransaction).addValue("caseId",caseId)
+                .addValue("actor",actor.userId()).addValue("fetch",limit+1).addValue("offset",page*limit),
+            (rs,n)->{
+                UUID id=rs.getObject("id",UUID.class);
+                if(id==null)return null;
+                var decided=rs.getTimestamp("decided_at");
+                return new ReviewRequestEntry(id,rs.getObject("evidence_id",UUID.class),rs.getBoolean("own_request"),
+                    rs.getTimestamp("requested_at").toInstant(),rs.getTimestamp("expires_at").toInstant(),
+                    ReviewState.valueOf(rs.getString("review_state")),decided==null?null:decided.toInstant());
+            });
+        if(!actor.equals(authorizeEvidence(identity,merchant,store)))throw denied();
+        if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Scoped open case unavailable");
+        return new ReviewRequestPage(merchant,store,terminal,clientTransaction,caseId,page,
+            page<1000 && rows.size()>limit,rows.stream().filter(java.util.Objects::nonNull).limit(limit).toList());
+    }
+
+    public enum ReviewState { PENDING, EXPIRED, HOLD_APPROVED, REJECTED }
+    public record ReviewRequestEntry(UUID requestId,UUID evidenceId,boolean ownRequest,Instant requestedAt,
+        Instant expiresAt,ReviewState state,Instant decidedAt) {}
+    public record ReviewRequestPage(UUID merchantId,UUID storeId,UUID terminalId,UUID clientTransactionId,
+        UUID caseId,int page,boolean hasNext,java.util.List<ReviewRequestEntry> entries) {}
+
     private PosAuthorizationService.AuthorizedStore authorizeEvidence(String identity,UUID merchant,UUID store) {
         var actor=authorize(identity,merchant,store);
         if(actor.userId()==null || actor.role()!=MerchantRole.OWNER ||
