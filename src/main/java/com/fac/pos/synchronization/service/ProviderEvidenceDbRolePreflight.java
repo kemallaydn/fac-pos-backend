@@ -58,7 +58,7 @@ public final class ProviderEvidenceDbRolePreflight implements ApplicationRunner 
             SELECT c.relname,
                    (pg_has_role(c.relowner, 'MEMBER')
                      OR pg_has_role(c.relowner, 'USAGE')) AS inherits_owner,
-                   has_table_privilege(c.oid, 'UPDATE') AS can_update,
+                   (has_table_privilege(c.oid, 'UPDATE') OR has_any_column_privilege(c.oid, 'UPDATE')) AS can_update,
                    has_table_privilege(c.oid, 'DELETE') AS can_delete,
                    has_table_privilege(c.oid, 'TRUNCATE') AS can_truncate,
                    (c.relname IN ('pos_reconciliation_review_evidence',
@@ -91,6 +91,7 @@ public final class ProviderEvidenceDbRolePreflight implements ApplicationRunner 
             throw unsafe();
         }
 
+        // Guarded deployment cannot insert dormant reconciliation evidence, requests or decisions.
         // This is only a startup snapshot for the current connection role.
         // Privileges may change later, and a DBA/superuser can bypass triggers.
         // Production additionally requires DB-managed grants and monitoring.
