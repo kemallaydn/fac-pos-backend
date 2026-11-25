@@ -2,7 +2,7 @@
 
 ## POS-BE-060: Historical reconciliation review requests (2026-11-25)
 
-- Prepared on a separate branch while existing CI queue drains; no new PR yet. Default-off OWNER scoped GET returns exact OPEN case request history, own-request flag, archived decision or pending/expired state, bounded pages and reauthorization. No actor identities, decision authority, provider I/O or release. OpenAPI, security and PostgreSQL regression cases staged; CI NOT RUN. Prior backend #79–81 merged; #82–86 await exact-head CI. Mobile #41–42 merged; #43–50 await runner.
+- Prepared on a separate branch while existing CI queue drains; no new PR yet. Default-off OWNER scoped GET returns exact OPEN case request history, own-request flag, archived decision or pending/expired state, bounded pages and reauthorization. Also includes exact request status GET by requestId, independent of page position. No actor identities, decision authority, provider I/O or release. OpenAPI, security and PostgreSQL regression cases staged; CI NOT RUN. Backend #79–82 merged; #83–84 superseded by cumulative #85, #86 dependent. Mobile #41–42 merged; #43–49 superseded by cumulative #50; runner pending.
 
 ## POS-BE-059: Exclusive immutable HOLD review decision (2026-11-25)
 
