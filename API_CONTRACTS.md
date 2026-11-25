@@ -1,5 +1,9 @@
 # Legacy API contract inventory (source-derived draft)
 
+## POS-BE-061 (PROPOSED, default-off)
+
+POST `/api/v1/sale-recovery/review-requests/{requestId}/submit` with merchantId/storeId/terminalId/clientTransactionId/caseId/evidenceId query UUIDs. No body, actor/decision parameter or provider operation. OWNER with REFUND and VIEW_REPORTS; both recovery-status-enabled and reconciliation-request-enabled must be true. Returns echoed IDs, original expiresAt and duplicate boolean; 409 for another request ID against the same evidence/requester; 403 for unauthorized or inconsistent scope. Exact replay may return an expired receipt; never renew or imply an approval. No-store; no automatic retry. Production false, no runtime grants supplied.
+
 ## POS-BE-060 (PROPOSED, default-off)
 
 GET `/api/v1/sale-recovery/review-requests` with merchantId/storeId/terminalId/clientTransactionId/caseId/page/limit. OWNER + VIEW_REPORTS + REFUND, exact OPEN case. Returns requestId, evidenceId, ownRequest, requestedAt, expiresAt, state (PENDING/EXPIRED/HOLD_APPROVED/REJECTED), nullable decidedAt. Live offset pages; local review decisions only, never financial outcomes or release authority. No actor identifiers. GET `/api/v1/sale-recovery/review-requests/{requestId}` requires the same five scope UUIDs without paging and returns echoed scope plus one `entry` with identical fields; 404 on absent or foreign request, not financial outcome.
