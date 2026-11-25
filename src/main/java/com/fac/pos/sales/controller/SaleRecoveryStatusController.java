@@ -33,4 +33,12 @@ public class SaleRecoveryStatusController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
             service.reconciliation(identity.requireIdentityId(authentication),merchantId,storeId,terminalId,clientTransactionId));
     }
+    @GetMapping("/evidence")
+    public ResponseEntity<SaleRecoveryStatusService.EvidencePage> evidence(Authentication authentication,
+            @RequestParam UUID merchantId,@RequestParam UUID storeId,@RequestParam UUID terminalId,
+            @RequestParam UUID clientTransactionId,@RequestParam UUID caseId,
+            @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int limit) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
+            service.evidence(identity.requireIdentityId(authentication),merchantId,storeId,terminalId,clientTransactionId,caseId,page,limit));
+    }
 }
