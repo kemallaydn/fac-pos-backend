@@ -180,6 +180,7 @@ class IdentityLoginStarterContextTest {
             "GET /api/v1/financial-actions/pending/{requestId}/status",
             "GET /api/v1/financial-actions/history",
             "GET /api/v1/sale-recovery/status",
+            "GET /api/v1/sale-recovery/reconciliation",
             "POST /api/v1/financial-actions/pending/{requestId}/reject",
             "GET /api/v1/identity-drafts/{id}",
             "GET /api/v1/identity-drafts/recent",
@@ -732,7 +733,7 @@ class IdentityLoginStarterContextTest {
 
     @Test
     void saleRecoveryStatusRequiresJwtAndIsClosedByDefault() throws Exception {
-        String uri="/api/v1/sale-recovery/status";
+        for(String uri: java.util.List.of("/api/v1/sale-recovery/status","/api/v1/sale-recovery/reconciliation")) {
         String merchant=UUID.randomUUID().toString(),store=UUID.randomUUID().toString(),
             terminal=UUID.randomUUID().toString(),transaction=UUID.randomUUID().toString();
         mvc.perform(get(uri).param("merchantId",merchant).param("storeId",store)
@@ -740,6 +741,7 @@ class IdentityLoginStarterContextTest {
         String jwt=activeToken("sale-recovery-"+UUID.randomUUID());
         mvc.perform(get(uri).header("Authorization","Bearer "+jwt).param("merchantId",merchant).param("storeId",store)
             .param("terminalId",terminal).param("clientTransactionId",transaction)).andExpect(status().isForbidden());
+        }
     }
 
     @Test

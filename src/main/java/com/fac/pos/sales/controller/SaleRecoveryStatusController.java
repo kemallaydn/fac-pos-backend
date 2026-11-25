@@ -26,4 +26,11 @@ public class SaleRecoveryStatusController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
             service.status(identity.requireIdentityId(authentication),merchantId,storeId,terminalId,clientTransactionId));
     }
+    @GetMapping("/reconciliation")
+    public ResponseEntity<SaleRecoveryStatusService.ReconciliationHandoff> reconciliation(Authentication authentication,
+            @RequestParam UUID merchantId,@RequestParam UUID storeId,@RequestParam UUID terminalId,
+            @RequestParam UUID clientTransactionId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
+            service.reconciliation(identity.requireIdentityId(authentication),merchantId,storeId,terminalId,clientTransactionId));
+    }
 }

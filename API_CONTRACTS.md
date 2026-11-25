@@ -1,5 +1,9 @@
 # Legacy API contract inventory (source-derived draft)
 
+## POS-BE-054 (PROPOSED, default-off)
+
+GET `/api/v1/sale-recovery/reconciliation` with merchantId/storeId/terminalId/clientTransactionId, OWNER or MANAGER + VIEW_REPORTS. Exact four IDs plus caseId, reason, OPEN status and openedAt; no provider or actor data, no resolution, retry or release. No matching case returns 404 (unknown). Existing status contract unchanged.
+
 ## POS-BE-053 (PROPOSED, default-off)
 
 GET `/api/v1/sale-recovery/status` merchantId/storeId/terminalId/clientTransactionId, OWNER or MANAGER + VIEW_REPORTS. Local journal presence flags only; no payment, retry or release authority. 404 is unknown.

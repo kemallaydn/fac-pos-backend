@@ -1,5 +1,7 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-054: Exact sale-to-open-case read-only handoff, contract and regression tests; CI/mobile integration pending. Real case resolution and independent provider evidence remain OPEN.
+
 - [ ] POS-BE-053: Scoped sale recovery metadata GET, CI and approved staging/mobile binding pending.
 
 - [ ] POS-BE-052: Read-only durable financial request history discovery; CI and mobile staging pending.
