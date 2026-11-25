@@ -100,6 +100,7 @@ class ProductionMigrationBoundaryIntegrationTest {
         assertEquals(Boolean.TRUE, environment.getProperty(
             "fac.pos.security.evidence-db-role-preflight-enabled", Boolean.class));
         assertDoesNotThrow(evidenceGuard::verify);
+        assertEquals(Boolean.FALSE,environment.getProperty("fac.pos.sales.reconciliation-request-enabled",Boolean.class));
     }
 
     @Test
