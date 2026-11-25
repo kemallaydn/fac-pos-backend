@@ -1,5 +1,7 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-057: Read-only OWNER scoped HOLD observation history, bounded pages and contract tests. CI and mobile integration pending; actual resolution remains OPEN.
+
 - [ ] POS-BE-056: V33 HOLD-only evidence review journal and independent verifier port; exact-head CI, real provider protocol, evidence retention and final resolution policy remain OPEN.
 
 - [ ] POS-BE-055: Proposed internal dual-control review admission with exact case/sale scope and fresh role checks. CI pending; independent evidence admission, atomic decision/audit and actual resolution remain OPEN.
