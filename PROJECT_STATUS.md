@@ -1,5 +1,9 @@
 # FAC POS Backend | Project status
 
+## POS-BE-057: Scoped reconciliation evidence history (2026-11-25)
+
+- Separate GET `/api/v1/sale-recovery/evidence` under existing default/production-off recovery flag; OWNER with VIEW_REPORTS + REFUND, exact merchant/store/terminal/client transaction/case, reauthorization after one SQL observation. Bounded pages, historical HOLD metadata only; no evidence hashes, actor IDs or provider references. Valid empty page differs from 404. Offset pages may shift. OpenAPI, security and PostgreSQL tests staged; exact-head CI and mobile integration pending. No provider I/O, closure or device release.
+
 ## POS-BE-056: Immutable reconciliation evidence review journal (2026-11-25)
 
 - V33 adds a scoped, append-only provider observation journal with dual-control actor IDs, exact case/sale/provider-binding FKs, unique binding/evidence digest, provider-specific status constraints and HOLD-only disposition. Independent local verifier port must attest provenance and binding; no real implementation registered. Freshness limited to five minutes (proposed); recheck admission, binding and time under sale reservation lock before insert; exact replay is idempotent, first insert and audit atomic. Four unit tests, PostgreSQL replay/immutability test and production migration boundary updated. No actual resolution, release, payment, provider call or runtime grants. CI NOT RUN at authoring. See `docs/RECONCILIATION_EVIDENCE_JOURNAL_V1.md`.
