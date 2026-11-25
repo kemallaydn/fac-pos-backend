@@ -1,5 +1,9 @@
 # Legacy API contract inventory (source-derived draft)
 
+## POS-BE-053 (PROPOSED, default-off)
+
+GET `/api/v1/sale-recovery/status` merchantId/storeId/terminalId/clientTransactionId, OWNER or MANAGER + VIEW_REPORTS. Local journal presence flags only; no payment, retry or release authority. 404 is unknown.
+
 ## POS-BE-052 (PROPOSED, default-off)
 
 GET `/api/v1/financial-actions/history` merchantId/storeId/page/limit, verified OWNER + REFUND. Exact scope plus bounded history metadata, requestId/kind/requestedAt/state only. Other requesters with previews; live pages, not a snapshot. No mutation or payment.

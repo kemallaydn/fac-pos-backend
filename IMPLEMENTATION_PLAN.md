@@ -1,5 +1,7 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-053: Scoped sale recovery metadata GET, CI and approved staging/mobile binding pending.
+
 - [ ] POS-BE-052: Read-only durable financial request history discovery; CI and mobile staging pending.
 
 - [ ] POS-BE-051: Local financial decision status GET; CI and mobile explicit recovery pending.

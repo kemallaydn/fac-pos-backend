@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fac.pos.system.SystemController;
+import com.fac.pos.sales.controller.SaleRecoveryStatusController;
 import com.fac.pos.reporting.controller.DaySalesReportController;
 import com.fac.pos.sales.controller.FinancialActionReviewController;
 import com.fac.pos.synchronization.controller.ReconciliationReviewController;
@@ -72,13 +73,13 @@ class OpenApiV1ContractTest {
             "/api/v1/catalog/items/lookup", "/api/v1/terminals/eligible",
             "/api/v1/merchants/{merchantId}/operators",
             "/api/v1/merchants/{merchantId}/audit-events",
-            "/api/v1/reconciliation/open-cases", "/api/v1/reports/day-sales", "/api/v1/reports/day-sales-with-refunds", "/api/v1/financial-actions/pending", "/api/v1/financial-actions/pending/{requestId}", "/api/v1/financial-actions/pending/{requestId}/reject", "/api/v1/financial-actions/pending/{requestId}/status", "/api/v1/financial-actions/history",
+            "/api/v1/reconciliation/open-cases", "/api/v1/reports/day-sales", "/api/v1/reports/day-sales-with-refunds", "/api/v1/financial-actions/pending", "/api/v1/financial-actions/pending/{requestId}", "/api/v1/financial-actions/pending/{requestId}/reject", "/api/v1/financial-actions/pending/{requestId}/status", "/api/v1/financial-actions/history", "/api/v1/sale-recovery/status",
             "/api/v1/identity-drafts", "/api/v1/identity-drafts/{id}",
             "/api/v1/identity-drafts/recent"), paths.keySet());
         for (String path : Set.of("/api/v1/system/ping", "/api/v1/auth/me", "/api/v1/auth/context",
                 "/api/v1/catalog/items/lookup", "/api/v1/terminals/eligible",
                 "/api/v1/merchants/{merchantId}/operators",
-                "/api/v1/merchants/{merchantId}/audit-events", "/api/v1/reconciliation/open-cases", "/api/v1/reports/day-sales", "/api/v1/reports/day-sales-with-refunds", "/api/v1/financial-actions/pending", "/api/v1/financial-actions/pending/{requestId}", "/api/v1/financial-actions/pending/{requestId}/status", "/api/v1/financial-actions/history")) {
+                "/api/v1/merchants/{merchantId}/audit-events", "/api/v1/reconciliation/open-cases", "/api/v1/reports/day-sales", "/api/v1/reports/day-sales-with-refunds", "/api/v1/financial-actions/pending", "/api/v1/financial-actions/pending/{requestId}", "/api/v1/financial-actions/pending/{requestId}/status", "/api/v1/financial-actions/history", "/api/v1/sale-recovery/status")) {
             Map<?, ?> operations = map(paths.get(path));
             assertEquals(Set.of("get"), operations.keySet());
             assertTrue(map(map(operations.get("get")).get("responses")).containsKey("200"));
@@ -209,7 +210,11 @@ class OpenApiV1ContractTest {
         assertNotNull(statusGet);
         var historyGet=FinancialActionReviewController.class.getMethod("history",Authentication.class,UUID.class,UUID.class,int.class,int.class).getAnnotation(GetMapping.class);
         assertNotNull(historyGet);
+        var recoveryRoot=SaleRecoveryStatusController.class.getAnnotation(RequestMapping.class);
+        var recoveryGet=SaleRecoveryStatusController.class.getMethod("status",Authentication.class,UUID.class,UUID.class,UUID.class,UUID.class).getAnnotation(GetMapping.class);
+        assertNotNull(recoveryRoot);assertNotNull(recoveryGet);
         Set<String> annotatedRoutes = Set.of(
+            recoveryRoot.value()[0]+recoveryGet.value()[0],
             financialRoot.value()[0]+historyGet.value()[0],
             financialRoot.value()[0]+statusGet.value()[0],
             financialRoot.value()[0]+detailGet.value()[0],financialRoot.value()[0]+rejectPost.value()[0],

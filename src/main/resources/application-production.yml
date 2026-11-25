@@ -17,6 +17,7 @@ spring:
 fac:
   pos:
     sales:
+      recovery-status-enabled: false
       reconciliation-review-enabled: false
       day-report-enabled: false
       financial-review-enabled: false

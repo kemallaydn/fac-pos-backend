@@ -1,5 +1,9 @@
 # FAC POS Backend | Project status
 
+## POS-BE-053: Scoped sale recovery metadata (2026-11-24)
+
+- Separately default/production-off GET, OWNER/MANAGER + VIEW_REPORTS, exact four UUID scope, single SQL observation of local reservation/quote/tender/lifecycle/cancellation/open case metadata, reauthorization and no-store. No provider probe, evidence claim, amount, retry or journal release. Missing scope is 404/unknown, never no-charge. Tests staged, exact-head CI NOT RUN. Mobile must not send unbound legacy local IDs to arbitrary origins; trusted origin/actor binding remains open.
+
 ## POS-BE-052: Durable decision history discovery (2026-11-24)
 
 - Default-off scoped OWNER/REFUND GET history; other requesters with preview only, bounded pages ordered by request time/UUID, local decision state including expired and pending. One SQL observation, fresh authorization, no-store. No amount, identity or provider reference exposed; no write or payment. Exact-head CI NOT RUN. Mobile history integration pending. Offset pages are not a snapshot; exact status GET remains the verification path.

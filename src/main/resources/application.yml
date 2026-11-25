@@ -53,6 +53,7 @@ fac:
       # All financial/synchronization service gates are OFF until provider contracts are verified.
       reservation-enabled: ${FAC_POS_SALE_RESERVATION_ENABLED:false}
       reconciliation-enabled: ${FAC_POS_SALE_RECONCILIATION_ENABLED:false}
+      recovery-status-enabled: ${FAC_POS_SALE_RECOVERY_STATUS_ENABLED:false}
       reconciliation-review-enabled: ${FAC_POS_RECONCILIATION_REVIEW_ENABLED:false}
       day-report-enabled: ${FAC_POS_DAY_REPORT_ENABLED:false}
       financial-review-enabled: ${FAC_POS_FINANCIAL_REVIEW_ENABLED:false}
