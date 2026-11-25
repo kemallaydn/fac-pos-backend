@@ -1,5 +1,9 @@
 # FAC POS Backend | Project status
 
+## POS-BE-060: Historical reconciliation review requests (2026-11-25)
+
+- Prepared on a separate branch while existing CI queue drains; no new PR yet. Default-off OWNER scoped GET returns exact OPEN case request history, own-request flag, archived decision or pending/expired state, bounded pages and reauthorization. No actor identities, decision authority, provider I/O or release. OpenAPI, security and PostgreSQL regression cases staged; CI NOT RUN. Prior backend #79–81 merged; #82–86 await exact-head CI. Mobile #41–42 merged; #43–50 await runner.
+
 ## POS-BE-059: Exclusive immutable HOLD review decision (2026-11-25)
 
 - V35 stores exactly one APPROVE_HOLD or REJECT decision per exact request. Two independently authenticated actors are rechecked after sale/request lock; requester must match the original durable actor, reviewer must be a distinct OWNER with REFUND and VIEW_REPORTS. Decision must be inside request expiry; positive HOLD acknowledgment additionally requires observation age <= five minutes. Exact same reviewer/decision replay returns the original timestamp; conflicting decision or scope denied. Audit appended atomically. PostgreSQL regression cases (both outcomes, expiry, stale evidence, replay, self-review and immutability) and production migration boundary updated. Internal non-bean only; no actual resolution, HTTP write, provider call or release. Exact-head CI pending.
