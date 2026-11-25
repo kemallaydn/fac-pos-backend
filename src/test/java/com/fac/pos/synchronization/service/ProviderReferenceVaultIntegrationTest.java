@@ -129,6 +129,12 @@ class ProviderReferenceVaultIntegrationTest {
         org.mockito.Mockito.when(verifier.verify(binding,"synthetic-proof")).thenReturn(java.util.Optional.of(proof));
         var journal=new ReconciliationEvidenceJournal(admission,verifier,named,txManager,
             Clock.fixed(now,java.time.ZoneOffset.UTC));
+        var history=new com.fac.pos.sales.service.SaleRecoveryStatusService(auth,named,true);
+        assertTrue(history.evidence("reviewer",s.merchant,s.store,s.terminal,client,caseId,0,20).entries().isEmpty());
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->history.evidence("requester",s.merchant,s.store,s.terminal,client,caseId,0,20));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            ()->history.evidence("reviewer",s.merchant,s.store,s.terminal,client,UUID.randomUUID(),0,20));
         UUID id=UUID.randomUUID();
         assertFalse(journal.record("requester","reviewer",scope,id,Kind.TMS,"synthetic-proof").duplicate());
         assertTrue(journal.record("requester","reviewer",scope,id,Kind.TMS,"synthetic-proof").duplicate());
@@ -136,6 +142,14 @@ class ProviderReferenceVaultIntegrationTest {
         org.mockito.Mockito.when(verifier.verify(binding,"bad-proof")).thenReturn(java.util.Optional.empty());
         assertThrows(org.springframework.security.access.AccessDeniedException.class,
             ()->journal.record("requester","reviewer",scope,UUID.randomUUID(),Kind.TMS,"bad-proof"));
+        var page=history.evidence("reviewer",s.merchant,s.store,s.terminal,client,caseId,0,1);
+        assertEquals(1,page.entries().size());
+        assertEquals(id,page.entries().getFirst().evidenceId());
+        assertEquals("TMS",page.entries().getFirst().providerKind());
+        assertEquals("RECORDED",page.entries().getFirst().observation());
+        assertEquals("HOLD",page.entries().getFirst().disposition());
+        assertFalse(page.hasNext());
+        assertTrue(history.evidence("reviewer",s.merchant,s.store,s.terminal,client,caseId,1,1).entries().isEmpty());
         assertEquals("HOLD",jdbc.queryForObject("SELECT disposition FROM pos_reconciliation_review_evidence WHERE id=?",String.class,id));
         assertEquals("OPEN",jdbc.queryForObject("SELECT status FROM pos_sale_reconciliation_cases WHERE id=?",String.class,caseId));
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM pos_audit_events WHERE subject_id=? AND action='RECONCILIATION_EVIDENCE_RECORDED'",Integer.class,caseId));
