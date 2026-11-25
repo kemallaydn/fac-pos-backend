@@ -84,3 +84,7 @@ No production database credentials or grants are changed by this PR.
   contracts, authorized charge/refund operations and mobile end-to-end tests
 
 **No live payment, automatic money retry or V1 key deletion.**
+
+## V33–V35 reconciliation extension (PROPOSED)
+
+The guarded runtime must not possess INSERT (including column grants) on reconciliation review evidence, requests or decisions. Column-level UPDATE is forbidden on all eight protected relations as well. The default-off request writer remains a staging proposal; a guarded deployment cannot receive those write grants without a separately approved rollout and policy change. Integration tests cover grant and revoke boundaries; CI pending.
