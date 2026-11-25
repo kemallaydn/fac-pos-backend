@@ -212,6 +212,17 @@ class ProviderReferenceVaultIntegrationTest {
             reviewPage.entries().stream().map(e->e.state().name()).collect(java.util.stream.Collectors.toSet()));
         assertTrue(reviewPage.entries().stream().allMatch(e->!e.ownRequest() && e.decidedAt()!=null));
         assertFalse(reviewPage.hasNext());
+        var exact=history.reviewRequestStatus("reviewer",s.merchant,s.store,s.terminal,client,caseId,requestId);
+        assertEquals(caseId,exact.caseId());
+        assertEquals(requestId,exact.entry().requestId());
+        assertEquals("HOLD_APPROVED",exact.entry().state().name());
+        assertEquals("REJECTED",history.reviewRequestStatus("reviewer",s.merchant,s.store,s.terminal,client,caseId,secondRequest).entry().state().name());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            ()->history.reviewRequestStatus("reviewer",s.merchant,s.store,s.terminal,client,caseId,UUID.randomUUID()));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            ()->history.reviewRequestStatus("reviewer",s.merchant,s.store,UUID.randomUUID(),client,caseId,requestId));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->history.reviewRequestStatus("requester",s.merchant,s.store,s.terminal,client,caseId,requestId));
         assertTrue(history.reviewRequests("reviewer",s.merchant,s.store,s.terminal,client,caseId,0,1).hasNext());
         assertEquals("HOLD",jdbc.queryForObject("SELECT disposition FROM pos_reconciliation_review_evidence WHERE id=?",String.class,id));
         assertEquals("OPEN",jdbc.queryForObject("SELECT status FROM pos_sale_reconciliation_cases WHERE id=?",String.class,caseId));
