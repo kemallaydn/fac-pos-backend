@@ -2,7 +2,7 @@
 
 ## POS-BE-060 (PROPOSED, default-off)
 
-GET `/api/v1/sale-recovery/review-requests` with merchantId/storeId/terminalId/clientTransactionId/caseId/page/limit. OWNER + VIEW_REPORTS + REFUND, exact OPEN case. Returns requestId, evidenceId, ownRequest, requestedAt, expiresAt, state (PENDING/EXPIRED/HOLD_APPROVED/REJECTED), nullable decidedAt. Live offset pages; local review decisions only, never financial outcomes or release authority. No actor identifiers.
+GET `/api/v1/sale-recovery/review-requests` with merchantId/storeId/terminalId/clientTransactionId/caseId/page/limit. OWNER + VIEW_REPORTS + REFUND, exact OPEN case. Returns requestId, evidenceId, ownRequest, requestedAt, expiresAt, state (PENDING/EXPIRED/HOLD_APPROVED/REJECTED), nullable decidedAt. Live offset pages; local review decisions only, never financial outcomes or release authority. No actor identifiers. GET `/api/v1/sale-recovery/review-requests/{requestId}` requires the same five scope UUIDs without paging and returns echoed scope plus one `entry` with identical fields; 404 on absent or foreign request, not financial outcome.
 
 ## POS-BE-057 (PROPOSED, default-off)
 
