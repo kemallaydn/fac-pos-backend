@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public final class ProviderEvidenceDbRolePreflight implements ApplicationRunner {
-    private static final int EXPECTED_TABLES = 5;
+    private static final int EXPECTED_TABLES = 8;
     private final JdbcTemplate jdbc;
     private final boolean enabled;
 
@@ -69,7 +69,10 @@ public final class ProviderEvidenceDbRolePreflight implements ApplicationRunner 
                  'pos_sale_provider_reference_vault',
                  'pos_sale_provider_reference_vault_versions',
                  'pos_provider_reference_write_policy',
-                 'pos_provider_v2_integrity_audit_events'
+                 'pos_provider_v2_integrity_audit_events',
+                 'pos_reconciliation_review_evidence',
+                 'pos_reconciliation_review_requests',
+                 'pos_reconciliation_review_decisions'
                )
             """, (rs, row) -> new EvidencePrivilege(
                 rs.getString("relname"),
