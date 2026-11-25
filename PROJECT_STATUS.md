@@ -1,5 +1,9 @@
 # FAC POS Backend | Project status
 
+## POS-BE-062: Independent review session admission (2026-11-25)
+
+- Internal non-bean `ReconciliationReviewSessionAdmission` accepts two independently authenticated library principals, requires distinct identities and session IDs, and rechecks active identity/session binding before and after scoped admission. Five unit tests staged. No implementation of active-session verifier, public decision endpoint, credential storage or financial effect; CI NOT RUN. Backend #85 merged at `359870dc`, #86 CI pending. Prepared on POS-BE-060 branch.
+
 - POS-BE-061 hardening: startup role guard also denies table/column INSERT privileges on V33–V35 dormant journals and column-level UPDATE on immutable tables. PostgreSQL grant/revoke regressions staged; CI not run. Guarded production cannot enable the proposed request writer without a separately approved rollout and privilege policy.
 
 ## POS-BE-061: Default-off OWNER HOLD review request submission (2026-11-25)
