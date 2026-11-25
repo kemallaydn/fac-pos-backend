@@ -229,19 +229,37 @@ class ProviderReferenceVaultIntegrationTest {
         assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM pos_audit_events WHERE subject_id=? AND action='RECONCILIATION_EVIDENCE_RECORDED'",Integer.class,caseId));
         assertThrows(DataAccessException.class,()->jdbc.update("DELETE FROM pos_reconciliation_review_evidence WHERE id=?",id));
         assertThrows(DataAccessException.class,()->jdbc.update("UPDATE pos_reconciliation_review_evidence SET disposition='HOLD' WHERE id=?",id));
-        var facade=new ReconciliationReviewRequestService(named,auth,txManager,true,true);
+        Instant databaseNow=jdbc.queryForObject("SELECT statement_timestamp()",Timestamp.class).toInstant();
+        var facade=new ReconciliationReviewRequestService(named,auth,txManager,true,true,
+            Clock.fixed(databaseNow,java.time.ZoneOffset.UTC));
         UUID ownerRequest=UUID.randomUUID();
         assertThrows(org.springframework.security.access.AccessDeniedException.class,
             ()->facade.submit("requester",s.merchant,s.store,s.terminal,client,caseId,id,ownerRequest));
         var receipt=facade.submit("reviewer",s.merchant,s.store,s.terminal,client,caseId,id,ownerRequest);
         assertFalse(receipt.duplicate());
         assertEquals(ownerRequest,receipt.requestId());
+        var own=history.reviewRequestStatus("reviewer",s.merchant,s.store,s.terminal,client,caseId,ownerRequest).entry();
+        assertTrue(own.ownRequest());
+        assertEquals("PENDING",own.state().name());
+        assertNull(own.decidedAt());
+        assertEquals(receipt.expiresAt(),own.expiresAt());
         var replay=facade.submit("reviewer",s.merchant,s.store,s.terminal,client,caseId,id,ownerRequest);
         assertTrue(replay.duplicate());
         assertEquals(receipt.expiresAt(),replay.expiresAt());
         var conflict=assertThrows(org.springframework.web.server.ResponseStatusException.class,
             ()->facade.submit("reviewer",s.merchant,s.store,s.terminal,client,caseId,id,UUID.randomUUID()));
         assertEquals(org.springframework.http.HttpStatus.CONFLICT,conflict.getStatusCode());
+        var pastFacade=new ReconciliationReviewRequestService(named,auth,txManager,true,true,
+            Clock.fixed(databaseNow.minusSeconds(600),java.time.ZoneOffset.UTC));
+        UUID expiredOwnerRequest=UUID.randomUUID();
+        var pastReceipt=pastFacade.submit("reviewer",s.merchant,s.store,s.terminal,client,caseId,secondId,expiredOwnerRequest);
+        var past=history.reviewRequestStatus("reviewer",s.merchant,s.store,s.terminal,client,caseId,expiredOwnerRequest).entry();
+        assertTrue(past.ownRequest());
+        assertEquals("EXPIRED",past.state().name());
+        assertNull(past.decidedAt());
+        var expiredReplay=facade.submit("reviewer",s.merchant,s.store,s.terminal,client,caseId,secondId,expiredOwnerRequest);
+        assertTrue(expiredReplay.duplicate());
+        assertEquals(pastReceipt.expiresAt(),expiredReplay.expiresAt());
         assertThrows(org.springframework.security.access.AccessDeniedException.class,
             ()->new ReconciliationReviewRequestService(named,auth,txManager,true,false)
                 .submit("reviewer",s.merchant,s.store,s.terminal,client,caseId,id,UUID.randomUUID()));
