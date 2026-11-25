@@ -138,6 +138,12 @@ class ProductionMigrationBoundaryIntegrationTest {
             jdbc.execute("TRUNCATE TABLE pos_reconciliation_review_decisions"));
         assertThrows(org.springframework.dao.DataAccessException.class, () ->
             jdbc.execute("DELETE FROM pos_provider_reference_write_policy"));
+        for(String relation:java.util.List.of("pos_reconciliation_review_evidence",
+                "pos_reconciliation_review_requests","pos_reconciliation_review_decisions")){
+            assertEquals(Boolean.FALSE,jdbc.queryForObject(
+                "SELECT has_table_privilege(?, 'INSERT') OR has_any_column_privilege(?, 'INSERT')",
+                Boolean.class,relation,relation));
+        }
         assertDoesNotThrow(evidenceGuard::verify);
     }
 }
