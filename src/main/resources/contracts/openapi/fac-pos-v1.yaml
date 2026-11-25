@@ -28,6 +28,29 @@ tags:
   - name: Financial Review
     description: Default-off read-only request previews, no approval authority.
 paths:
+  /api/v1/sale-recovery/reconciliation:
+    get:
+      tags: [Financial Review]
+      operationId: getSaleRecoveryReconciliationV1
+      summary: Exact sale-scoped open reconciliation case
+      description: Default and production disabled. OWNER or MANAGER with VIEW_REPORTS. No case resolution, retry or release authority.
+      x-fac-feature-flag: fac.pos.sales.recovery-status-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: terminalId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: clientTransactionId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Exact scoped OPEN case metadata, no-store.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SaleRecoveryReconciliation' }
+        '401': { description: Missing verified JWT. }
+        '403': { description: Disabled or unauthorized. }
+        '404': { description: Matching open case unavailable; not proof of no charge. }
   /api/v1/sale-recovery/status:
     get:
       tags: [Financial Review]
@@ -778,6 +801,19 @@ components:
               stockCode: { type: string, maxLength: 128 }
               soldQuantity: { type: integer, minimum: 1, maximum: 100000 }
               requestedQuantity: { type: integer, minimum: 1, maximum: 100000 }
+    SaleRecoveryReconciliation:
+      type: object
+      additionalProperties: false
+      required: [merchantId, storeId, terminalId, clientTransactionId, caseId, reason, status, openedAt]
+      properties:
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        terminalId: { type: string, format: uuid }
+        clientTransactionId: { type: string, format: uuid }
+        caseId: { type: string, format: uuid }
+        reason: { type: string, enum: [PAYMENT_UNCERTAIN, TMS_UNCERTAIN, TMS_REJECTED, LOCAL_ACK_LOST, DEVICE_RECOVERY, RECEIPT_UNCERTAIN, RECEIPT_REJECTED, SYNC_UNCERTAIN, SYNC_REJECTED] }
+        status: { type: string, enum: [OPEN] }
+        openedAt: { type: string, format: date-time }
     SaleRecoveryStatus:
       type: object
       additionalProperties: false
