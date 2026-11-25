@@ -104,10 +104,10 @@ class ProductionMigrationBoundaryIntegrationTest {
 
     @Test
     void productionProfileStartsOnlyAgainstAlreadyMigratedSchema() {
-        // V32 adds dormant financial action rejection.
+        // V34 adds dormant immutable reconciliation review requests.
         // Production must run it with the separate migrator identity, never
         // through the restricted runtime application account.
-        assertEquals(32, jdbc.queryForObject("""
+        assertEquals(34, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
             """, Integer.class));
@@ -129,6 +129,10 @@ class ProductionMigrationBoundaryIntegrationTest {
     void restrictedProductionUserCannotMutateImmutableEvidence() {
         assertThrows(org.springframework.dao.DataAccessException.class, () ->
             jdbc.execute("TRUNCATE TABLE pos_provider_v2_integrity_audit_events"));
+        assertThrows(org.springframework.dao.DataAccessException.class, () ->
+            jdbc.execute("TRUNCATE TABLE pos_reconciliation_review_evidence"));
+        assertThrows(org.springframework.dao.DataAccessException.class, () ->
+            jdbc.execute("TRUNCATE TABLE pos_reconciliation_review_requests"));
         assertThrows(org.springframework.dao.DataAccessException.class, () ->
             jdbc.execute("DELETE FROM pos_provider_reference_write_policy"));
         assertDoesNotThrow(evidenceGuard::verify);

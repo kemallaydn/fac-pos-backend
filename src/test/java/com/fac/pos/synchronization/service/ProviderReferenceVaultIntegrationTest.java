@@ -64,6 +64,8 @@ class ProviderReferenceVaultIntegrationTest {
     @Autowired PosAuditService audit;
     @Autowired PosAuditEventRepository audits;
     @Autowired PlatformTransactionManager txManager;
+    @Autowired org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate named;
+    @Autowired com.fac.pos.synchronization.repository.SaleReconciliationCaseRepository cases;
 
     private record Scope(SaleProviderReferenceBinding binding,
                          UUID merchant, UUID store, UUID terminal, UUID user) {}
@@ -93,6 +95,81 @@ class ProviderReferenceVaultIntegrationTest {
         var binding = bindings.findByMerchantIdAndSaleKeyIdAndProviderKind(
             merchant, saleKey, Kind.TMS).orElseThrow();
         return new Scope(binding, merchant, store, terminal, user);
+    }
+
+    @Test
+    void evidenceJournalPreservesOpenCaseAndRejectsReplayAndForeignProof() {
+        var transaction = new TransactionTemplate(txManager);
+        Scope s = transaction.execute(ignored -> seed());
+        UUID sale=s.binding.getSaleKeyId(), caseId=UUID.randomUUID(), reviewer=UUID.randomUUID();
+        Instant now=Instant.parse("2026-11-16T08:01:00Z");
+        jdbc.update("INSERT INTO pos_users(id,identity_id,display_name,active,created_at,updated_at) VALUES (?,?,'Reviewer',true,?,?)",
+            reviewer,"reviewer-"+reviewer,Timestamp.from(now),Timestamp.from(now));
+        transaction.executeWithoutResult(ignored -> assertEquals(1,cases.insertIfAbsent(caseId,s.merchant,s.store,s.terminal,
+            sale,s.user,"TMS_UNCERTAIN",now)));
+        UUID client=jdbc.queryForObject("SELECT client_transaction_id FROM pos_sale_idempotency_keys WHERE id=?",UUID.class,sale);
+        var scope=new ReconciliationReviewAdmission.Scope(s.merchant,s.store,s.terminal,client,caseId);
+        var auth=org.mockito.Mockito.mock(com.fac.pos.authorization.service.PosAuthorizationService.class);
+        var requesterScope=new com.fac.pos.authorization.service.PosAuthorizationService.AuthorizedStore(
+            s.user,s.merchant,s.store,com.fac.pos.authorization.entity.MerchantRole.MANAGER);
+        var reviewerScope=new com.fac.pos.authorization.service.PosAuthorizationService.AuthorizedStore(
+            reviewer,s.merchant,s.store,com.fac.pos.authorization.entity.MerchantRole.OWNER);
+        for(var permission:new com.fac.pos.authorization.service.PosPermission[]{
+            com.fac.pos.authorization.service.PosPermission.REFUND,com.fac.pos.authorization.service.PosPermission.VIEW_REPORTS}) {
+            org.mockito.Mockito.when(auth.requireStorePermission("requester",s.merchant,s.store,permission)).thenReturn(requesterScope);
+            org.mockito.Mockito.when(auth.requireStorePermission("reviewer",s.merchant,s.store,permission)).thenReturn(reviewerScope);
+        }
+        var admission=new ReconciliationReviewAdmission(auth,cases,sales);
+        var verifier=org.mockito.Mockito.mock(com.fac.pos.synchronization.port.ProviderStatusAttestation.class);
+        var binding=new com.fac.pos.synchronization.port.ProviderStatusAttestation.Binding(
+            new com.fac.pos.synchronization.port.ProviderReferenceAttestation.ReferenceScope(s.merchant,s.store,s.terminal,client,sale),
+            Kind.TMS,s.binding.getId(),s.binding.getProviderIssuer(),s.binding.getReferenceHmacSha256());
+        var proof=new com.fac.pos.synchronization.port.ProviderStatusAttestation.VerifiedStatus(binding,
+            com.fac.pos.synchronization.port.ProviderStatusAttestation.Observation.RECORDED,"f".repeat(64),now.minusSeconds(1));
+        org.mockito.Mockito.when(verifier.verify(binding,"synthetic-proof")).thenReturn(java.util.Optional.of(proof));
+        var journal=new ReconciliationEvidenceJournal(admission,verifier,named,txManager,
+            Clock.fixed(now,java.time.ZoneOffset.UTC));
+        var history=new com.fac.pos.sales.service.SaleRecoveryStatusService(auth,named,true);
+        assertTrue(history.evidence("reviewer",s.merchant,s.store,s.terminal,client,caseId,0,20).entries().isEmpty());
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->history.evidence("requester",s.merchant,s.store,s.terminal,client,caseId,0,20));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            ()->history.evidence("reviewer",s.merchant,s.store,s.terminal,client,UUID.randomUUID(),0,20));
+        UUID id=UUID.randomUUID();
+        assertFalse(journal.record("requester","reviewer",scope,id,Kind.TMS,"synthetic-proof").duplicate());
+        assertTrue(journal.record("requester","reviewer",scope,id,Kind.TMS,"synthetic-proof").duplicate());
+        assertThrows(DataAccessException.class,()->journal.record("requester","reviewer",scope,UUID.randomUUID(),Kind.TMS,"synthetic-proof"));
+        org.mockito.Mockito.when(verifier.verify(binding,"bad-proof")).thenReturn(java.util.Optional.empty());
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->journal.record("requester","reviewer",scope,UUID.randomUUID(),Kind.TMS,"bad-proof"));
+        var page=history.evidence("reviewer",s.merchant,s.store,s.terminal,client,caseId,0,1);
+        assertEquals(1,page.entries().size());
+        assertEquals(id,page.entries().getFirst().evidenceId());
+        assertEquals("TMS",page.entries().getFirst().providerKind());
+        assertEquals("RECORDED",page.entries().getFirst().observation());
+        assertEquals("HOLD",page.entries().getFirst().disposition());
+        assertFalse(page.hasNext());
+        assertTrue(history.evidence("reviewer",s.merchant,s.store,s.terminal,client,caseId,1,1).entries().isEmpty());
+        var requests=new ReconciliationReviewRequestJournal(named,auth,txManager,Clock.fixed(now,java.time.ZoneOffset.UTC));
+        UUID requestId=UUID.randomUUID();
+        var requested=requests.request("requester",scope,id,requestId);
+        assertFalse(requested.duplicate());
+        assertEquals(now.plusSeconds(300),requested.expiresAt());
+        assertTrue(requests.request("requester",scope,id,requestId).duplicate());
+        assertThrows(DataAccessException.class,()->requests.request("requester",scope,id,UUID.randomUUID()));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->requests.request("requester",scope,UUID.randomUUID(),UUID.randomUUID()));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->requests.request("unknown",scope,id,UUID.randomUUID()));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->requests.request("reviewer",scope,id,requestId));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM pos_audit_events WHERE subject_id=? AND action='RECONCILIATION_REVIEW_REQUESTED'",Integer.class,caseId));
+        assertThrows(DataAccessException.class,()->jdbc.update("DELETE FROM pos_reconciliation_review_requests WHERE id=?",requestId));
+        assertEquals("HOLD",jdbc.queryForObject("SELECT disposition FROM pos_reconciliation_review_evidence WHERE id=?",String.class,id));
+        assertEquals("OPEN",jdbc.queryForObject("SELECT status FROM pos_sale_reconciliation_cases WHERE id=?",String.class,caseId));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM pos_audit_events WHERE subject_id=? AND action='RECONCILIATION_EVIDENCE_RECORDED'",Integer.class,caseId));
+        assertThrows(DataAccessException.class,()->jdbc.update("DELETE FROM pos_reconciliation_review_evidence WHERE id=?",id));
+        assertThrows(DataAccessException.class,()->jdbc.update("UPDATE pos_reconciliation_review_evidence SET disposition='HOLD' WHERE id=?",id));
     }
 
     private ProviderReferenceVault v2Writer() {

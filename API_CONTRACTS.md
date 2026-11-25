@@ -1,5 +1,9 @@
 # Legacy API contract inventory (source-derived draft)
 
+## POS-BE-057 (PROPOSED, default-off)
+
+GET `/api/v1/sale-recovery/evidence` with merchantId/storeId/terminalId/clientTransactionId/caseId, page 0–1000 (default 0), limit 1–50 (default 20). OWNER + VIEW_REPORTS + REFUND; exact OPEN case. Echoed scope plus page, hasNext, entries of evidenceId/providerKind/observation/observedAt/recordedAt/disposition HOLD. Live offset pages, newest recordedAt/id first. No raw evidence, hash, actor or reference. 404 means scope unavailable; empty page is not proof of no charge. Historical observation, never live provider status or release.
+
 ## POS-BE-054 (PROPOSED, default-off)
 
 GET `/api/v1/sale-recovery/reconciliation` with merchantId/storeId/terminalId/clientTransactionId, OWNER or MANAGER + VIEW_REPORTS. Exact four IDs plus caseId, reason, OPEN status and openedAt; no provider or actor data, no resolution, retry or release. No matching case returns 404 (unknown). Existing status contract unchanged.

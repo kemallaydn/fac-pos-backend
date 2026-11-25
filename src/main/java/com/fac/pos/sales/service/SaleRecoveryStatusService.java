@@ -74,6 +74,56 @@ public class SaleRecoveryStatusService {
     public record ReconciliationHandoff(UUID merchantId,UUID storeId,UUID terminalId,UUID clientTransactionId,
         UUID caseId,SaleReconciliationCase.Reason reason,SaleReconciliationCase.Status status,Instant openedAt) {}
 
+    /** Historical HOLD observations only; no current financial outcome or permission to act. */
+    public EvidencePage evidence(String identity,UUID merchant,UUID store,UUID terminal,UUID clientTransaction,
+            UUID caseId,int page,int limit) {
+        if(!enabled || merchant==null || store==null || terminal==null || clientTransaction==null || caseId==null)throw denied();
+        if(page<0 || page>1000 || limit<1 || limit>50)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid evidence page");
+        var actor=authorizeEvidence(identity,merchant,store);
+        var rows=sql.query("""
+            SELECT e.id,e.provider_kind,e.observation,e.observed_at,e.recorded_at,e.disposition
+            FROM pos_sale_idempotency_keys k
+            JOIN pos_sale_reconciliation_cases r ON r.sale_key_id=k.id
+              AND r.merchant_id=k.merchant_id AND r.store_id=k.store_id AND r.terminal_id=k.terminal_id
+            LEFT JOIN LATERAL (
+                SELECT h.id,h.provider_kind,h.observation,h.observed_at,h.recorded_at,h.disposition
+                FROM pos_reconciliation_review_evidence h
+                WHERE h.merchant_id=k.merchant_id AND h.store_id=k.store_id AND h.terminal_id=k.terminal_id
+                  AND h.sale_key_id=k.id AND h.case_id=r.id
+                ORDER BY h.recorded_at DESC,h.id DESC LIMIT :fetch OFFSET :offset
+            ) e ON true
+            WHERE k.merchant_id=:merchant AND k.store_id=:store AND k.terminal_id=:terminal
+              AND k.client_transaction_id=:transaction AND k.state='RESERVED'
+              AND r.id=:caseId AND r.status='OPEN'
+            ORDER BY e.recorded_at DESC,e.id DESC
+            """,new MapSqlParameterSource().addValue("merchant",merchant).addValue("store",store)
+                .addValue("terminal",terminal).addValue("transaction",clientTransaction).addValue("caseId",caseId)
+                .addValue("fetch",limit+1).addValue("offset",page*limit),
+            (rs,n)->{
+                UUID id=rs.getObject("id",UUID.class);
+                return id==null?null:new EvidenceEntry(id,rs.getString("provider_kind"),rs.getString("observation"),
+                    rs.getTimestamp("observed_at").toInstant(),rs.getTimestamp("recorded_at").toInstant(),rs.getString("disposition"));
+            });
+        if(!actor.equals(authorizeEvidence(identity,merchant,store)))throw denied();
+        if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Scoped open case unavailable");
+        var entries=rows.stream().filter(java.util.Objects::nonNull).limit(limit).toList();
+        return new EvidencePage(merchant,store,terminal,clientTransaction,caseId,page,
+            page<1000 && rows.size()>limit,entries);
+    }
+
+    private PosAuthorizationService.AuthorizedStore authorizeEvidence(String identity,UUID merchant,UUID store) {
+        var actor=authorize(identity,merchant,store);
+        if(actor.userId()==null || actor.role()!=MerchantRole.OWNER ||
+                !actor.equals(authorization.requireStorePermission(identity,merchant,store,PosPermission.REFUND)))throw denied();
+        return actor;
+    }
+
+    public record EvidenceEntry(UUID evidenceId,String providerKind,String observation,Instant observedAt,
+        Instant recordedAt,String disposition) {}
+    public record EvidencePage(UUID merchantId,UUID storeId,UUID terminalId,UUID clientTransactionId,UUID caseId,
+        int page,boolean hasNext,java.util.List<EvidenceEntry> entries) {}
+
     private PosAuthorizationService.AuthorizedStore authorize(String identity,UUID merchant,UUID store) {
         var actor=authorization.requireStorePermission(identity,merchant,store,PosPermission.VIEW_REPORTS);
         if(actor==null || !merchant.equals(actor.merchantId()) || !store.equals(actor.storeId())
