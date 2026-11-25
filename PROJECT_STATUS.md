@@ -1,5 +1,9 @@
 # FAC POS Backend | Project status
 
+## POS-BE-055: Proposed dual-control reconciliation review admission (2026-11-25)
+
+- Internal-only `ReconciliationReviewAdmission` checks two independently authenticated identities, distinct POS user IDs, OWNER/MANAGER requester and distinct OWNER reviewer, both REFUND and VIEW_REPORTS, exact OPEN case and RESERVED sale scope including terminal/client transaction; rechecks both permissions after reading. Historical terminal review does not authorize selling. Eight unit cases staged. No reusable authorization token, actual decision, evidence validation, provider lookup, HTTP route or state change. RBAC policy, independent authenticated provider evidence, atomic decision/audit, retention and device release remain OPEN. Exact-head CI pending. See `docs/RECONCILIATION_REVIEW_ADMISSION_V1.md`.
+
 ## POS-BE-054: Scoped reconciliation handoff (2026-11-25)
 
 - Adds separate read-only GET `/api/v1/sale-recovery/reconciliation` under existing default/production-off recovery flag; exact merchant/store/terminal/client transaction lookup returns only matching OPEN case UUID, reason and time. OWNER/MANAGER + VIEW_REPORTS rechecked after SQL; historical terminals remain readable. Missing case is 404/unknown, never a release or payment decision. OpenAPI, route denial and PostgreSQL scope/no-mutation regression tests staged. Backend #79 and #80 exact-head CI passed; new head CI and mobile integration OPEN.
