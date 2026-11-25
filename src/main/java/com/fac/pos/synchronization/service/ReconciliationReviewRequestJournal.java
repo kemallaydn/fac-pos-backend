@@ -34,11 +34,20 @@ final class ReconciliationReviewRequestJournal {
     }
 
     Requested request(String identity,ReconciliationReviewAdmission.Scope scope,UUID evidenceId,UUID requestId) {
+        return request(identity,scope,evidenceId,requestId,false);
+    }
+
+    Requested requestAsOwner(String identity,ReconciliationReviewAdmission.Scope scope,UUID evidenceId,UUID requestId) {
+        return request(identity,scope,evidenceId,requestId,true);
+    }
+
+    private Requested request(String identity,ReconciliationReviewAdmission.Scope scope,UUID evidenceId,UUID requestId,
+            boolean ownerOnly) {
         if(identity==null || identity.isBlank() || scope==null || scope.merchantId()==null || scope.storeId()==null
                 || scope.terminalId()==null || scope.clientTransactionId()==null || scope.caseId()==null
                 || evidenceId==null || requestId==null)throw denied();
         return Objects.requireNonNull(tx.execute(status->{
-            var actor=authorize(identity,scope);
+            var actor=authorize(identity,scope,ownerOnly);
             var p=new MapSqlParameterSource().addValue("merchant",scope.merchantId()).addValue("store",scope.storeId())
                 .addValue("terminal",scope.terminalId()).addValue("transaction",scope.clientTransactionId())
                 .addValue("caseId",scope.caseId()).addValue("evidence",evidenceId)
@@ -56,7 +65,7 @@ final class ReconciliationReviewRequestJournal {
                 WHERE e.id=:evidence AND e.merchant_id=:merchant AND e.store_id=:store AND e.terminal_id=:terminal
                   AND e.sale_key_id=:sale AND e.case_id=:caseId AND e.disposition='HOLD' AND c.status='OPEN'
                 """,p,(rs,n)->rs.getTimestamp("recorded_at").toInstant());
-            if(evidence.size()!=1 || !actor.equals(authorize(identity,scope)))throw denied();
+            if(evidence.size()!=1 || !actor.equals(authorize(identity,scope,ownerOnly)))throw denied();
             var now=clock.instant().truncatedTo(ChronoUnit.MICROS);
             if(now.isBefore(evidence.getFirst()))throw denied();
             var expires=now.plusSeconds(300);
@@ -85,10 +94,10 @@ final class ReconciliationReviewRequestJournal {
         }));
     }
 
-    private PosAuthorizationService.AuthorizedStore authorize(String identity,ReconciliationReviewAdmission.Scope scope) {
+    private PosAuthorizationService.AuthorizedStore authorize(String identity,ReconciliationReviewAdmission.Scope scope,boolean ownerOnly) {
         var actor=auth.requireStorePermission(identity,scope.merchantId(),scope.storeId(),PosPermission.REFUND);
         if(actor==null || actor.userId()==null || !scope.merchantId().equals(actor.merchantId())
-                || !scope.storeId().equals(actor.storeId()) || (actor.role()!=MerchantRole.OWNER && actor.role()!=MerchantRole.MANAGER)
+                || !scope.storeId().equals(actor.storeId()) || (actor.role()!=MerchantRole.OWNER && (ownerOnly || actor.role()!=MerchantRole.MANAGER))
                 || !actor.equals(auth.requireStorePermission(identity,scope.merchantId(),scope.storeId(),PosPermission.VIEW_REPORTS)))
             throw denied();
         return actor;

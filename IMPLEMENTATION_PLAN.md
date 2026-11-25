@@ -1,5 +1,11 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-062: Internal dual-session admission and revocation recheck staged; active-session verifier implemented using published v1.0.0 ports; independent token verifier implemented; safe orchestration and atomic decision integration remain OPEN. No public decision endpoint or release. CI pending.
+
+- [ ] POS-BE-061: Default-off OWNER HOLD request submission with durable idempotency, no-store receipt and exact scoped evidence. Prepared on POS-BE-060 branch; CI, grant review and mobile durable submission pending. Actual decision endpoint and independent reauthentication remain OPEN.
+
+- [ ] POS-BE-060: Read-only review request and decision history page and exact request status GET, exact scope and OWNER authorization. Prepared branch only; open PR after existing CI backlog clears. Mobile integration and exact-head CI remain OPEN.
+
 - [ ] POS-BE-059: V35 exclusive immutable HOLD acknowledgment/rejection with dual control, expiry, evidence freshness and audit. CI pending. Public decision admission and actual financial resolution remain OPEN.
 
 - [ ] POS-BE-058: V34 immutable exact-evidence HOLD review request journal, expiry and audit; CI pending. Independent reviewer decision and authenticated request API remain OPEN.

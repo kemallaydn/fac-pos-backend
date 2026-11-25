@@ -182,6 +182,9 @@ class IdentityLoginStarterContextTest {
             "GET /api/v1/sale-recovery/status",
             "GET /api/v1/sale-recovery/reconciliation",
             "GET /api/v1/sale-recovery/evidence",
+            "GET /api/v1/sale-recovery/review-requests",
+            "GET /api/v1/sale-recovery/review-requests/{requestId}",
+            "POST /api/v1/sale-recovery/review-requests/{requestId}/submit",
             "POST /api/v1/financial-actions/pending/{requestId}/reject",
             "GET /api/v1/identity-drafts/{id}",
             "GET /api/v1/identity-drafts/recent",
@@ -734,7 +737,7 @@ class IdentityLoginStarterContextTest {
 
     @Test
     void saleRecoveryStatusRequiresJwtAndIsClosedByDefault() throws Exception {
-        for(String uri: java.util.List.of("/api/v1/sale-recovery/status","/api/v1/sale-recovery/reconciliation","/api/v1/sale-recovery/evidence")) {
+        for(String uri: java.util.List.of("/api/v1/sale-recovery/status","/api/v1/sale-recovery/reconciliation","/api/v1/sale-recovery/evidence","/api/v1/sale-recovery/review-requests","/api/v1/sale-recovery/review-requests/"+UUID.randomUUID())) {
         String merchant=UUID.randomUUID().toString(),store=UUID.randomUUID().toString(),
             terminal=UUID.randomUUID().toString(),transaction=UUID.randomUUID().toString();
         mvc.perform(get(uri).param("merchantId",merchant).param("storeId",store)
@@ -742,6 +745,18 @@ class IdentityLoginStarterContextTest {
         String jwt=activeToken("sale-recovery-"+UUID.randomUUID());
         mvc.perform(get(uri).header("Authorization","Bearer "+jwt).param("merchantId",merchant).param("storeId",store)
             .param("terminalId",terminal).param("clientTransactionId",transaction).param("caseId",UUID.randomUUID().toString())).andExpect(status().isForbidden());
+        }
+    }
+
+    @Test
+    void reviewRequestSubmitRequiresJwtAndIsClosedByDefault() throws Exception {
+        String uri="/api/v1/sale-recovery/review-requests/"+UUID.randomUUID()+"/submit";
+        for(boolean authenticated:new boolean[]{false,true}){
+            var request=post(uri);
+            for(String name:List.of("merchantId","storeId","terminalId","clientTransactionId","caseId","evidenceId"))
+                request.param(name,UUID.randomUUID().toString());
+            if(authenticated)request.header(HttpHeaders.AUTHORIZATION,"Bearer "+activeToken("request-"+UUID.randomUUID()));
+            mvc.perform(request).andExpect(authenticated?status().isForbidden():status().isUnauthorized());
         }
     }
 

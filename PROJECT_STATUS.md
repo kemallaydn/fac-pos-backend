@@ -1,5 +1,19 @@
 # FAC POS Backend | Project status
 
+## POS-BE-062: Independent review session admission (2026-11-25)
+
+- Internal non-bean `ReconciliationReviewSessionAdmission` accepts two independently authenticated library principals, requires distinct identities and session IDs, and rechecks active identity/session binding before and after scoped admission. Five unit tests staged. Read-only IdentityLoginReviewSessionVerifier implemented against verified identity-login v1.0.0 IdentityStore/LoginSessionStore API, requiring exact active identity/session binding, finite expiry and no revocation; four additional unit cases staged. Independent bearer token verifier now validates published TokenService claims and exact session binding, expiry and revocation; four token regression cases staged. No password reauthentication, public decision endpoint, credential storage or financial effect; CI NOT RUN. Backend #85 merged at `359870dc`, #86 CI pending. Prepared on POS-BE-060 branch.
+
+- POS-BE-061 hardening: startup role guard also denies table/column INSERT privileges on V33–V35 dormant journals and column-level UPDATE on immutable tables. PostgreSQL grant/revoke regressions staged; CI not run. Guarded production cannot enable the proposed request writer without a separately approved rollout and privilege policy.
+
+## POS-BE-061: Default-off OWNER HOLD review request submission (2026-11-25)
+
+- Adds exact bearer-only POST `/api/v1/sale-recovery/review-requests/{requestId}/submit` (six scope/evidence query UUIDs), same durable request ID replay and 409 for duplicate evidence/requester. Both recovery-status and reconciliation-request flags required, both false in production. OWNER restriction enforced inside existing sale lock transaction and rechecked; no reviewer supplied by client. No provider call, case closure, approval or release. Extends runtime DB privilege preflight to all V33–V35 immutable tables. OpenAPI and authorization/integration tests staged; CI NOT RUN. Prepared on POS-BE-060 branch without new PR.
+
+## POS-BE-060: Historical reconciliation review requests (2026-11-25)
+
+- Prepared on a separate branch while existing CI queue drains; no new PR yet. Default-off OWNER scoped GET returns exact OPEN case request history, own-request flag, archived decision or pending/expired state, bounded pages and reauthorization. Also includes exact request status GET by requestId, independent of page position. No actor identities, decision authority, provider I/O or release. OpenAPI, security and PostgreSQL regression cases staged; CI NOT RUN. Backend #79–82 merged; #83–84 superseded by cumulative #85, #86 dependent. Mobile #41–42 merged; #43–49 superseded by cumulative #50; runner pending.
+
 ## POS-BE-059: Exclusive immutable HOLD review decision (2026-11-25)
 
 - V35 stores exactly one APPROVE_HOLD or REJECT decision per exact request. Two independently authenticated actors are rechecked after sale/request lock; requester must match the original durable actor, reviewer must be a distinct OWNER with REFUND and VIEW_REPORTS. Decision must be inside request expiry; positive HOLD acknowledgment additionally requires observation age <= five minutes. Exact same reviewer/decision replay returns the original timestamp; conflicting decision or scope denied. Audit appended atomically. PostgreSQL regression cases (both outcomes, expiry, stale evidence, replay, self-review and immutability) and production migration boundary updated. Internal non-bean only; no actual resolution, HTTP write, provider call or release. Exact-head CI pending.

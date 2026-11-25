@@ -1,5 +1,13 @@
 # Legacy API contract inventory (source-derived draft)
 
+## POS-BE-061 (PROPOSED, default-off)
+
+POST `/api/v1/sale-recovery/review-requests/{requestId}/submit` with merchantId/storeId/terminalId/clientTransactionId/caseId/evidenceId query UUIDs. No body, actor/decision parameter or provider operation. OWNER with REFUND and VIEW_REPORTS; both recovery-status-enabled and reconciliation-request-enabled must be true. Returns echoed IDs, original expiresAt and duplicate boolean; 409 for another request ID against the same evidence/requester; 403 for unauthorized or inconsistent scope. Exact replay may return an expired receipt; never renew or imply an approval. No-store; no automatic retry. Production false, no runtime grants supplied.
+
+## POS-BE-060 (PROPOSED, default-off)
+
+GET `/api/v1/sale-recovery/review-requests` with merchantId/storeId/terminalId/clientTransactionId/caseId/page/limit. OWNER + VIEW_REPORTS + REFUND, exact OPEN case. Returns requestId, evidenceId, ownRequest, requestedAt, expiresAt, state (PENDING/EXPIRED/HOLD_APPROVED/REJECTED), nullable decidedAt. Live offset pages; local review decisions only, never financial outcomes or release authority. No actor identifiers. GET `/api/v1/sale-recovery/review-requests/{requestId}` requires the same five scope UUIDs without paging and returns echoed scope plus one `entry` with identical fields; 404 on absent or foreign request, not financial outcome.
+
 ## POS-BE-057 (PROPOSED, default-off)
 
 GET `/api/v1/sale-recovery/evidence` with merchantId/storeId/terminalId/clientTransactionId/caseId, page 0–1000 (default 0), limit 1–50 (default 20). OWNER + VIEW_REPORTS + REFUND; exact OPEN case. Echoed scope plus page, hasNext, entries of evidenceId/providerKind/observation/observedAt/recordedAt/disposition HOLD. Live offset pages, newest recordedAt/id first. No raw evidence, hash, actor or reference. 404 means scope unavailable; empty page is not proof of no charge. Historical observation, never live provider status or release.
