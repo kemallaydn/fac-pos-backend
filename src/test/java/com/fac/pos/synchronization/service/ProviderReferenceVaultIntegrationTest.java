@@ -229,6 +229,23 @@ class ProviderReferenceVaultIntegrationTest {
         assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM pos_audit_events WHERE subject_id=? AND action='RECONCILIATION_EVIDENCE_RECORDED'",Integer.class,caseId));
         assertThrows(DataAccessException.class,()->jdbc.update("DELETE FROM pos_reconciliation_review_evidence WHERE id=?",id));
         assertThrows(DataAccessException.class,()->jdbc.update("UPDATE pos_reconciliation_review_evidence SET disposition='HOLD' WHERE id=?",id));
+        var facade=new ReconciliationReviewRequestService(named,auth,txManager,true,true);
+        UUID ownerRequest=UUID.randomUUID();
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->facade.submit("requester",s.merchant,s.store,s.terminal,client,caseId,id,ownerRequest));
+        var receipt=facade.submit("reviewer",s.merchant,s.store,s.terminal,client,caseId,id,ownerRequest);
+        assertFalse(receipt.duplicate());
+        assertEquals(ownerRequest,receipt.requestId());
+        var replay=facade.submit("reviewer",s.merchant,s.store,s.terminal,client,caseId,id,ownerRequest);
+        assertTrue(replay.duplicate());
+        assertEquals(receipt.expiresAt(),replay.expiresAt());
+        var conflict=assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            ()->facade.submit("reviewer",s.merchant,s.store,s.terminal,client,caseId,id,UUID.randomUUID()));
+        assertEquals(org.springframework.http.HttpStatus.CONFLICT,conflict.getStatusCode());
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            ()->new ReconciliationReviewRequestService(named,auth,txManager,true,false)
+                .submit("reviewer",s.merchant,s.store,s.terminal,client,caseId,id,UUID.randomUUID()));
+        assertEquals("OPEN",jdbc.queryForObject("SELECT status FROM pos_sale_reconciliation_cases WHERE id=?",String.class,caseId));
     }
 
     private ProviderReferenceVault v2Writer() {
