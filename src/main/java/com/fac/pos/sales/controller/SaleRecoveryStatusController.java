@@ -49,4 +49,13 @@ public class SaleRecoveryStatusController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
             service.reviewRequests(identity.requireIdentityId(authentication),merchantId,storeId,terminalId,clientTransactionId,caseId,page,limit));
     }
+    @GetMapping("/review-requests/{requestId}")
+    public ResponseEntity<SaleRecoveryStatusService.ReviewRequestStatus> reviewRequestStatus(Authentication authentication,
+            @org.springframework.web.bind.annotation.PathVariable UUID requestId,
+            @RequestParam UUID merchantId,@RequestParam UUID storeId,@RequestParam UUID terminalId,
+            @RequestParam UUID clientTransactionId,@RequestParam UUID caseId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
+            service.reviewRequestStatus(identity.requireIdentityId(authentication),merchantId,storeId,terminalId,
+                clientTransactionId,caseId,requestId));
+    }
 }
