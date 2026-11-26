@@ -9,3 +9,12 @@ APPROVE_HOLD acknowledges continued hold, not authorization to settle, retry, re
 Internal read-only active-session verifier now uses published identity-login v1.0.0 IdentityStore and LoginSessionStore contracts, inspected at the release tag. Requires exact active identity, no blockedAt, matching session identity/id, finite unexpired lifetime, no revocation and no future creation. Shared repository remains read-only. The adapter does not validate access-token lifetime by itself and is not registered; independent fresh-token verification and atomic decision integration remain open. Four additional unit tests staged, CI not run.
 
 The dormant token verifier uses the published TokenService to revalidate an access token, checks claim times and exact session binding, and constructs a credential-free principal. This does not prove recent password reauthentication or provide a decision endpoint. Four token-verifier unit cases staged; CI pending.
+
+## POS-BE-063 follow-up
+
+The internal [verified-token coordinator](RECONCILIATION_REVIEW_ORCHESTRATION_V1.md)
+now connects independent proof verification to the decision transaction, including
+rechecks after locks and after both appends. The raw-identity decision entry point
+is removed. A stale final proof rolls back decision and audit together. All runtime
+and public admission gates remain closed; exact-head CI is pending at authoring.
+

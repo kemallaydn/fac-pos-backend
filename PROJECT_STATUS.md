@@ -1,5 +1,11 @@
 # FAC POS Backend | Project status
 
+## POS-BE-063: Atomic independent-session HOLD review orchestration (2026-11-26)
+
+- Adds a dormant internal coordinator that independently verifies both bearer proofs and fixes the original identity/session bindings for one synchronous call. Removes the raw-identity-only decision journal entry point; the package-private journal now requires fresh proof callbacks before locks, after locks and after decision+audit writes. Any detected token/session/permission/scope change rolls back the transaction. Exact replay revalidates authority without a new audit; new writes recheck request expiry and observation freshness before completion.
+- Six unit and four real PostgreSQL integration cases added, including rollback after both inserts and unchanged OPEN/RESERVED/HOLD state. The unit group is included in pre-Docker CI. Local Java25/Maven/PostgreSQL tests NOT RUN (workspace has Java21 and no Maven); feature exact-head CI is PENDING at authoring. Source base: `f8b7175b9b76a3beba8c38b870289180890c71c6`; PR/commit and run results must be recorded after publication.
+- No endpoint, bean, migration, enabled flag, production grant, provider operation or financial release. Recent password reauthentication, externally serialized revocation policy, live provider evidence and reviewed public admission remain OPEN. See [orchestration contract](docs/RECONCILIATION_REVIEW_ORCHESTRATION_V1.md).
+
 ## POS-BE-062: Independent review session admission (2026-11-25)
 
 - Internal non-bean `ReconciliationReviewSessionAdmission` accepts two independently authenticated library principals, requires distinct identities and session IDs, and rechecks active identity/session binding before and after scoped admission. Five unit tests staged. Read-only IdentityLoginReviewSessionVerifier implemented against verified identity-login v1.0.0 IdentityStore/LoginSessionStore API, requiring exact active identity/session binding, finite expiry and no revocation; four additional unit cases staged. Independent bearer token verifier now validates published TokenService claims and exact session binding, expiry and revocation; four token regression cases staged. No password reauthentication, public decision endpoint, credential storage or financial effect; CI NOT RUN. Backend #85 merged at `359870dc`, #86 CI pending. Prepared on POS-BE-060 branch.
@@ -593,3 +599,4 @@ merge checkpoint.
 - Added `scripts/run-production-flyway.sh`: independent Flyway CLI migration job invoked with secret environment variables (never command arguments), same-DB and distinct-role checks, release migrations only. NOT executed against any production DB.
 - Added packaged profile and script gate tests plus real PostgreSQL16/Testcontainers production-profile Spring Boot startup with separate migration owner and restricted application connection. Code CI #43975751522 PASSED on commit `4a0ef9702738428695c5da9df10175f0978358d5` (**257 tests, no errors/failures/skips; Flyway V1–V14**), documentation HEAD CI pending. See `docs/PRODUCTION_DB_MIGRATION_BOUNDARY.md`.
 - Still no actual deployment role grants, migration runner provisioning, real provider status/signed proof, independent security officer or live payments. All stacked PRs remain Draft; no main merge or key retirement.
+

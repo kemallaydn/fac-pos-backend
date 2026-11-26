@@ -130,7 +130,7 @@ jobs:
       - name: Compile Java sources and tests before Docker gate
         run: mvn -B -ntp -DskipTests package
       - name: Run pure unit tests even when Docker is unavailable
-        run: mvn -B -ntp -Dtest=SystemControllerTest,RolePermissionPolicyTest,PosAuthorizationServiceTest,CurrentPosIdentityTest,PosUserServiceTest,IdentityDraftControllerTest,IdentityDraftServiceTest,OperatorRosterServiceTest,OperatorRosterControllerTest,OwnerAuditHistoryServiceTest,OwnerAuditHistoryControllerTest,OpenApiV1ContractTest,SaleLifecycleTest,ReconciliationReviewServiceTest,QuoteAmountCalculatorTest,CanonicalSaleQuoteTest,SplitTenderTest,DaySalesSummaryTest,CanonicalQuoteDecoderTest,DaySalesReportServiceTest,RefundLedgerTest,ItemRefundLedgerTest,SaleCancellationPolicyTest test
+        run: mvn -B -ntp -Dtest=SystemControllerTest,RolePermissionPolicyTest,PosAuthorizationServiceTest,CurrentPosIdentityTest,PosUserServiceTest,IdentityDraftControllerTest,IdentityDraftServiceTest,OperatorRosterServiceTest,OperatorRosterControllerTest,OwnerAuditHistoryServiceTest,OwnerAuditHistoryControllerTest,OpenApiV1ContractTest,SaleLifecycleTest,ReconciliationReviewServiceTest,QuoteAmountCalculatorTest,CanonicalSaleQuoteTest,SplitTenderTest,DaySalesSummaryTest,CanonicalQuoteDecoderTest,DaySalesReportServiceTest,RefundLedgerTest,ItemRefundLedgerTest,SaleCancellationPolicyTest,ReconciliationReviewDecisionCoordinatorTest,ReconciliationReviewSessionAdmissionTest,IdentityLoginReviewTokenVerifierTest,IdentityLoginReviewSessionVerifierTest test
       - name: Confirm Docker Desktop engine and CLI for integration tests
         shell: bash
         run: |
@@ -155,3 +155,4 @@ jobs:
           echo "Docker engine is healthy; proceeding with PostgreSQL Testcontainers."
       - name: Run complete Maven + PostgreSQL Testcontainers suite
         run: mvn -B -ntp clean verify
+
