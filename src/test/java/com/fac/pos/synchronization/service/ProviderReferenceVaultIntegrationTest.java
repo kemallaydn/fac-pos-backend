@@ -170,20 +170,20 @@ class ProviderReferenceVaultIntegrationTest {
             ()->requests.request("reviewer",scope,id,requestId));
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM pos_audit_events WHERE subject_id=? AND action='RECONCILIATION_REVIEW_REQUESTED'",Integer.class,caseId));
         assertThrows(DataAccessException.class,()->jdbc.update("DELETE FROM pos_reconciliation_review_requests WHERE id=?",requestId));
-        var decisions=new ReconciliationReviewDecisionJournal(named,admission,txManager,Clock.fixed(now,java.time.ZoneOffset.UTC));
+        var decisions=new ReconciliationReviewDecisionJournal(named,txManager,Clock.fixed(now,java.time.ZoneOffset.UTC));
         var approve=ReconciliationReviewDecisionJournal.Decision.APPROVE_HOLD;
         var reject=ReconciliationReviewDecisionJournal.Decision.REJECT;
         assertThrows(org.springframework.security.access.AccessDeniedException.class,
-            ()->decisions.decide("requester","requester",scope,id,requestId,approve));
+            ()->decisions.decide(scope,id,requestId,approve,()->admission.inspect("requester","requester",scope)));
         assertThrows(org.springframework.security.access.AccessDeniedException.class,
-            ()->decisions.decide("requester","reviewer",scope,UUID.randomUUID(),requestId,approve));
-        assertFalse(decisions.decide("requester","reviewer",scope,id,requestId,approve).duplicate());
-        assertTrue(decisions.decide("requester","reviewer",scope,id,requestId,approve).duplicate());
+            ()->decisions.decide(scope,UUID.randomUUID(),requestId,approve,()->admission.inspect("requester","reviewer",scope)));
+        assertFalse(decisions.decide(scope,id,requestId,approve,()->admission.inspect("requester","reviewer",scope)).duplicate());
+        assertTrue(decisions.decide(scope,id,requestId,approve,()->admission.inspect("requester","reviewer",scope)).duplicate());
         assertThrows(org.springframework.security.access.AccessDeniedException.class,
-            ()->decisions.decide("requester","reviewer",scope,id,requestId,reject));
-        var expired=new ReconciliationReviewDecisionJournal(named,admission,txManager,
+            ()->decisions.decide(scope,id,requestId,reject,()->admission.inspect("requester","reviewer",scope)));
+        var expired=new ReconciliationReviewDecisionJournal(named,txManager,
             Clock.fixed(now.plusSeconds(300),java.time.ZoneOffset.UTC));
-        assertTrue(expired.decide("requester","reviewer",scope,id,requestId,approve).duplicate());
+        assertTrue(expired.decide(scope,id,requestId,approve,()->admission.inspect("requester","reviewer",scope)).duplicate());
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM pos_audit_events WHERE subject_id=? AND action='RECONCILIATION_HOLD_APPROVED'",Integer.class,caseId));
         assertThrows(DataAccessException.class,()->jdbc.update("UPDATE pos_reconciliation_review_decisions SET decision='REJECT' WHERE request_id=?",requestId));
         assertThrows(DataAccessException.class,()->jdbc.update("DELETE FROM pos_reconciliation_review_decisions WHERE request_id=?",requestId));
@@ -196,15 +196,15 @@ class ProviderReferenceVaultIntegrationTest {
         journal.record("requester","reviewer",scope,secondId,Kind.TMS,"second-proof");
         requests.request("requester",scope,secondId,secondRequest);
         assertThrows(org.springframework.security.access.AccessDeniedException.class,
-            ()->expired.decide("requester","reviewer",scope,secondId,secondRequest,reject));
-        var stale=new ReconciliationReviewDecisionJournal(named,admission,txManager,
+            ()->expired.decide(scope,secondId,secondRequest,reject,()->admission.inspect("requester","reviewer",scope)));
+        var stale=new ReconciliationReviewDecisionJournal(named,txManager,
             Clock.fixed(now.plusSeconds(299),java.time.ZoneOffset.UTC));
         assertThrows(org.springframework.security.access.AccessDeniedException.class,
-            ()->stale.decide("requester","reviewer",scope,secondId,secondRequest,approve));
-        assertFalse(stale.decide("requester","reviewer",scope,secondId,secondRequest,reject).duplicate());
-        assertTrue(stale.decide("requester","reviewer",scope,secondId,secondRequest,reject).duplicate());
+            ()->stale.decide(scope,secondId,secondRequest,approve,()->admission.inspect("requester","reviewer",scope)));
+        assertFalse(stale.decide(scope,secondId,secondRequest,reject,()->admission.inspect("requester","reviewer",scope)).duplicate());
+        assertTrue(stale.decide(scope,secondId,secondRequest,reject,()->admission.inspect("requester","reviewer",scope)).duplicate());
         assertThrows(org.springframework.security.access.AccessDeniedException.class,
-            ()->decisions.decide("requester","reviewer",scope,secondId,secondRequest,approve));
+            ()->decisions.decide(scope,secondId,secondRequest,approve,()->admission.inspect("requester","reviewer",scope)));
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM pos_audit_events WHERE subject_id=? AND action='RECONCILIATION_REVIEW_REJECTED'",Integer.class,caseId));
         var reviewPage=history.reviewRequests("reviewer",s.merchant,s.store,s.terminal,client,caseId,0,20);
         assertEquals(2,reviewPage.entries().size());
@@ -264,6 +264,177 @@ class ProviderReferenceVaultIntegrationTest {
             ()->new ReconciliationReviewRequestService(named,auth,txManager,true,false)
                 .submit("reviewer",s.merchant,s.store,s.terminal,client,caseId,id,UUID.randomUUID()));
         assertEquals("OPEN",jdbc.queryForObject("SELECT status FROM pos_sale_reconciliation_cases WHERE id=?",String.class,caseId));
+    }
+
+    private record DecisionFixture(ReconciliationReviewAdmission.Scope scope,UUID evidenceId,UUID requestId,
+            ReconciliationReviewAdmission admission,Clock clock) {}
+
+    private DecisionFixture decisionFixture() {
+        var transaction=new TransactionTemplate(txManager);
+        Scope s=transaction.execute(ignored->seed());
+        Instant now=Instant.parse("2026-11-26T08:00:00Z");
+        var clock=Clock.fixed(now,java.time.ZoneOffset.UTC);
+        UUID reviewer=UUID.randomUUID(),caseId=UUID.randomUUID();
+        jdbc.update("INSERT INTO pos_users(id,identity_id,display_name,active,created_at,updated_at) VALUES (?,?,'Reviewer',true,?,?)",
+            reviewer,"reviewer-"+reviewer,Timestamp.from(now),Timestamp.from(now));
+        transaction.executeWithoutResult(ignored->assertEquals(1,cases.insertIfAbsent(caseId,s.merchant,s.store,s.terminal,
+            s.binding.getSaleKeyId(),s.user,"TMS_UNCERTAIN",now)));
+        UUID client=jdbc.queryForObject("SELECT client_transaction_id FROM pos_sale_idempotency_keys WHERE id=?",
+            UUID.class,s.binding.getSaleKeyId());
+        var scope=new ReconciliationReviewAdmission.Scope(s.merchant,s.store,s.terminal,client,caseId);
+        var auth=org.mockito.Mockito.mock(com.fac.pos.authorization.service.PosAuthorizationService.class);
+        var first=new com.fac.pos.authorization.service.PosAuthorizationService.AuthorizedStore(
+            s.user,s.merchant,s.store,com.fac.pos.authorization.entity.MerchantRole.MANAGER);
+        var second=new com.fac.pos.authorization.service.PosAuthorizationService.AuthorizedStore(
+            reviewer,s.merchant,s.store,com.fac.pos.authorization.entity.MerchantRole.OWNER);
+        for(var permission:new com.fac.pos.authorization.service.PosPermission[]{
+                com.fac.pos.authorization.service.PosPermission.REFUND,com.fac.pos.authorization.service.PosPermission.VIEW_REPORTS}) {
+            org.mockito.Mockito.when(auth.requireStorePermission("requester",s.merchant,s.store,permission)).thenReturn(first);
+            org.mockito.Mockito.when(auth.requireStorePermission("reviewer",s.merchant,s.store,permission)).thenReturn(second);
+        }
+        var admission=new ReconciliationReviewAdmission(auth,cases,sales);
+        var verifier=org.mockito.Mockito.mock(com.fac.pos.synchronization.port.ProviderStatusAttestation.class);
+        var binding=new com.fac.pos.synchronization.port.ProviderStatusAttestation.Binding(
+            new com.fac.pos.synchronization.port.ProviderReferenceAttestation.ReferenceScope(
+                s.merchant,s.store,s.terminal,client,s.binding.getSaleKeyId()),
+            Kind.TMS,s.binding.getId(),s.binding.getProviderIssuer(),s.binding.getReferenceHmacSha256());
+        var evidence=new com.fac.pos.synchronization.port.ProviderStatusAttestation.VerifiedStatus(binding,
+            com.fac.pos.synchronization.port.ProviderStatusAttestation.Observation.RECORDED,"f".repeat(64),now.minusSeconds(1));
+        org.mockito.Mockito.when(verifier.verify(binding,"synthetic-proof")).thenReturn(java.util.Optional.of(evidence));
+        UUID evidenceId=UUID.randomUUID(),requestId=UUID.randomUUID();
+        new ReconciliationEvidenceJournal(admission,verifier,named,txManager,clock)
+            .record("requester","reviewer",scope,evidenceId,Kind.TMS,"synthetic-proof");
+        new ReconciliationReviewRequestJournal(named,auth,txManager,clock).request("requester",scope,evidenceId,requestId);
+        return new DecisionFixture(scope,evidenceId,requestId,admission,clock);
+    }
+
+    private static org.springframework.security.core.Authentication testReviewPrincipal(String identity,String session) {
+        return new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+            new com.aes.identitylogin.security.LoginAuthenticationPrincipal(
+                identity,session,"subject","PASSWORD",java.util.List.of()),null,java.util.List.of());
+    }
+
+    private ReconciliationReviewDecisionCoordinator decisionCoordinator(DecisionFixture f,IdentityLoginReviewTokenVerifier tokens) {
+        var identities=new com.fac.pos.identity.adapter.CurrentPosIdentity();
+        ReconciliationReviewSessionAdmission.ActiveSessionVerifier active=(identity,session)->
+            (identity.equals("requester")&&session.equals("session-1"))
+            ||(identity.equals("reviewer")&&session.equals("session-2"));
+        return new ReconciliationReviewDecisionCoordinator(tokens,identities,
+            new ReconciliationReviewSessionAdmission(identities,active,f.admission()),
+            new ReconciliationReviewDecisionJournal(named,txManager,f.clock()));
+    }
+
+    private int decisionCount(DecisionFixture f) {
+        return jdbc.queryForObject("SELECT count(*) FROM pos_reconciliation_review_decisions WHERE request_id=?",
+            Integer.class,f.requestId());
+    }
+
+    private int decisionAuditCount(DecisionFixture f) {
+        return jdbc.queryForObject("SELECT count(*) FROM pos_audit_events WHERE subject_id=? "
+            +"AND action IN ('RECONCILIATION_HOLD_APPROVED','RECONCILIATION_REVIEW_REJECTED')",Integer.class,f.scope().caseId());
+    }
+
+    @Test
+    void proofRevocationAfterLocksCannotWriteADecision() {
+        var f=decisionFixture();
+        var tokens=org.mockito.Mockito.mock(IdentityLoginReviewTokenVerifier.class);
+        org.mockito.Mockito.when(tokens.verify("requester-proof")).thenReturn(testReviewPrincipal("requester","session-1"));
+        var reads=new java.util.concurrent.atomic.AtomicInteger();
+        org.mockito.Mockito.when(tokens.verify("reviewer-proof")).thenAnswer(ignored->{
+            if(reads.incrementAndGet()==3) {
+                assertTrue(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+                assertEquals(0,decisionCount(f));
+                throw new org.springframework.security.access.AccessDeniedException("revoked during lock wait");
+            }
+            return testReviewPrincipal("reviewer","session-2");
+        });
+        var coordinator=decisionCoordinator(f,tokens);
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,()->coordinator.decide(
+            "requester-proof","reviewer-proof",f.scope(),f.evidenceId(),f.requestId(),
+            ReconciliationReviewDecisionJournal.Decision.APPROVE_HOLD));
+        assertEquals(3,reads.get());
+        assertEquals(0,decisionCount(f));
+        assertEquals(0,decisionAuditCount(f));
+    }
+
+    @Test
+    void proofFailureAfterWritesRollsBackDecisionAndAuditForBothOutcomes() {
+        for(var decision:ReconciliationReviewDecisionJournal.Decision.values()) {
+            var f=decisionFixture();
+            var tokens=org.mockito.Mockito.mock(IdentityLoginReviewTokenVerifier.class);
+            org.mockito.Mockito.when(tokens.verify("requester-proof")).thenReturn(testReviewPrincipal("requester","session-1"));
+            var reads=new java.util.concurrent.atomic.AtomicInteger();
+            org.mockito.Mockito.when(tokens.verify("reviewer-proof")).thenAnswer(ignored->{
+                if(reads.incrementAndGet()==4) {
+                    assertTrue(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+                    assertEquals(1,decisionCount(f));
+                    assertEquals(1,decisionAuditCount(f));
+                    throw new org.springframework.security.access.AccessDeniedException("revoked after append");
+                }
+                return testReviewPrincipal("reviewer","session-2");
+            });
+            var coordinator=decisionCoordinator(f,tokens);
+            assertThrows(org.springframework.security.access.AccessDeniedException.class,()->coordinator.decide(
+                "requester-proof","reviewer-proof",f.scope(),f.evidenceId(),f.requestId(),decision));
+            assertEquals(4,reads.get());
+            assertEquals(0,decisionCount(f));
+            assertEquals(0,decisionAuditCount(f));
+            assertEquals("OPEN",jdbc.queryForObject("SELECT status FROM pos_sale_reconciliation_cases WHERE id=?",
+                String.class,f.scope().caseId()));
+            assertEquals("HOLD",jdbc.queryForObject("SELECT disposition FROM pos_reconciliation_review_evidence WHERE id=?",
+                String.class,f.evidenceId()));
+        }
+    }
+
+    @Test
+    void verifiedCoordinatorReplaysExactlyWithoutReleasingTheSale() {
+        var f=decisionFixture();
+        var tokens=org.mockito.Mockito.mock(IdentityLoginReviewTokenVerifier.class);
+        org.mockito.Mockito.when(tokens.verify("requester-proof")).thenReturn(testReviewPrincipal("requester","session-1"));
+        org.mockito.Mockito.when(tokens.verify("reviewer-proof")).thenReturn(testReviewPrincipal("reviewer","session-2"));
+        var coordinator=decisionCoordinator(f,tokens);
+        var first=coordinator.decide("requester-proof","reviewer-proof",f.scope(),f.evidenceId(),f.requestId(),
+            ReconciliationReviewDecisionJournal.Decision.APPROVE_HOLD);
+        var replay=coordinator.decide("requester-proof","reviewer-proof",f.scope(),f.evidenceId(),f.requestId(),
+            ReconciliationReviewDecisionJournal.Decision.APPROVE_HOLD);
+        assertFalse(first.duplicate());
+        assertTrue(replay.duplicate());
+        assertEquals(first.decidedAt(),replay.decidedAt());
+        assertEquals(1,decisionCount(f));
+        assertEquals(1,decisionAuditCount(f));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,()->coordinator.decide(
+            "requester-proof","reviewer-proof",f.scope(),f.evidenceId(),f.requestId(),
+            ReconciliationReviewDecisionJournal.Decision.REJECT));
+        org.mockito.Mockito.when(tokens.verify("reviewer-proof"))
+            .thenThrow(new org.springframework.security.access.AccessDeniedException("revoked"));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,()->coordinator.decide(
+            "requester-proof","reviewer-proof",f.scope(),f.evidenceId(),f.requestId(),
+            ReconciliationReviewDecisionJournal.Decision.APPROVE_HOLD));
+        assertEquals("OPEN",jdbc.queryForObject("SELECT status FROM pos_sale_reconciliation_cases WHERE id=?",
+            String.class,f.scope().caseId()));
+        assertEquals("RESERVED",jdbc.queryForObject("SELECT state FROM pos_sale_idempotency_keys WHERE merchant_id=? "
+            +"AND client_transaction_id=?",String.class,f.scope().merchantId(),f.scope().clientTransactionId()));
+    }
+
+    @Test
+    void changedScopedAdmissionAfterAppendRollsBackBothRows() {
+        var f=decisionFixture();
+        var expected=f.admission().inspect("requester","reviewer",f.scope());
+        var reads=new java.util.concurrent.atomic.AtomicInteger();
+        ReconciliationReviewDecisionJournal.ReviewProof proof=()->{
+            if(reads.incrementAndGet()==3) {
+                assertEquals(1,decisionCount(f));
+                return new ReconciliationReviewAdmission.ReviewContext(f.scope(),UUID.randomUUID(),
+                    expected.requesterUserId(),expected.reviewerUserId(),expected.reason());
+            }
+            return expected;
+        };
+        var journal=new ReconciliationReviewDecisionJournal(named,txManager,f.clock());
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,()->journal.decide(
+            f.scope(),f.evidenceId(),f.requestId(),ReconciliationReviewDecisionJournal.Decision.APPROVE_HOLD,proof));
+        assertEquals(3,reads.get());
+        assertEquals(0,decisionCount(f));
+        assertEquals(0,decisionAuditCount(f));
     }
 
     private ProviderReferenceVault v2Writer() {
@@ -481,3 +652,4 @@ class ProviderReferenceVaultIntegrationTest {
             scope.store, scope.terminal, scope.binding.getSaleKeyId(), Kind.TMS).isEmpty());
     }
 }
+

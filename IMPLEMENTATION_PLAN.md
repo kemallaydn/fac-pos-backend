@@ -1,5 +1,7 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-BE-063: Internal verified-token coordinator and atomic decision-proof revalidation implemented; raw-identity decision API removed. Six unit/four PostgreSQL integration tests staged. Exact-head CI pending. No public decision, production grant, live provider authority or financial release; independent reauthentication/rollout policy remains OPEN.
+
 - [ ] POS-BE-062: Internal dual-session admission and revocation recheck staged; active-session verifier implemented using published v1.0.0 ports; independent token verifier implemented; safe orchestration and atomic decision integration remain OPEN. No public decision endpoint or release. CI pending.
 
 - [ ] POS-BE-061: Default-off OWNER HOLD request submission with durable idempotency, no-store receipt and exact scoped evidence. Prepared on POS-BE-060 branch; CI, grant review and mobile durable submission pending. Actual decision endpoint and independent reauthentication remain OPEN.
@@ -169,3 +171,4 @@ Every implementation PR updates PROJECT_STATUS.md with commit, exact run/test ev
 - [ ] POS-BE-007K: opt-in effective least-privilege PostgreSQL runtime role startup guard for V10–V14 evidence, backed by real limited-role Testcontainers integration. Stacked on PR #29; parent CI #43969615066 PASS (243 tests), new branch CI pending. `docs/EVIDENCE_DB_ROLE_PREFLIGHT.md`; no production grants changed.
 
 - [ ] POS-BE-007L: production app profile disables Flyway and requires restricted DB_APP_USER; isolated `scripts/run-production-flyway.sh` uses separate migration-only secrets; actual PostgreSQL16 + Spring production-profile integration, code CI #43975751522 PASS (257 tests) at SHA `4a0ef970`; documentation HEAD CI pending. Stacked on PR #30, documentation `docs/PRODUCTION_DB_MIGRATION_BOUNDARY.md`; no real production grant changes.
+

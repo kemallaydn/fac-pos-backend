@@ -17,29 +17,33 @@ import org.springframework.transaction.support.TransactionTemplate;
 final class ReconciliationReviewDecisionJournal {
     enum Decision { APPROVE_HOLD, REJECT }
     record Decided(UUID requestId, Decision decision, Instant decidedAt, boolean duplicate) {}
+    @FunctionalInterface
+    interface ReviewProof {
+        /** Revalidate both independent tokens, active sessions and scoped permissions on every call. */
+        ReconciliationReviewAdmission.ReviewContext revalidate();
+    }
     private record Request(UUID requesterId, Instant requestedAt, Instant expiresAt, Instant observedAt) {}
     private record Stored(UUID reviewerId, Decision decision, Instant decidedAt) {}
 
     private final NamedParameterJdbcTemplate sql;
-    private final ReconciliationReviewAdmission admission;
     private final TransactionTemplate tx;
     private final Clock clock;
 
-    ReconciliationReviewDecisionJournal(NamedParameterJdbcTemplate sql,ReconciliationReviewAdmission admission,
+    ReconciliationReviewDecisionJournal(NamedParameterJdbcTemplate sql,
             PlatformTransactionManager manager,Clock clock) {
         this.sql=Objects.requireNonNull(sql);
-        this.admission=Objects.requireNonNull(admission);
         this.clock=Objects.requireNonNull(clock);
         tx=new TransactionTemplate(Objects.requireNonNull(manager));
         tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
-    Decided decide(String verifiedRequester,String verifiedReviewer,ReconciliationReviewAdmission.Scope scope,
-            UUID evidenceId,UUID requestId,Decision decision) {
-        if(evidenceId==null || requestId==null || decision==null)throw denied();
+    Decided decide(ReconciliationReviewAdmission.Scope scope,UUID evidenceId,UUID requestId,
+            Decision decision,ReviewProof proof) {
+        if(scope==null || scope.merchantId()==null || scope.storeId()==null || scope.terminalId()==null
+                || scope.clientTransactionId()==null || scope.caseId()==null || evidenceId==null
+                || requestId==null || decision==null || proof==null)throw denied();
         return Objects.requireNonNull(tx.execute(status->{
-            // Both identities must be obtained from independent authenticated sessions by a future adapter.
-            var context=admission.inspect(verifiedRequester,verifiedReviewer,scope);
+            var context=requireContext(scope,proof.revalidate());
             var p=new MapSqlParameterSource().addValue("merchant",scope.merchantId()).addValue("store",scope.storeId())
                 .addValue("terminal",scope.terminalId()).addValue("transaction",scope.clientTransactionId())
                 .addValue("sale",context.saleReservationId()).addValue("caseId",scope.caseId())
@@ -67,7 +71,7 @@ final class ReconciliationReviewDecisionJournal {
                     rs.getTimestamp("requested_at").toInstant(),rs.getTimestamp("expires_at").toInstant(),
                     rs.getTimestamp("observed_at").toInstant()));
             if(requests.size()!=1 || !context.requesterUserId().equals(requests.getFirst().requesterId())
-                    || !context.equals(admission.inspect(verifiedRequester,verifiedReviewer,scope)))throw denied();
+                    || !context.equals(requireContext(scope,proof.revalidate())))throw denied();
             var request=requests.getFirst();
             var existing=sql.query("""
                 SELECT reviewer_id,decision,decided_at FROM pos_reconciliation_review_decisions WHERE request_id=:request
@@ -76,14 +80,11 @@ final class ReconciliationReviewDecisionJournal {
             if(!existing.isEmpty()){
                 if(existing.size()!=1 || !context.reviewerUserId().equals(existing.getFirst().reviewerId())
                         || decision!=existing.getFirst().decision())throw denied();
+                if(!context.equals(requireContext(scope,proof.revalidate())))throw denied();
                 return new Decided(requestId,decision,existing.getFirst().decidedAt(),true);
             }
             Instant now=clock.instant().truncatedTo(ChronoUnit.MICROS);
-            if(now.isBefore(request.requestedAt()) || !now.isBefore(request.expiresAt())
-                    || now.isBefore(request.observedAt()))throw denied();
-            // A fresh observation is required even for the proposed positive HOLD acknowledgement.
-            // Negative review may reject stale observations within the request window.
-            if(decision==Decision.APPROVE_HOLD && request.observedAt().isBefore(now.minusSeconds(300)))throw denied();
+            requireCurrentWindow(request,decision,now);
             if(sql.update("""
                 INSERT INTO pos_reconciliation_review_decisions
                     (request_id,requester_id,reviewer_id,requested_at,expires_at,decision,decided_at)
@@ -96,9 +97,28 @@ final class ReconciliationReviewDecisionJournal {
                 VALUES (:audit,:merchant,:store,:terminal,:reviewer,:action,:caseId,:reference,:now)
                 """,p.addValue("audit",UUID.randomUUID()).addValue("reference",requestId.toString())
                     .addValue("action",decision==Decision.APPROVE_HOLD?"RECONCILIATION_HOLD_APPROVED":"RECONCILIATION_REVIEW_REJECTED"))!=1)throw denied();
+            // A failure here rolls back BOTH rows; no successful result escapes a stale proof.
+            if(!context.equals(requireContext(scope,proof.revalidate())))throw denied();
+            requireCurrentWindow(request,decision,clock.instant());
             return new Decided(requestId,decision,now,false);
         }));
     }
 
+    private static ReconciliationReviewAdmission.ReviewContext requireContext(
+            ReconciliationReviewAdmission.Scope scope,ReconciliationReviewAdmission.ReviewContext context) {
+        if(context==null || !scope.equals(context.scope()) || context.saleReservationId()==null
+                || context.requesterUserId()==null || context.reviewerUserId()==null || context.reason()==null
+                || context.requesterUserId().equals(context.reviewerUserId()))throw denied();
+        return context;
+    }
+
+    private static void requireCurrentWindow(Request request,Decision decision,Instant now) {
+        if(now.isBefore(request.requestedAt()) || !now.isBefore(request.expiresAt())
+                || now.isBefore(request.observedAt()))throw denied();
+        // A negative review may reject a stale observation, but never an expired request.
+        if(decision==Decision.APPROVE_HOLD && request.observedAt().isBefore(now.minusSeconds(300)))throw denied();
+    }
+
     private static AccessDeniedException denied(){return new AccessDeniedException("Reconciliation review decision denied");}
 }
+
