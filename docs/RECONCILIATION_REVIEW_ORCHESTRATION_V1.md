@@ -1,4 +1,4 @@
-# POS-BE-063 | Atomic independent-session HOLD review (PROPOSED, dormant)
+# POS-BE-063 | Atomic independent-session HOLD review (internal, dormant)
 
 ## Problem and behavior
 
@@ -58,9 +58,36 @@ identity as proof or persist a second user's credential.
   OPEN/RESERVED/HOLD state, and context drift with atomic rollback.
 - Existing expiry, stale observation, exact replay and immutable journal tests
   use an explicit test proof callback after removal of the raw identity API.
-- Local Maven/Java25/PostgreSQL execution was **NOT RUN** in this workspace:
-  Maven is absent and only Java21 is installed. Exact-head GitHub Actions remains
-  the verification gate; no successful run is claimed at authoring.
+- Local Maven/Java25/PostgreSQL execution was **NOT RUN** in the authoring
+  workspace, which had no Maven and only Java21. CI evidence is recorded below;
+  local source inspection is not substituted for that execution.
+
+### POS-INT-006 verification checkpoint — 2026-11-26
+
+[PR #88](https://github.com/kemallaydn/fac-pos-backend/pull/88) merged feature head
+`e0ea05a5e508b18014369d2f3b82ddcb07d5a884` at main
+`02bdde23ac9588db4f9744fb5c833de6282e535b` on 2026-11-26 at 11:57:14 Europe/Istanbul (08:57:14 UTC).
+The exact-main push [run 45787548525](https://github.com/kemallaydn/fac-pos-backend/actions/runs/45787548525)
+and [verify job 139798058021](https://github.com/kemallaydn/fac-pos-backend/actions/runs/45787548525/job/139798058021)
+completed SUCCESS at 12:07:25 / 12:07:24 Europe/Istanbul (09:07:25 / 09:07:24 UTC), respectively.
+
+| CI evidence at that main SHA | Result |
+| --- | --- |
+| Java 25 production/test compilation | PASS |
+| Pre-Docker unit stage | 108 tests; zero failures, errors or skips |
+| Complete Maven/PostgreSQL Testcontainers suite | 453 tests; zero failures, errors or skips; BUILD SUCCESS |
+| Coordinator group within the complete suite | 6 tests PASS |
+| `ProviderReferenceVaultIntegrationTest` within the complete suite | 15 tests PASS, including the four new decision-proof cases |
+
+The full 453-test run includes the unit group; it is not an additional 453 unique
+tests on top of the earlier 108-test stage. This evidence completes the internal
+coordinator implementation/CI milestone. It does not activate a bean or public
+decision route, establish recent password reauthentication, serialize external
+revocation, provide production database privileges or attest a live provider.
+Both decision outcomes still preserve OPEN/RESERVED/HOLD. Public admission,
+independent authentication/rollout policy and actual financial/case/device release
+remain separate work. Staging and physical-device/provider acceptance are NOT RUN
+by this checkpoint. POS-INT-006 changes documentation only.
 
 Sources: POS-BE-055 admission, POS-BE-059 V35 decision journal, POS-BE-062 published
 `identity-login` v1.0.0 token/session adapters, backend main
