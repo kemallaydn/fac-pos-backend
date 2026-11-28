@@ -1,5 +1,18 @@
 # FAC POS Backend | Project status
 
+## Verified latest backend/mobile source and CI checkpoint — 2026-11-28 (Europe/Istanbul)
+
+This is the **current observed code/CI state before the documentation-sync PR** and supersedes earlier dated authoring snapshots which still describe mobile #63–#66 as open or TLS tests as pending.
+
+- Backend `main` `1ccf4cca19dfab5dc43220e330cab721bf971129`: [FAC POS Backend Verify run 46138347504](https://github.com/kemallaydn/fac-pos-backend/actions/runs/46138347504) **SUCCESS**, zero open backend PRs as of this pre-docs snapshot. The previously documented **453-test** inclusive Java 25/PostgreSQL suite was verified on the **earlier** `02bdde23ac9588db4f9744fb5c833de6282e535b` code baseline in [run 45787548525](https://github.com/kemallaydn/fac-pos-backend/actions/runs/45787548525); do not attach that exact count to the later SHA without fresh run-level proof.
+- Mobile `main` `06f75bf8402000f73fe3b1eb104466a08926967f`: [source 46152065517](https://github.com/kemallaydn/fac-pos-mobile/actions/runs/46152065517) **SUCCESS**, [JS/Jest/HTTPS 46152065497](https://github.com/kemallaydn/fac-pos-mobile/actions/runs/46152065497) **SUCCESS**, zero open mobile PRs before docs sync.
+- Mobile [#63 strict SAMPLE HTTPS recovery](https://github.com/kemallaydn/fac-pos-mobile/pull/63), [#66 Android release guard](https://github.com/kemallaydn/fac-pos-mobile/pull/66), [#69 day-close review](https://github.com/kemallaydn/fac-pos-mobile/pull/69) and [#70 native SQLite instrumentation source](https://github.com/kemallaydn/fac-pos-mobile/pull/70) are **MERGED**. Old stacked #64/#65 closed **unmerged** after replacement content was verified. The local SAMPLE TLS case uses strict, ephemeral, exact-leaf pinning; **10/10 trusted and 1/1 untrusted negative** passed. Native Android debug build last verified at post-#70 main SHA `216b163f82a8d8d39b156232759eebbef175ec94`, [run 46148431897](https://github.com/kemallaydn/fac-pos-mobile/actions/runs/46148431897) SUCCESS.
+- **NOT verified or activated:** live authenticated staging E2E, staging CA chain, manual Android emulator process-death instrumentation, physical vendor POS devices, banking/payment/fiscal certification or production release. Backend independent HOLD coordinator and financial decision/release privileges remain dormant and **not** approved by these CI results.
+
+See the shared [POS-INT-007 checkpoint](docs/POS_INT_007_CROSS_REPO_CHECKPOINT.md), updated with the same text in both repos. Earlier dated paragraphs below preserve their **authoring-time context**, not a live open-PR/CI dashboard.
+
+---
+
 ## POS-INT-007: Cross-repo status and release checkpoint (2026-11-28)
 - Shared exact-head PR/CI gate matrix, backend verified 453-test code baseline, Mac runner and Maven DNS blockers, Android process-death/staging/physical hardware gates are documented in [docs/POS_INT_007_CROSS_REPO_CHECKPOINT.md](docs/POS_INT_007_CROSS_REPO_CHECKPOINT.md). Documentation-only; no runtime flags, endpoints, payment, banking, fiscal, settlement, production release or certification changed. Mobile #63–#66 remain open at snapshot; require successful head checks before merge. Backend #88 and #89 are merged; no backend open PR.
 
