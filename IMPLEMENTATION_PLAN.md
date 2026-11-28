@@ -1,3 +1,7 @@
+## POS-PRICE-006 draft-to-quote quantity conservation (2026-11-28)
+
+- [ ] [Issue #162](https://github.com/kemallaydn/fac-pos-backend/issues/162) pure proposed exact identity quantity conservation for 1:N distinct priced quote lines, backed by JUnit and [constraints](docs/POS_PRICE_006_QUANTITY_CONSERVATION.md). Full exact-head Java25/PostgreSQL CI before merge. Never relax `SaleQuoteArchive.store` or expose issuer without approved PMS stock/price/discount/tax/lot allocation and durable device acceptance; #159 remains OPEN.
+
 ## POS-PRICE-003 canonical minor-unit formatting (2026-11-28)
 
 - [ ] [Issue #157](https://github.com/kemallaydn/fac-pos-backend/issues/157) pure exact integer-to-decimal display conversion with explicit currency scale, 0–3 digits and roundtrip tests; dependency #156 merged following full CI; now targets `main` and requires separate exact-head Java 25/PostgreSQL CI before merge. Source distinction: old JS floating conversions are not price authority. LEG-033/034/035/036 still OPEN; no payment readiness claimed.
