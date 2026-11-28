@@ -1,3 +1,8 @@
+## POS-INT-008: AI backend handoff and cross-repo source/acceptance rules (authored 2026-11-28)
+
+- Documentation-only [backend PR #167](https://github.com/kemallaydn/fac-pos-backend/pull/167) with companion [mobile PR #183](https://github.com/kemallaydn/fac-pos-mobile/pull/183): adds `AI_HANDOFF.md` and `docs/POS_BACKEND_DELIVERY_PLAYBOOK.md`, updates `AGENTS.md`, `ARCHITECTURE.md`, `IMPLEMENTATION_PLAN.md`. Covers 145-LEG issue-first migration, design/backend handoff, Java25/Postgres exact-head CI and provider/device/business acceptance. No Java, Flyway, API, feature flags or payment behavior changed.
+- **Authoring-time state:** the PR/CI result and merge were not verified when written; check the live PR and current main. Source-model math, golden SAMPLE data, scanner, PMS, payment/fiscal and physical hardware acceptance must not be mislabeled production-ready.
+
 ## POS-PRICE-006: proposed UNPRICED-to-priced quantity conservation (2026-11-28)
 
 - [Issue #162](https://github.com/kemallaydn/fac-pos-backend/issues/162) introduces pure `DraftQuoteQuantityConservation.requireConserved` to assert that each exact (barcode,stockCode) UNPRICED draft quantity equals the sum of one or more **distinct** quote row instances, including same-barcode price/tax split lines. Rejects missing/extra/mismatched identities, duplicate draft entries, nonpositive or unsafe quantities; JUnit keeps priced row instances and refund ordinals distinct.
