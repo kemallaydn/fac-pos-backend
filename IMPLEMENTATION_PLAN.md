@@ -1,3 +1,7 @@
+## POS-CAT-002 safe catalog identity parity (2026-11-28)
+
+- [ ] [Issue #151](https://github.com/kemallaydn/fac-pos-backend/issues/151): tighten legacy PMS `FOUND` identity so all fields meet the existing Mobile API decoder; exact-head Java 25 and PostgreSQL CI required. No real PMS category/price/stock API, bank terminal or financial release. LEG-011 broader source-provider parity remains OPEN.
+
 ## POS-CAT-001 (LEG-018 incremental catalog parity, 2026-11-28)
 
 - [ ] [Issue #149](https://github.com/kemallaydn/fac-pos-backend/issues/149) pure list projection shipped in feature branch; exact-head Java 25/PostgreSQL CI required. Legacy `getProductList` provider contract, scoped category list, real PMS responses and UI remain separate LEG-018 acceptance. No production catalog/list endpoint or price authority introduced.
