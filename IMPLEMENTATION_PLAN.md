@@ -1,3 +1,7 @@
+## POS-PRICE-001 proposed quote identity invariant (2026-11-28)
+
+- [ ] [Issue #153](https://github.com/kemallaydn/fac-pos-backend/issues/153) prevents duplicate exact barcodes in the dormant immutable V1 quote and rejects rehashed duplicate-identity archives. Tests are required on exact PR head; keep LEG-033/034/035/036 open until authorized price/stock/tax and approved evidence signatures exist. No checkout, fiscal or SDK activation.
+
 ## POS-CAT-002 safe catalog identity parity (2026-11-28)
 
 - [ ] [Issue #151](https://github.com/kemallaydn/fac-pos-backend/issues/151): tighten legacy PMS `FOUND` identity so all fields meet the existing Mobile API decoder; exact-head Java 25 and PostgreSQL CI required. No real PMS category/price/stock API, bank terminal or financial release. LEG-011 broader source-provider parity remains OPEN.
