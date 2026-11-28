@@ -1,3 +1,8 @@
+## POS-PRICE-001: reject duplicate barcode in a dormant canonical quote (2026-11-28)
+
+- [Issue #153](https://github.com/kemallaydn/fac-pos-backend/issues/153) hardens the pure `CanonicalSaleQuote` constructor: no repeated *exact* barcode within a proposed quote even if prices, stock codes or evidence IDs differ. Tests also rehash a manipulated V1 archive to ensure the decoder rejects duplicate identities, while distinct barcodes preserve order.
+- This is an **additional defensive invariant**, not a claim that the old POS forbids duplicate *basket* rows. Legacy `Home/Small` only evidences unique-barcode product **listing**. Actual provider price/stock/tax authority, offer/campaign policy, terminal binding and fiscal/payment certification remain OPEN. [Contract note](docs/POS_PRICE_001_CANONICAL_QUOTE_IDENTITY.md). Exact-head Java 25/PostgreSQL CI required.
+
 ## POS-CAT-002: PMS FOUND description/mobile boundary validation (2026-11-28)
 
 - [Issue #151](https://github.com/kemallaydn/fac-pos-backend/issues/151) adds fail-closed validation to `LegacyPmsCatalogMapper`: a `FOUND` item requires canonical barcode, nonblank stockCode (max 100), and nonblank description (max 300), matching Mobile `decodeCatalogIdentity`; malformed responses remain UNKNOWN. Exact old synthetic null/null barcode+stockCode stays NOT_FOUND.
