@@ -1,6 +1,6 @@
 # POS-PRICE-003 | Canonical integer minor-units to decimal text
 
-Issue: [#157](https://github.com/kemallaydn/fac-pos-backend/issues/157). Direct follow-up of [POS-PRICE-002 / PR #156](https://github.com/kemallaydn/fac-pos-backend/pull/156). This PR is temporarily stacked on the feature branch until its predecessor passes full CI and merges.
+Issue: [#157](https://github.com/kemallaydn/fac-pos-backend/issues/157). Direct follow-up of [POS-PRICE-002 / PR #156](https://github.com/kemallaydn/fac-pos-backend/pull/156). Dependency PR #156 passed Java 25/PostgreSQL CI and merged into `main` as `18771ae7`. This PR has been retargeted to `main`; its own exact-head CI must pass before merge.
 
 ## Evidence vs new proposed representation
 
