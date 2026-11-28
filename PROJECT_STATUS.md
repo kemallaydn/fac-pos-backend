@@ -1,3 +1,5 @@
+> **CURRENT AGENT HANDOFF (POS-INT-009):** This is a historical engineering log, not a live dashboard. Before relying on any dated status below, read [SESSION_STATE.md](SESSION_STATE.md) and the latest `docs/agent/sessions/` record, then recheck GitHub main, PR head and CI in both repositories. Follow [SESSION_PROTOCOL.md](docs/agent/SESSION_PROTOCOL.md) for start/end writes; pending CI is not a PASS.
+
 ## POS-INT-008: AI backend handoff and cross-repo source/acceptance rules (authored 2026-11-28)
 
 - Documentation-only [backend PR #167](https://github.com/kemallaydn/fac-pos-backend/pull/167) with companion [mobile PR #183](https://github.com/kemallaydn/fac-pos-mobile/pull/183): adds `AI_HANDOFF.md` and `docs/POS_BACKEND_DELIVERY_PLAYBOOK.md`, updates `AGENTS.md`, `ARCHITECTURE.md`, `IMPLEMENTATION_PLAN.md`. Covers 145-LEG issue-first migration, design/backend handoff, Java25/Postgres exact-head CI and provider/device/business acceptance. No Java, Flyway, API, feature flags or payment behavior changed.
