@@ -42,16 +42,17 @@ public final class LegacyPmsCatalogMapper {
 
         String barcodeText = nonBlankString(barcode.get("barcode"));
         String stockCode = nonBlankString(card.get("code"));
-        if (barcodeText == null || stockCode == null) {
-            return CatalogLookupResult.unknown();
-        }
-
-        Object description = card.get("description");
-        if (description != null && !(description instanceof String)) {
+        String description = nonBlankString(card.get("description"));
+        // Align with the existing Mobile decodeCatalogIdentity contract.
+        // A header claiming SUCCESSFUL cannot convert an incomplete identity
+        // into a FOUND product. No inferred price, quantity or tax is allowed.
+        if (barcodeText == null || !barcodeText.matches("[A-Za-z0-9._-]{1,64}")
+                || stockCode == null || stockCode.length() > 100
+                || description == null || description.length() > 300) {
             return CatalogLookupResult.unknown();
         }
         return CatalogLookupResult.found(new CatalogItemSnapshot(
-            barcodeText, stockCode, (String) description));
+            barcodeText, stockCode, description));
     }
 
     private static Object at(Map<String, ?> body, String... keys) {
