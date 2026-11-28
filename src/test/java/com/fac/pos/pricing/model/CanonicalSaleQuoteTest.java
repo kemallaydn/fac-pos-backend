@@ -38,6 +38,29 @@ class CanonicalSaleQuoteTest {
         assertNotEquals(one.sha256(), quote(List.of(second, first)).sha256());
     }
 
+
+    @Test
+    void rejectsSameBarcodeAcrossRepeatedOrConflictingQuoteLines() {
+        assertThrows(IllegalArgumentException.class, () -> quote(List.of(first, first)));
+        var conflicting = new PricedLine(first.barcode(), "STOCK-OTHER", 777,
+            3, 800, UUID.randomUUID(), expiry);
+        assertThrows(IllegalArgumentException.class,
+            () -> quote(List.of(first, conflicting)));
+        assertThrows(IllegalArgumentException.class,
+            () -> quote(List.of(conflicting, first)));
+
+        // Do not infer that a shared stock code proves the same sellable barcode.
+        var differentBarcode = new PricedLine("OTHER-001", first.stockCode(),
+            12000, 1, 2000, UUID.randomUUID(), expiry);
+        assertEquals(2, quote(List.of(first, differentBarcode)).lines().size());
+        // Preserve source-observed exact barcode identity without case folding.
+        var differentCase = new PricedLine("abc", "STOCK-C", 500, 1,
+            0, UUID.randomUUID(), expiry);
+        var upper = new PricedLine("ABC", "STOCK-C", 500, 1,
+            0, UUID.randomUUID(), expiry);
+        assertEquals(2, quote(List.of(differentCase, upper)).lines().size());
+    }
+
     @Test
     void contextIsExactAndValidityIsHalfOpen() {
         var q = quote(List.of(first));
