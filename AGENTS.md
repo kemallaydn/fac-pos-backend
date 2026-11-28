@@ -1,5 +1,8 @@
 # Agent development rules — FAC POS Backend
 
+> **MANDATORY FIRST ACTION (POS-INT-009):** Read [AI_HANDOFF.md](AI_HANDOFF.md), then [SESSION_STATE.md](SESSION_STATE.md), then [docs/agent/SESSION_PROTOCOL.md](docs/agent/SESSION_PROTOCOL.md) and the newest committed session/PR checkpoint **before** implementation. At work START, DURING milestones and END/PAUSE, commit a unique session record following [SESSION_TEMPLATE.md](docs/agent/SESSION_TEMPLATE.md). Verify both repos' live GitHub truth; old snapshots do not authorize merges or financial operations. For Claude/Gemini/Copilot/Cursor there are short project-specific pointer files; tools without auto-loading must be given this file explicitly.
+
+
 Before implementation, read README.md, PROJECT_CONTEXT.md, ARCHITECTURE.md, BUSINESS_RULES.md, API_CONTRACTS.md, IMPLEMENTATION_PLAN.md and PROJECT_STATUS.md. Verify live GitHub branch, PR and CI state.
 
 ## Approved architecture and compatibility rules (2026-11-15)
