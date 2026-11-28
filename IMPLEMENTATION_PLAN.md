@@ -1,3 +1,7 @@
+## POS-PRICE-002 canonical decimal to minor units (2026-11-28)
+
+- [ ] [Issue #155](https://github.com/kemallaydn/fac-pos-backend/issues/155): pure exact decimal-text conversion with explicit currency/minor-digit policy and fail-closed input validation. Tests and [contract](docs/POS_PRICE_002_EXACT_MINOR_UNIT_BOUNDARY.md) in implementation PR; exact-head Java 25/PostgreSQL CI required. `LEG-033/034/035/036` provider, authoritative price/stock/tax and signed quote gates remain OPEN. No payment or fiscal enablement.
+
 ## POS-PRICE-001 line identity distinct from barcode (2026-11-28)
 
 - [ ] [Issue #153](https://github.com/kemallaydn/fac-pos-backend/issues/153): preserve legitimate same-barcode quote rows as separate price/tax/refund line instances, expose quote digest + ordinal line references. First source assumption (Home catalog `uniqBy`) was disproven for sale lines by ItemRefundLedger CI; tests now protect the intended refund model rather than suppressing it. Full exact-head Java 25/PostgreSQL CI still required. LEG-033/034/035/036 remain OPEN; no financial activation.
