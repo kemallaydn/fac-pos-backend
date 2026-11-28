@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
@@ -71,7 +72,14 @@ public final class CanonicalSaleQuote {
         if (!expiresAt.isAfter(issuedAt) || this.lines.isEmpty() || this.lines.size() > 500) {
             throw new IllegalArgumentException("Invalid proposed quote validity or size");
         }
+        // A quote refers to one consolidated identity-draft line per barcode.
+        // Exact-case matching mirrors the source-observed catalog identity.
+        // This is NOT evidence of an approved provider price or stock policy.
+        var seenBarcodes = new HashSet<String>();
         for (var line : this.lines) {
+            if (!seenBarcodes.add(line.barcode())) {
+                throw new IllegalArgumentException("Duplicate barcode in proposed quote");
+            }
             if (line.priceValidUntil().isBefore(expiresAt)) {
                 throw new IllegalArgumentException("Quote exceeds price evidence validity");
             }
