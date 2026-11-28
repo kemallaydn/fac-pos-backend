@@ -1,3 +1,8 @@
+## POS-PRICE-006: proposed UNPRICED-to-priced quantity conservation (2026-11-28)
+
+- [Issue #162](https://github.com/kemallaydn/fac-pos-backend/issues/162) introduces pure `DraftQuoteQuantityConservation.requireConserved` to assert that each exact (barcode,stockCode) UNPRICED draft quantity equals the sum of one or more **distinct** quote row instances, including same-barcode price/tax split lines. Rejects missing/extra/mismatched identities, duplicate draft entries, nonpositive or unsafe quantities; JUnit keeps priced row instances and refund ordinals distinct.
+- [Source/evidence and release gates](docs/POS_PRICE_006_QUANTITY_CONSERVATION.md): no change to strict `SaleQuoteArchive.store`, no issuer/price/stock signature, no checkout, payment or fiscal permission. Provider-approved split and golden fixtures remain OPEN in #159 and LEG-033/034/035/036. Exact-head Java25/PostgreSQL CI required.
+
 ## POS-PRICE-003: canonical display text from exact minor units (2026-11-28)
 
 - [Issue #157](https://github.com/kemallaydn/fac-pos-backend/issues/157) adds a pure proposed `CanonicalMinorUnitText.format(long, CurrencyUnit)`. It renders **only nonnegative** long integer minor-unit values as exact canonical ASCII major-unit decimal text, with explicit 0–3 fractional digits and no floating-point, inferred currency or rounding.
