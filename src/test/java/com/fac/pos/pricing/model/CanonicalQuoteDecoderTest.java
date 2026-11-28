@@ -43,4 +43,32 @@ class CanonicalQuoteDecoderTest {
         assertThrows(IllegalArgumentException.class,()->CanonicalQuoteDecoder.decode(quote.canonicalBytes(),"0".repeat(64)));
         assertThrows(IllegalArgumentException.class,()->CanonicalQuoteDecoder.decode(new byte[262145],quote.sha256()));
     }
+    @Test
+    void aRehashedArchiveWithDuplicateBarcodeStillFailsClosed() throws Exception {
+        var second = new PricedLine("002", "STOCK-B", 200, 1, 0,
+            UUID.randomUUID(), at.plusSeconds(90));
+        var two = assemble(UUID.randomUUID(), quote.scope(), quote.draft(),
+            at, at.plusSeconds(60), quote.policy(), List.of(quote.lines().getFirst(), second));
+        byte[] bytes = two.canonicalBytes();
+        // Mutate only the identity of the second line, not its encoded length.
+        // Recompute the raw digest to prove that digest matching alone is insufficient.
+        byte[] original = "002".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        int position = -1;
+        for (int i = 0; i <= bytes.length - original.length; i++) {
+            if (bytes[i] == original[0] && bytes[i+1] == original[1]
+                    && bytes[i+2] == original[2]) {
+                if (position != -1) throw new AssertionError("Ambiguous mutation offset");
+                position = i;
+            }
+        }
+        assertTrue(position > 0);
+        bytes[position] = '0';
+        bytes[position+1] = '0';
+        bytes[position+2] = '1';
+        String digest = HexFormat.of().formatHex(
+            MessageDigest.getInstance("SHA-256").digest(bytes));
+        assertThrows(IllegalArgumentException.class,
+            () -> CanonicalQuoteDecoder.decode(bytes, digest));
+    }
+
 }
