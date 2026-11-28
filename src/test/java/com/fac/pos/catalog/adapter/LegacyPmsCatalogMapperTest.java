@@ -67,6 +67,53 @@ class LegacyPmsCatalogMapperTest {
                 "stockCard", Map.of("code", "A1"))))).status());
     }
 
+
+    private static Map<String, ?> successfulStock(Object barcodeValue,
+            Object stockCode, Object description) {
+        var barcode = new HashMap<String, Object>();
+        barcode.put("barcode", barcodeValue);
+        var card = new HashMap<String, Object>();
+        card.put("code", stockCode);
+        card.put("description", description);
+        return Map.of("responseHeader", Map.of("errorCode", "SUCCESSFUL"),
+            "item", Map.of("stock", Map.of(
+                "stockBarcode", barcode, "stockCard", card)));
+    }
+
+    @Test
+    void incompleteDescriptionsAndWrongProviderIdentityFailClosedForMobileParity() {
+        for (Object description : new Object[] {
+            null, "", "    ", Integer.valueOf(123), "x".repeat(301)
+        }) {
+            assertEquals(CatalogLookupStatus.UNKNOWN,
+                mapper.map(successfulStock("000123", "SKU1", description)).status());
+        }
+        for (Object code : new Object[] {
+            null, "", "  ", Integer.valueOf(999), "a".repeat(101)
+        }) {
+            assertEquals(CatalogLookupStatus.UNKNOWN,
+                mapper.map(successfulStock("000123", code, "Ürün")).status());
+        }
+        for (Object barcode : new Object[] {
+            "", "  ", "../escape", "a".repeat(65), Integer.valueOf(123)
+        }) {
+            assertEquals(CatalogLookupStatus.UNKNOWN,
+                mapper.map(successfulStock(barcode, "SKU1", "Ürün")).status());
+        }
+    }
+
+    @Test
+    void acceptsExactMobileTextLengthBoundariesAndTurkishUnicode() {
+        var ok = mapper.map(successfulStock("000123", "s".repeat(100), "Ü".repeat(300)));
+        assertEquals(CatalogLookupStatus.FOUND, ok.status());
+        assertEquals("000123", ok.item().barcode());
+        assertEquals("Ü".repeat(300), ok.item().description());
+        assertEquals(CatalogLookupStatus.NOT_FOUND,
+            mapper.map(successfulStock(null, null, null)).status());
+        assertEquals(CatalogLookupStatus.UNKNOWN,
+            mapper.map(successfulStock(null, "SKU1", "Ürün")).status());
+    }
+
     @Test
     void resultInvariantDoesNotAllowUnknownWithItem() {
         assertThrows(IllegalArgumentException.class, () -> new CatalogLookupResult(
