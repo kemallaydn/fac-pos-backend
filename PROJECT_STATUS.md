@@ -1,3 +1,8 @@
+## POS-CAT-002: PMS FOUND description/mobile boundary validation (2026-11-28)
+
+- [Issue #151](https://github.com/kemallaydn/fac-pos-backend/issues/151) adds fail-closed validation to `LegacyPmsCatalogMapper`: a `FOUND` item requires canonical barcode, nonblank stockCode (max 100), and nonblank description (max 300), matching Mobile `decodeCatalogIdentity`; malformed responses remain UNKNOWN. Exact old synthetic null/null barcode+stockCode stays NOT_FOUND.
+- Tests characterize null, blank, wrong type, 100/101 and 300/301 boundaries, invalid barcode and Turkish Unicode, without fabricating price, tax or stock. [Contract note](docs/POS_CAT_002_CATALOG_ITEM_IDENTITY_PARITY.md). No provider activation. Full exact-head CI required. LEG-011 remains OPEN.
+
 ## POS-CAT-001: Legacy catalog list barcode-order characterization (2026-11-28)
 
 - [Issue #149](https://github.com/kemallaydn/fac-pos-backend/issues/149) documents the observed `mobile-sales-new` Home product-list rule: cap first 1,500 **raw** flattened products, then preserve first barcode occurrence. New pure immutable `LegacyProductListBarcodeOrder` performs safe barcode validation and never returns price, tax, stock or payment authority; no endpoint or Spring bean.
