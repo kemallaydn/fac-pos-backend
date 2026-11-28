@@ -1,21 +1,19 @@
-# POS-PRICE-001 / unique product identity in the dormant canonical V1 quote
+# POS-PRICE-001 | Preserve sale-line identity independent of product barcode
 
-Tracking issue: [#153](https://github.com/kemallaydn/fac-pos-backend/issues/153). Target domain: `pricing/model` only.
+Tracking: [#153](https://github.com/kemallaydn/fac-pos-backend/issues/153). Scope: dormant `pricing/model` only. This note supersedes the original proposed “reject duplicate barcodes” assumption.
 
-## Evidence and classification
+## Evidence classes and CI-driven correction
 
-**Legacy OBSERVED:** In the read-only frozen [`mobile-sales-new@6e58d67e` Home product-list code](https://github.com/kemallaydn/mobile-sales-new/blob/6e58d67e28e2383cfb5152a43b7ae5d874d92718/src/screens/Home/Small/index.js#L145-L174), `_.uniqBy(..., 'barcode')` keeps the first product entry per exact barcode after limiting the original list to 1,500. This is **product-list UI behavior**. It does *not* establish whether the old basket may contain separate rows for the same scanned barcode (e.g., a different promotion/seller/weight). That rule remains open for domain characterization.
+- **Legacy OBSERVED:** frozen `mobile-sales-new@6e58d67e` `Home/Small/index.js:145-174` uses `_.uniqBy(..., 'barcode')` on a *product list* after taking its first 1,500 flattened entries. The code does **not** establish that a sale receipt, campaign, seller or refund has exactly one row per barcode.
+- **Existing new domain VERIFIED BY TESTS:** `ItemRefundLedgerTest.quote()` uses two quote rows both barcode `001`, stockCode `A`, but with different unit prices/tax/quantity/evidence, then refunds these *separately by original row ordinal*. The original PR CI failed all three refund tests when quote-level dedup was added. Modifying those tests to hide the issue would be data loss. The proposed rule was removed.
+- **New proposed helper:** `CanonicalSaleQuote.lineReference(int)` returns immutable quoteId, canonical SHA-256, zero-based row ordinal, barcode, stock code and price evidence metadata. Unlike a barcode-only key, these uniquely distinguish different row positions in an immutable quote document. The helper does not store a new financial record, issue a quote, sign content or authorize a refund.
 
-**New PROPOSED SAFETY:** The immutable draft-based `CanonicalSaleQuote` V1 is constructed only for a *consolidated identity draft* and rejects the same exact barcode twice, including repeated and conflicting SKU/quantity/price evidence. The checker uses exact case-sensitive barcode strings, preserving distinct barcodes and line order. It makes no price, stock or campaign decisions.
+## Tests and compatibility
 
-**Compatibility boundary:** This changes the set of V1 quote archives accepted by the *dormant* decoder; a rehashed legacy quote document containing duplicate barcodes will now be rejected as structurally unsafe. Before connecting an issuer or production archive, check whether existing allowed drafts can represent repeated barcodes under different seller/campaign contexts. If so, the proposed V1 line identity or version must be revised with fixtures rather than silently dropping extra lines.
+- Quote construction continues to allow two rows with the same exact barcode, including repeated identical rows and different price/tax/evidence rows; order and gross/net/tax computations remain unchanged.
+- Unit tests assert two distinct ordinal references, their quote/digest binding, rejected invalid indexes and exact-case identity handling. `CanonicalQuoteDecoder` roundtrip preserves both original rows and respective amounts. Existing `ItemRefundLedgerTest` must remain green on exact head.
+- The V1 canonical binary serialization and persisted archive format are **unchanged**. A local SHA-256 digest verifies bytes/content, **not** authenticity; provider-approved signatures and evidence provenance are still required.
 
-## Code/test scope
+## Outstanding external gates
 
-- `CanonicalSaleQuote` rejects duplicate barcode on assembly prior to canonical digest calculation.
-- Unit tests verify duplicate exact and conflicting lines fail, different barcode/same SKU does not get collapsed, case-sensitive handling, and unique ordered quote behavior remains unchanged.
-- Archive regression modifies a valid two-line binary document into duplicate barcodes, recomputes SHA-256, and asserts it **still fails** decoding. A digest verifies byte integrity only; it does not confer authenticity.
-
-## Not authorized / still open
-
-No actual PMS-price-source verification, stock availability guarantee, tax regime approval, terminal possession validation, authenticated signature, live provider response, runtime quote issuer, checkout admission, payment, fiscal receipt, native device SDK or production release. `LEG-033`/`034`/`035`/`036` remain open and independent. Java 25 + PostgreSQL CI checks source regressions, not real financial acceptance.
+The available source does not establish authoritative current price, tax/rounding policy, stock hold, special campaign line behavior, real terminal identity, signed quote issuer, payment, receipt, PSP/fiscal approval or device certification. `LEG-033/034/035/036` remain OPEN. No live financial or provider endpoint is enabled.
