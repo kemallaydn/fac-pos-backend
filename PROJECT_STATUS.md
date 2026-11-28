@@ -1,3 +1,8 @@
+## POS-PRICE-002: exact decimal / explicit currency scale boundary (2026-11-28)
+
+- [Issue #155](https://github.com/kemallaydn/fac-pos-backend/issues/155) introduces pure `ExactMinorUnitAmount.parse(String, CurrencyUnit)`: converts only canonical fixed-scale ASCII **major-unit text** into exact nonnegative long minor units using explicit currency scale. No JS floating-point inference, implicit rounding, sign, grouping, exponent, overflow wrapping or price authority.
+- JUnit tests cover TRY, USD, 0/1/3 fractional scales, long boundaries, ambiguous notation, invalid Unicode digits and overflow. This helper does **not** parse old `stockPrice.unitPrice` directly: authoritative PMS price units, store/seller rules, stock and KDV/rounding approval remain OPEN. See [boundary doc](docs/POS_PRICE_002_EXACT_MINOR_UNIT_BOUNDARY.md). Full exact-head Java 25/PostgreSQL CI required; no runtime endpoint or financial activation.
+
 ## POS-PRICE-001: preserve distinct quote rows for same barcode (2026-11-28)
 
 - [Issue #153](https://github.com/kemallaydn/fac-pos-backend/issues/153): quote-level duplicate-barcode rejection was intentionally reversed after the exact-head CI exposed failing `ItemRefundLedgerTest`. Refunds legitimately distinguish rows by zero-based ordinal even when barcode, stockCode, price/quantity/tax/evidence differ. The old `Home/Small` dedup rule applies to product *lists*, not sale lines.
