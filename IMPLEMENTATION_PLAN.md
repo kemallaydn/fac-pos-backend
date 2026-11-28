@@ -1,12 +1,20 @@
 # FAC POS Backend implementation plan
 
-- [ ] POS-INT-007: Cross-repo status and release checkpoint (2026-11-28).
-   Shared exact-head PR/CI gate matrix, backend verified 453-test code baseline, Mac runner and Maven DNS blockers, Android process-death/staging/physical hardware gates are documented in [docs/POS_INT_007_CROSS_REPO_CHECKPOINT.md](docs/POS_INT_007_CROSS_REPO_CHECKPOINT.md). Documentation-only; no runtime flags, endpoints, payment, banking, fiscal, settlement, production release or certification changed. Mobile #63–#66 remain open at snapshot; require successful head checks before merge. Backend #88 and #89 are merged; no backend open PR.
+## Verified integration checkpoint (2026-11-28)
 
+- [x] **POS-INT-007 cross-repo coordination snapshot:** backend pre-docs `main` `1ccf4cca19dfab5dc43220e330cab721bf971129`, [exact-main Verify 46138347504](https://github.com/kemallaydn/fac-pos-backend/actions/runs/46138347504) **SUCCESS**; mobile pre-docs `main` `06f75bf8402000f73fe3b1eb104466a08926967f`, [source 46152065517](https://github.com/kemallaydn/fac-pos-mobile/actions/runs/46152065517) and [JS/HTTPS 46152065497](https://github.com/kemallaydn/fac-pos-mobile/actions/runs/46152065497) **SUCCESS**. Both repos had **zero open PRs before docs synchronization**. Documentation-only, not production approval.
+- [x] **POS-INT-006 / POS-BE-063:** backend [#88](https://github.com/kemallaydn/fac-pos-backend/pull/88) and documentation [#89](https://github.com/kemallaydn/fac-pos-backend/pull/89) merged. Inclusive 453-test Java25/PostgreSQL source baseline verified on `02bdde23ac9588db4f9744fb5c833de6282e535b` in [run 45787548525](https://github.com/kemallaydn/fac-pos-backend/actions/runs/45787548525). Current backend main has a separately **successful workflow**, but don't transfer the old test count to that run without inspecting its job evidence.
+- [x] **Mobile integration dependencies:** #63 HTTPS SAMPLE contract, #66 release guard, #69 read-only day-close and #70 Android instrumentation source merged; #64/#65 replaced and closed unmerged. Strict TLS sample tests pass. Source code integration is not provider/financial/staging validation.
 
-- [ ] POS-INT-006: Documentation-only verification checkpoint prepared for merged PR #88/main `02bdde23ac9588db4f9744fb5c833de6282e535b` and successful exact-main run 45787548525. Records the 108-test unit stage and inclusive 453-test Java/PostgreSQL suite, while preserving dormant runtime boundaries. This checkpoint describes the verified code baseline; its documentation PR is reviewed separately and changes no runtime source. Historical entries below retain their original authoring state; source/CI-pending claims for code already in the verified baseline are superseded by the linked evidence, while staging/provider/release gates remain open.
+## Still-open acceptance and authorization
 
-- [x] POS-BE-063: Internal verified-token coordinator and atomic decision-proof revalidation merged in PR #88; raw-identity decision API removed. Exact-main [run 45787548525](https://github.com/kemallaydn/fac-pos-backend/actions/runs/45787548525) passed at `02bdde23ac9588db4f9744fb5c833de6282e535b` (453 tests, zero failures/errors/skips, including six coordinator tests and the PostgreSQL decision-proof cases). This completes internal source/CI work only. Public decision admission, independent reauthentication/revocation policy, production grants, live provider evidence and financial/case/device release remain OPEN.
+- [ ] Publish and verify approved live staging endpoints/CA chains and run end-to-end authenticated backend/mobile interactions with scoped provisioned identities.
+- [ ] Run isolated Android emulator process-death tests and physical POS device/vendor/printer/scanner acceptance.
+- [ ] Independently approve provider SDK, PSP/banking/fiscal evidence, financial decision admission, reauthentication and case/financial release, before any real payment or production release.
+
+## Earlier backend module tasks (historical authoring state or separate acceptance requirements)
+
+The task notes below retain original authoring context, including old `CI pending` snapshots. The verified main checkpoint above supersedes those snapshots; it does **not** complete production or external certification gates.
 
 - [ ] POS-BE-062: Internal dual-session admission and revocation recheck staged; active-session verifier implemented using published v1.0.0 ports; independent token verifier implemented; safe orchestration and atomic decision integration remain OPEN. No public decision endpoint or release. CI pending.
 

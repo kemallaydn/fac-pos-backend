@@ -1,32 +1,37 @@
 # POS-INT-007 | Cross-repository verification and release blockers
 
-Snapshot: 2026-11-28 (GitHub API). This record is a shared coordination snapshot, NOT a release certificate. Source of truth for execution is exact-head GitHub Actions plus backend/mobile PROJECT_STATUS.md, IMPLEMENTATION_PLAN.md and the linked PRs. When a CI result changes, edit this record in BOTH repositories in the same coordination cycle.
+Snapshot: **2026-11-28 (Europe/Istanbul)**, GitHub API. This replaces the older queued PR table. The referenced commit SHAs are **pre-documentation-sync verified code baselines**. The documentation synchronization itself is not certification or proof of additional execution. Keep the same checkpoint text in both repositories.
 
-## Verified backend baseline
-- Repo: [fac-pos-backend](https://github.com/kemallaydn/fac-pos-backend).
-- PR [#88](https://github.com/kemallaydn/fac-pos-backend/pull/88) merged. Exact-main workflow [45787548525](https://github.com/kemallaydn/fac-pos-backend/actions/runs/45787548525) succeeded on code baseline `02bdde23ac9588db4f9744fb5c833de6282e535b`: 453 Java 25/PostgreSQL Testcontainers tests with zero errors/failures/skips (including the 108-test pre-Docker unit stage; do NOT add the counts).
-- Documentation-only PR [#89](https://github.com/kemallaydn/fac-pos-backend/pull/89) merged; latest observed backend main `a11e07fcf9d52a32c3f845b8e82086573b1c424b`. The successful verification belongs to the stated code baseline; do not imply that later documentation commits have been separately tested.
-- Backend has 0 OPEN PRs at snapshot. Internal independent-session HOLD review coordinator is dormant. No public financial decision endpoint, authenticated independent reauthentication policy, provider evidence, production grants, financial release, case closure or device release is approved by this checkpoint.
+## Verified repository baselines
 
-## Mobile PR queue and strict dependencies
-| PR | Head at snapshot | Required gate / disposition |
+| Repository | Observed `main` before docs update | Exact-main CI | Open PRs before docs update |
+| --- | --- | --- | --- |
+| [fac-pos-mobile](https://github.com/kemallaydn/fac-pos-mobile) | `06f75bf8402000f73fe3b1eb104466a08926967f` | [Source contracts 46152065517](https://github.com/kemallaydn/fac-pos-mobile/actions/runs/46152065517) **SUCCESS**; [JS/TypeScript/ESLint/Jest/SAMPLE HTTPS 46152065497](https://github.com/kemallaydn/fac-pos-mobile/actions/runs/46152065497) **SUCCESS** | **0** |
+| [fac-pos-backend](https://github.com/kemallaydn/fac-pos-backend) | `1ccf4cca19dfab5dc43220e330cab721bf971129` | [FAC POS Backend Verify 46138347504](https://github.com/kemallaydn/fac-pos-backend/actions/runs/46138347504) **SUCCESS** | **0** |
+
+A prior backend code baseline `02bdde23ac9588db4f9744fb5c833de6282e535b` passed [run 45787548525](https://github.com/kemallaydn/fac-pos-backend/actions/runs/45787548525), including 453 Java 25/PostgreSQL Testcontainers tests (which already include the 108-test unit stage). Do not transfer that exact test count to another commit without its own job evidence.
+
+## Resolved mobile integration PRs
+
+| Change | GitHub disposition | Verified gate/limitation |
 | --- | --- | --- |
-| [#63 HTTPS recovery](https://github.com/kemallaydn/fac-pos-mobile/pull/63) | `397503bed2ffa58cf99b0f7d1136c774d91828f6` | Base main; source contracts SUCCESS [46017629606](https://github.com/kemallaydn/fac-pos-mobile/actions/runs/46017629606); exact-head JavaScript/TLS workflow [46017629725](https://github.com/kemallaydn/fac-pos-mobile/actions/runs/46017629725) QUEUED. Must PASS before merge. |
-| [#64 day-close review](https://github.com/kemallaydn/fac-pos-mobile/pull/64) | `82fc0af48dc8c6eaa52d98893a645b5723738235` | Stacked on #63; exact-head JS [46018678796](https://github.com/kemallaydn/fac-pos-mobile/actions/runs/46018678796) FAILED in local SAMPLE TLS integration (9/10 child cases failed with `SAMPLE_TLS_PREFLIGHT_DEPTH_ZERO_SELF_SIGNED_CERT`); TypeScript, ESLint and Jest steps PASS. Source [46018678775](https://github.com/kemallaydn/fac-pos-mobile/actions/runs/46018678775) SUCCESS. Requires real TLS trust-chain diagnosis/fix and new exact-head PASS; do NOT suppress validation or bypass certificates. Read-only review is not settlement/closure. |
-| [#65 native SQLite recovery](https://github.com/kemallaydn/fac-pos-mobile/pull/65) | `5add6d028606d4c1fb34e4056b7bd6a9f3cb7882` | Stacked on #64; source SUCCESS [46018705391](https://github.com/kemallaydn/fac-pos-mobile/actions/runs/46018705391), JS [46018705403](https://github.com/kemallaydn/fac-pos-mobile/actions/runs/46018705403) QUEUED and Android [46018705422](https://github.com/kemallaydn/fac-pos-mobile/actions/runs/46018705422) attempt 2 COMPLETED SUCCESS: native compile, lint, debug APK build, package/signature/ABI script and APK/report artifact upload steps successful in job 140952915949. First attempt failed without available diagnostic job logs: do not label it a code compilation error. Actual opt-in emulator process-death instrumentation NOT RUN; Android build success is NOT instrumented process-death evidence. |
-| [#66 release guard](https://github.com/kemallaydn/fac-pos-mobile/pull/66) | `8ca82c277035ac21670f779ab2ea5efeb16bc227` | Independent base main; source [46019024405](https://github.com/kemallaydn/fac-pos-mobile/actions/runs/46019024405) SUCCESS, JS [46019024194](https://github.com/kemallaydn/fac-pos-mobile/actions/runs/46019024194), Android [46019024345](https://github.com/kemallaydn/fac-pos-mobile/actions/runs/46019024345) IN_PROGRESS. No release APK may be claimed. |
+| [#63 POS-INT-005 HTTPS recovery](https://github.com/kemallaydn/fac-pos-mobile/pull/63) | **MERGED** `06f75bf8402000f73fe3b1eb104466a08926967f` | [Exact-head JS/HTTPS 46151888661](https://github.com/kemallaydn/fac-pos-mobile/actions/runs/46151888661) and [source 46151888707](https://github.com/kemallaydn/fac-pos-mobile/actions/runs/46151888707) SUCCESS; **10/10 trusted SAMPLE TLS** and **1/1 untrusted peer rejected**, 188/188 Jest. Ephemeral exact-leaf trust is **not** real staging CA verification. |
+| [#66 Android release guard](https://github.com/kemallaydn/fac-pos-mobile/pull/66) | **MERGED** `8fc47f2726f4e544519afc9c0ee3a87ce63bbcec` | Release variant disabled, production signing and device/provider approvals remain separate. |
+| [#69 POS-MOB-054 read-only day close](https://github.com/kemallaydn/fac-pos-mobile/pull/69) | **MERGED** `44804ba402246a1e6edc844b4c7da6c70f67c871` | [JS 46146478150](https://github.com/kemallaydn/fac-pos-mobile/actions/runs/46146478150) and [source 46146478132](https://github.com/kemallaydn/fac-pos-mobile/actions/runs/46146478132) SUCCESS. No fiscal close/settlement. |
+| [#70 POS-MOB-053 native SQLite instrumentation](https://github.com/kemallaydn/fac-pos-mobile/pull/70) | **MERGED** `216b163f82a8d8d39b156232759eebbef175ec94` | [Exact-head Android build/lint/APK 46146524167](https://github.com/kemallaydn/fac-pos-mobile/actions/runs/46146524167) SUCCESS, and [post-merge main Android 46148431897](https://github.com/kemallaydn/fac-pos-mobile/actions/runs/46148431897) SUCCESS. **Manual emulator instrumentation NOT RUN.** |
+| [#64](https://github.com/kemallaydn/fac-pos-mobile/pull/64), [#65](https://github.com/kemallaydn/fac-pos-mobile/pull/65) | **CLOSED UNMERGED** | Their feature/test files were delivered by #69 and #70; do not merge old stacked ancestors. |
 
-All statuses are snapshots, not continuous monitoring. Re-fetch live checks before merging; use expected head SHA and check the base changed after each merge. The order of stacked integration is #63 then #64 then #65, retargeting the next PR to main only after its parent is merged. #66 is independent but must be revalidated against the new main when applicable. Do not merge any PR with a queued, failed, missing or unverified required check.
+[Issue #68 (Mac local HTTPS TLS)](https://github.com/kemallaydn/fac-pos-mobile/issues/68) is **closed**. The CI gate now requires a strict real local HTTPS handshake with an ephemeral **exact public leaf certificate** pinned only within its trusted test process, and a separate untrusted process that rejects the same peer. TLS verification is not disabled. This demonstrates the SAMPLE transport/contract, **not** live CA chain trust.
 
-## Infrastructure and release blockers
-1. Self-hosted macOS ARM64 `fac-pos-mobile` runner queue, Node 24 runtime availability, disk and network/DNS/HTTPS access to Maven Central (`repo.maven.apache.org`). Check runner host/Actions job logs and the relevant exact-head workflow. A prior `UnknownHostException` is infrastructure evidence, not a native compilation PASS or conclusive source failure.
-2. Verify the trusted local SAMPLE HTTPS integration with TLS verification, not only source-contract PASS. Separate staging E2E requires provisioned credentials, scoped merchant/store/terminal and real HTTPS deployment. Never use production credentials in PR jobs.
-3. Run opt-in Android instrumentation on an isolated emulator (real process-kill and durable journal restoration), then user-led physical POS hardware acceptance. Device, printer, fiscal and banking provider SDK/certification and approved API/amount/tax contracts remain unverified.
-4. Keep production financial mutations/HOLD submission default-OFF, do not generate a production release or enable banking, fiscal, settlement, stock movement, case closure or refund dispatch based on source tests.
-5. The two repo documents are tracking artifacts. A documentation merge is not itself evidence of successful native, staging, emulator, financial or hardware execution.
+## Unfinished acceptance and production blockers
 
-## Next integration actions
-- Unblock the self-hosted runner and obtain successful exact-head JS/TLS/source/native checks.
-- Merge #63 -> #64 -> #65 only once each required gate is green, and independently merge #66 only once its gates and updated main compatibility are green.
-- After each merge, record exact main SHA, date, workflow run/job IDs, artifact availability and unresolved external gates in BOTH repos.
-- Keep implementation-plan task state divided into code merged, CI verified, staging verified, hardware verified, external approval, and production release. Never convert the historical backlog to completed merely because its source is on main.
+1. Obtain a real staging deployment and provisioned, scoped sessions. Run backend/mobile authenticated HTTPS E2E with actual staging CA validation; no PR SAMPLE token or fake service is staging evidence.
+2. Run [manual Android emulator SQLite recovery/process-death instrumentation](https://github.com/kemallaydn/fac-pos-mobile/blob/main/docs/POS_MOB_053_ANDROID_RECOVERY_TESTS.md), then user-led physical-device scanner/printer/terminal testing. A compiled debug APK is not emulator or hardware acceptance.
+3. Approve and independently test real provider/bank/PSP SDK binding, amounts, tax/fiscal/receipts, confirmed financial evidence and terminal authorization before any production financial actions.
+4. Keep default-off HOLD submission and Android release variants disabled; no financial/case release, automatic uncertain POST retry, payment/fiscal activation or signed production release is approved by this checkpoint.
+5. Treat prior PR/CI queues and authoring-time `PENDING` notes as historical. Re-fetch exact-head required CI for any future source change; a documentation-only merge does not revalidate physical/native/staging behavior.
+
+## Next actions
+
+- Complete staging, opt-in emulator, and hardware acceptance independently; record actual run IDs, artifact provenance and outcomes rather than inferring success.
+- Keep backend and mobile checkpoint documents matched; update the main SHA references only after separately verifying each new code baseline.
