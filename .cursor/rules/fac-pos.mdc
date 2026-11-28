@@ -1,0 +1,11 @@
+---
+description: FAC POS mandatory repository handoff, workflow, safety and recovery
+alwaysApply: true
+---
+
+# FAC POS agent bootstrap
+
+**First read (full contents):** `AGENTS.md`, `AI_HANDOFF.md`, `SESSION_STATE.md`, `docs/agent/SESSION_PROTOCOL.md`. Verify live main SHA, issues, PRs and exact-head CI of this and counterpart repo. Treat dated project status as historical.
+
+**START:** create + commit a new record under `docs/agent/sessions/` using `SESSION_TEMPLATE.md`. **DURING:** persist checkpoints when code, CI or blockers change. **END/PAUSE:** commit final result, tests, PR/merge SHA and next 1–3 steps, and leave PR/Issue comment. Read-only legacy reference and default-off finance/device gates cannot be bypassed.
+
