@@ -1,5 +1,9 @@
 # FAC POS Backend implementation plan
 
+- [ ] POS-INT-007: Cross-repo status and release checkpoint (2026-11-28).
+   Shared exact-head PR/CI gate matrix, backend verified 453-test code baseline, Mac runner and Maven DNS blockers, Android process-death/staging/physical hardware gates are documented in [docs/POS_INT_007_CROSS_REPO_CHECKPOINT.md](docs/POS_INT_007_CROSS_REPO_CHECKPOINT.md). Documentation-only; no runtime flags, endpoints, payment, banking, fiscal, settlement, production release or certification changed. Mobile #63–#66 remain open at snapshot; require successful head checks before merge. Backend #88 and #89 are merged; no backend open PR.
+
+
 - [ ] POS-INT-006: Documentation-only verification checkpoint prepared for merged PR #88/main `02bdde23ac9588db4f9744fb5c833de6282e535b` and successful exact-main run 45787548525. Records the 108-test unit stage and inclusive 453-test Java/PostgreSQL suite, while preserving dormant runtime boundaries. This checkpoint describes the verified code baseline; its documentation PR is reviewed separately and changes no runtime source. Historical entries below retain their original authoring state; source/CI-pending claims for code already in the verified baseline are superseded by the linked evidence, while staging/provider/release gates remain open.
 
 - [x] POS-BE-063: Internal verified-token coordinator and atomic decision-proof revalidation merged in PR #88; raw-identity decision API removed. Exact-main [run 45787548525](https://github.com/kemallaydn/fac-pos-backend/actions/runs/45787548525) passed at `02bdde23ac9588db4f9744fb5c833de6282e535b` (453 tests, zero failures/errors/skips, including six coordinator tests and the PostgreSQL decision-proof cases). This completes internal source/CI work only. Public decision admission, independent reauthentication/revocation policy, production grants, live provider evidence and financial/case/device release remain OPEN.
