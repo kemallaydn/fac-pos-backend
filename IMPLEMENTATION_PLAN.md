@@ -1,3 +1,7 @@
+## POS-PRICE-003 canonical minor-unit formatting (2026-11-28)
+
+- [ ] [Issue #157](https://github.com/kemallaydn/fac-pos-backend/issues/157) pure exact integer-to-decimal display conversion with explicit currency scale, 0–3 digits and roundtrip tests; stacked after #156 and must retarget `main` and pass exact-head Java 25/PostgreSQL CI before merge. Source distinction: old JS floating conversions are not price authority. LEG-033/034/035/036 still OPEN; no payment readiness claimed.
+
 ## POS-PRICE-002 canonical decimal to minor units (2026-11-28)
 
 - [ ] [Issue #155](https://github.com/kemallaydn/fac-pos-backend/issues/155): pure exact decimal-text conversion with explicit currency/minor-digit policy and fail-closed input validation. Tests and [contract](docs/POS_PRICE_002_EXACT_MINOR_UNIT_BOUNDARY.md) in implementation PR; exact-head Java 25/PostgreSQL CI required. `LEG-033/034/035/036` provider, authoritative price/stock/tax and signed quote gates remain OPEN. No payment or fiscal enablement.
