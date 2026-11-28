@@ -72,3 +72,9 @@ The starter remains unchanged. A POS-local CurrentPosIdentity adapter accepts on
 - PR #9: fail-closed response status interpretation for LOGIN/PMS/TMS/PAYMENT_START/PAYMENT_STATUS with explicit UNKNOWN for unrecognized codes and synthesized TMS fallback.
 - PR #10: `catalog.adapter.LegacyPmsCatalogMapper` distinguishes FOUND, synthetic NOT_FOUND and UNKNOWN, because the old client can generate a SUCCESSFUL response with null item barcode/code.
 - Only observed product identifiers and description are normalized. Currency, VAT, inventory and pricing units remain unverified; no provider request or public catalog API was implemented.
+
+## POS-INT-008 | New AI execution and backend-mobile handoff
+
+See [AI_HANDOFF.md](AI_HANDOFF.md) and [docs/POS_BACKEND_DELIVERY_PLAYBOOK.md](docs/POS_BACKEND_DELIVERY_PLAYBOOK.md) for the practical issue-driven server development/CI/acceptance algorithm, cross-repository API handoff and market-first modern POS UI relationship. The mobile [architecture evolution plan](https://github.com/kemallaydn/fac-pos-mobile/blob/main/docs/architecture/MOBILE_ARCHITECTURE_EVOLUTION.md) clarifies that target libraries/folders are **proposals**, not shipping implementations.
+
+Some sections above describe **dated historical snapshots** (including early identity integration notes); always inspect current code/config, actual feature flags, head SHAs and test evidence. Source models, exact arithmetic and passing CI do NOT prove provider price/stock/tax authority, fiscal approval or working hardware. The fundamental approved modular-monolith, identity isolation, authorization, Flyway and fail-closed payment rules remain unchanged.
