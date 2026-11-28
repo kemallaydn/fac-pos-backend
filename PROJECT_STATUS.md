@@ -1,7 +1,7 @@
 ## POS-PRICE-003: canonical display text from exact minor units (2026-11-28)
 
 - [Issue #157](https://github.com/kemallaydn/fac-pos-backend/issues/157) adds a pure proposed `CanonicalMinorUnitText.format(long, CurrencyUnit)`. It renders **only nonnegative** long integer minor-unit values as exact canonical ASCII major-unit decimal text, with explicit 0–3 fractional digits and no floating-point, inferred currency or rounding.
-- Roundtrip tests with `ExactMinorUnitAmount.parse` from dependency #156 cover 0, boundaries including `Long.MAX_VALUE`, and fail-closed negative/null cases. Documented under `docs/POS_PRICE_003_CANONICAL_MINOR_TEXT.md`; staged onto #156 and requires both exact-head CI passes and clean `main` retarget after dependency merge. No provider price, VAT, stock, bank/fiscal operation, SDK or runtime financial activation.
+- Roundtrip tests with `ExactMinorUnitAmount.parse` from dependency #156 cover 0, boundaries including `Long.MAX_VALUE`, and fail-closed negative/null cases. Documented under `docs/POS_PRICE_003_CANONICAL_MINOR_TEXT.md`; dependency #156 passed full Java 25/PostgreSQL CI and merged; this PR now targets `main` and still requires a separate green exact-head CI before merge. No provider price, VAT, stock, bank/fiscal operation, SDK or runtime financial activation.
 
 ## POS-PRICE-002: exact decimal / explicit currency scale boundary (2026-11-28)
 
