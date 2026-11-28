@@ -1,3 +1,8 @@
+## POS-PRICE-001: preserve distinct quote rows for same barcode (2026-11-28)
+
+- [Issue #153](https://github.com/kemallaydn/fac-pos-backend/issues/153): quote-level duplicate-barcode rejection was intentionally reversed after the exact-head CI exposed failing `ItemRefundLedgerTest`. Refunds legitimately distinguish rows by zero-based ordinal even when barcode, stockCode, price/quantity/tax/evidence differ. The old `Home/Small` dedup rule applies to product *lists*, not sale lines.
+- `CanonicalSaleQuote.lineReference(index)` supplies a read-only quoteId + SHA-256 digest + row ordinal + identity/evidence metadata. It preserves old canonical V1 format, row order and existing item refund semantics; tests include duplicate-barcode roundtrip, references, boundaries and whole refund suite. **A hash is not authorization**. Real price/stock/tax, provider signatures and production payment remain CLOSED. See [contract note](docs/POS_PRICE_001_CANONICAL_QUOTE_IDENTITY.md). Exact-head CI required.
+
 ## POS-CAT-002: PMS FOUND description/mobile boundary validation (2026-11-28)
 
 - [Issue #151](https://github.com/kemallaydn/fac-pos-backend/issues/151) adds fail-closed validation to `LegacyPmsCatalogMapper`: a `FOUND` item requires canonical barcode, nonblank stockCode (max 100), and nonblank description (max 300), matching Mobile `decodeCatalogIdentity`; malformed responses remain UNKNOWN. Exact old synthetic null/null barcode+stockCode stays NOT_FOUND.

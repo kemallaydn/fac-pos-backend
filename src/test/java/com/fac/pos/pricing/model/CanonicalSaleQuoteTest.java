@@ -38,6 +38,48 @@ class CanonicalSaleQuoteTest {
         assertNotEquals(one.sha256(), quote(List.of(second, first)).sha256());
     }
 
+
+    @Test
+    void preservesSameBarcodeAsDistinctQuoteLinesWithDigestBoundReferences() {
+        var secondSameBarcode = new PricedLine(first.barcode(), first.stockCode(),
+            777, 3, 800, UUID.randomUUID(), expiry);
+        var proposed = quote(List.of(first, secondSameBarcode));
+        assertEquals(2, proposed.lines().size());
+        assertEquals(first.barcode(), proposed.lines().get(0).barcode());
+        assertEquals(secondSameBarcode.barcode(), proposed.lines().get(1).barcode());
+        assertEquals(0, proposed.lineReference(0).index());
+        assertEquals(1, proposed.lineReference(1).index());
+        assertNotEquals(proposed.lineReference(0), proposed.lineReference(1));
+        assertEquals(proposed.quoteId(), proposed.lineReference(0).quoteId());
+        assertEquals(proposed.sha256(), proposed.lineReference(0).documentSha256());
+        assertEquals(first.priceEvidenceId(), proposed.lineReference(0).priceEvidenceId());
+        assertEquals(secondSameBarcode.priceEvidenceId(),
+            proposed.lineReference(1).priceEvidenceId());
+        assertNotEquals(proposed.sha256(), quote(List.of(secondSameBarcode, first)).sha256());
+        assertNotEquals(proposed.lineReference(0),
+            quote(List.of(secondSameBarcode, first)).lineReference(0));
+        assertThrows(IllegalArgumentException.class,
+            () -> proposed.lineReference(-1));
+        assertThrows(IllegalArgumentException.class,
+            () -> proposed.lineReference(2));
+    }
+
+    @Test
+    void evenIdenticalBarcodeAndLinePayloadsRemainDistinctInstancesByOrdinal() {
+        var proposed = quote(List.of(first, first));
+        assertEquals(2, proposed.lines().size());
+        assertNotEquals(proposed.lineReference(0), proposed.lineReference(1));
+        assertEquals(proposed.lineReference(0).barcode(),
+            proposed.lineReference(1).barcode());
+        assertNotEquals(proposed.lineReference(0),
+            assemble(UUID.randomUUID(), scope, draft, now, expiry,
+                policy, List.of(first, first)).lineReference(0));
+        assertEquals(2, quote(List.of(
+            new PricedLine("abc", "SKU1", 1, 1, 0, UUID.randomUUID(), expiry),
+            new PricedLine("ABC", "SKU2", 1, 1, 0, UUID.randomUUID(), expiry)
+        )).lines().size());
+    }
+
     @Test
     void contextIsExactAndValidityIsHalfOpen() {
         var q = quote(List.of(first));

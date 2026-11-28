@@ -43,4 +43,22 @@ class CanonicalQuoteDecoderTest {
         assertThrows(IllegalArgumentException.class,()->CanonicalQuoteDecoder.decode(quote.canonicalBytes(),"0".repeat(64)));
         assertThrows(IllegalArgumentException.class,()->CanonicalQuoteDecoder.decode(new byte[262145],quote.sha256()));
     }
+    @Test
+    void duplicateBarcodeLinesRoundTripWithDistinctOrdinalsAndAmounts() {
+        var first = quote.lines().getFirst();
+        var second = new PricedLine(first.barcode(), first.stockCode(), 200, 1, 0,
+            UUID.randomUUID(), at.plusSeconds(90));
+        var two = assemble(UUID.randomUUID(), quote.scope(), quote.draft(),
+            at, at.plusSeconds(60), quote.policy(), List.of(first, second));
+        var decoded = CanonicalQuoteDecoder.decode(two.canonicalBytes(), two.sha256());
+
+        assertEquals(List.of(first, second), decoded.lines());
+        assertEquals(two.calculated().total(), decoded.calculated().total());
+        assertEquals(two.lineReference(0), decoded.lineReference(0));
+        assertEquals(two.lineReference(1), decoded.lineReference(1));
+        assertNotEquals(decoded.lineReference(0), decoded.lineReference(1));
+        assertEquals(first.barcode(), decoded.lineReference(1).barcode());
+        assertArrayEquals(two.canonicalBytes(), decoded.canonicalBytes());
+    }
+
 }

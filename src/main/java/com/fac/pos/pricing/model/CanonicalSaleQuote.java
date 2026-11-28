@@ -49,6 +49,25 @@ public final class CanonicalSaleQuote {
         }
     }
 
+    /**
+     * A line identity is scoped to the full immutable quote document AND its
+     * zero-based ordinal. Barcode alone cannot identify a refund/sale row.
+     * This reference is local metadata, NOT proof of provider authenticity.
+     */
+    public record LineReference(UUID quoteId, String documentSha256, int index,
+            String barcode, String stockCode, UUID priceEvidenceId) {
+        public LineReference {
+            Objects.requireNonNull(quoteId);
+            Objects.requireNonNull(documentSha256);
+            Objects.requireNonNull(barcode);
+            Objects.requireNonNull(stockCode);
+            Objects.requireNonNull(priceEvidenceId);
+            if (index < 0 || !documentSha256.matches("[0-9a-f]{64}")) {
+                throw new IllegalArgumentException("Invalid proposed quote line reference");
+            }
+        }
+    }
+
     private final UUID quoteId;
     private final Scope scope;
     private final DraftRef draft;
@@ -71,6 +90,9 @@ public final class CanonicalSaleQuote {
         if (!expiresAt.isAfter(issuedAt) || this.lines.isEmpty() || this.lines.size() > 500) {
             throw new IllegalArgumentException("Invalid proposed quote validity or size");
         }
+        // Quote rows are ordered *line instances*, not a map keyed by barcode.
+        // Different discounts, price/tax conditions and refund allocations may
+        // legitimately use the same exact product barcode on distinct rows.
         for (var line : this.lines) {
             if (line.priceValidUntil().isBefore(expiresAt)) {
                 throw new IllegalArgumentException("Quote exceeds price evidence validity");
@@ -101,6 +123,19 @@ public final class CanonicalSaleQuote {
     public List<PricedLine> lines() { return lines; }
     public QuoteAmountCalculator.Quote calculated() { return calculated; }
     public String sha256() { return digest; }
+
+    /**
+     * Resolve a stable, read-only ordinal in this quote. Same-barcode lines
+     * remain distinct. The hash identifies content but is NOT a signature.
+     */
+    public LineReference lineReference(int index) {
+        if (index < 0 || index >= lines.size()) {
+            throw new IllegalArgumentException("Quote line index out of range");
+        }
+        var line = lines.get(index);
+        return new LineReference(quoteId, digest, index,
+            line.barcode(), line.stockCode(), line.priceEvidenceId());
+    }
 
     /**
      * Structural guard only. Recheck actual authorization, price, stock,

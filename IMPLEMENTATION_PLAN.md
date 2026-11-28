@@ -1,3 +1,7 @@
+## POS-PRICE-001 line identity distinct from barcode (2026-11-28)
+
+- [ ] [Issue #153](https://github.com/kemallaydn/fac-pos-backend/issues/153): preserve legitimate same-barcode quote rows as separate price/tax/refund line instances, expose quote digest + ordinal line references. First source assumption (Home catalog `uniqBy`) was disproven for sale lines by ItemRefundLedger CI; tests now protect the intended refund model rather than suppressing it. Full exact-head Java 25/PostgreSQL CI still required. LEG-033/034/035/036 remain OPEN; no financial activation.
+
 ## POS-CAT-002 safe catalog identity parity (2026-11-28)
 
 - [ ] [Issue #151](https://github.com/kemallaydn/fac-pos-backend/issues/151): tighten legacy PMS `FOUND` identity so all fields meet the existing Mobile API decoder; exact-head Java 25 and PostgreSQL CI required. No real PMS category/price/stock API, bank terminal or financial release. LEG-011 broader source-provider parity remains OPEN.
