@@ -6,8 +6,8 @@
 | Repo | `kemallaydn/fac-pos-backend` |
 | Agent | ChatGPT GitHub connector |
 | Started UTC | `2026-11-28T18:57:28Z` |
-| Last checkpoint UTC | `2026-11-28T18:57:28Z` |
-| State | **IN_PROGRESS** |
+| Last checkpoint UTC | `2026-11-28T18:59:30Z` |
+| State | **PAUSED_CI** |
 | Branch | `docs/pos-int-009-agent-session-resume` |
 | Last committed work at this checkpoint | `1104914cf31e7ecd2fa4cc945d6f272a836a72bd` |
 | Main baseline | `5555ef34f693332387904c2285a25181c5c72e5c` |
@@ -34,3 +34,13 @@ Make agent startup **discoverable** from root and tool-specific project instruct
 2. Create docs PR and wait for **exact-head CI**, merge only on success.
 3. Update this file / PR comment with final branch, test, blocker and continuation actions.
 
+## PAUSE CHECKPOINT — 2026-11-28T18:59:30Z
+
+- **State:** PAUSED_CI (pending required exact-head PR workflows; no merge yet at this checkpoint).
+- **PR:** https://github.com/kemallaydn/fac-pos-backend/pull/168; companion: https://github.com/kemallaydn/fac-pos-mobile/pull/184.
+- **Source delivered:** root AGENTS/README/AI_HANDOFF/PROJECT_STATUS discovery, per-tool Claude/Gemini/Copilot/Cursor pointers, root SESSION_STATE snapshot, mandatory SESSION_PROTOCOL, SESSION_TEMPLATE, this session checkpoint and GitHub PR template. **Docs only**.
+- **Verification:** GitHub file writes and PR creation succeeded. Full PR checks **NOT YET VERIFIED** at this checkpoint. Staging, devices and providers **NOT RUN**, no financial/SDK flags touched.
+- **Next 1:** Fetch PR #168 latest HEAD and required GitHub Actions run IDs; verify all completed SUCCESS on same SHA.
+- **Next 2:** Review changed paths and file diff for docs-only scope, then squash with expected head SHA if all gates pass.
+- **Next 3:** Post exact merged SHA/CI or still-pending blocker in PR conversation, and include link in next-agent user handoff. Never infer source/device certification from docs CI.
+- **Persistence:** This checkpoint is committed to the working branch. Final PR conversation comment is the durable channel if this branch is merged/deleted.
