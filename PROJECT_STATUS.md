@@ -1,5 +1,9 @@
 # FAC POS Backend | Project status
 
+## POS-INT-007: Cross-repo status and release checkpoint (2026-11-28)
+- Shared exact-head PR/CI gate matrix, backend verified 453-test code baseline, Mac runner and Maven DNS blockers, Android process-death/staging/physical hardware gates are documented in [docs/POS_INT_007_CROSS_REPO_CHECKPOINT.md](docs/POS_INT_007_CROSS_REPO_CHECKPOINT.md). Documentation-only; no runtime flags, endpoints, payment, banking, fiscal, settlement, production release or certification changed. Mobile #63–#66 remain open at snapshot; require successful head checks before merge. Backend #88 and #89 are merged; no backend open PR.
+
+
 ## POS-INT-006: Verified backend integration checkpoint (2026-11-26)
 
 - [POS-BE-063 / PR #88](https://github.com/kemallaydn/fac-pos-backend/pull/88) merged on 2026-11-26 at 11:57:14 Europe/Istanbul (08:57:14 UTC). Feature head `e0ea05a5e508b18014369d2f3b82ddcb07d5a884` is integrated at main commit `02bdde23ac9588db4f9744fb5c833de6282e535b`.
