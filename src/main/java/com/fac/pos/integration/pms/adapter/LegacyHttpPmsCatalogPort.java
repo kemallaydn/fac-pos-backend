@@ -17,9 +17,16 @@ public final class LegacyHttpPmsCatalogPort implements PmsCatalogPort {
     private final URI endpoint;
     private final String authorization;
     private final PmsJsonTransport transport;
+    private final PmsReadOnlyRequestGate admission;
     private final LegacyPmsCatalogMapper mapper = new LegacyPmsCatalogMapper();
 
     public LegacyHttpPmsCatalogPort(String baseUrl, String authorization, PmsJsonTransport transport) {
+        this(baseUrl, authorization, transport, new PmsReadOnlyRequestGate());
+    }
+
+    /** Package-visible gate seam for deterministic source admission tests. */
+    LegacyHttpPmsCatalogPort(String baseUrl, String authorization, PmsJsonTransport transport,
+            PmsReadOnlyRequestGate admission) {
         if (baseUrl == null || baseUrl.isBlank()) {
             throw new IllegalArgumentException("PMS base URL is required");
         }
@@ -41,6 +48,7 @@ public final class LegacyHttpPmsCatalogPort implements PmsCatalogPort {
         }
         this.authorization = authorization;
         this.transport = Objects.requireNonNull(transport);
+        this.admission = Objects.requireNonNull(admission);
     }
 
     @Override
@@ -56,7 +64,11 @@ public final class LegacyHttpPmsCatalogPort implements PmsCatalogPort {
             "providerId", request.providerId()
         );
         var body = Map.of("requestHeader", header, "barcode", request.barcode());
-        try {
+        // Gate only the approved read-only identity lookup, not PSP/TMS or
+        // financial POST. Always release the in-flight permit (even on error).
+        // A saturated source is UNKNOWN, never proof of a missing product.
+        try (var permit = admission.tryAcquire()) {
+            if (permit == null) return CatalogLookupResult.unknown();
             return mapper.map(transport.post(endpoint, authorization, body));
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
