@@ -46,6 +46,9 @@ class SaleIdempotencyServiceTest {
     private SaleIdempotencyKey stored(UUID storedStore, UUID storedTerminal, String digest) {
         SaleIdempotencyKey row = mock(SaleIdempotencyKey.class);
         when(row.getId()).thenReturn(reservationId);
+        when(row.getMerchantId()).thenReturn(merchant);
+        when(row.getClientTransactionId()).thenReturn(transaction);
+        when(row.getCreatedByUserId()).thenReturn(user);
         when(row.getStoreId()).thenReturn(storedStore);
         when(row.getTerminalId()).thenReturn(storedTerminal);
         when(row.getPayloadSha256()).thenReturn(digest);
@@ -53,15 +56,22 @@ class SaleIdempotencyServiceTest {
         return row;
     }
 
-    private void existingRow(UUID rowStore, UUID rowTerminal, String digest, int inserted) {
+    private SaleIdempotencyKey existingRow(UUID rowStore, UUID rowTerminal, String digest,
+            int inserted) {
+        return existingRow(rowStore, rowTerminal, digest, inserted, user);
+    }
+
+    private SaleIdempotencyKey existingRow(UUID rowStore, UUID rowTerminal, String digest,
+            int inserted, UUID requestingActor) {
         when(keys.insertIfAbsent(any(UUID.class), eq(merchant), eq(store), eq(terminal),
-                eq(transaction), eq(DIGEST), eq(user), eq(fixedClock.instant())))
+                eq(transaction), eq(DIGEST), eq(requestingActor), eq(fixedClock.instant())))
             .thenReturn(inserted);
         // Construct nested mock BEFORE starting Mockito's outer stubbing.
         // Mockito cannot start a new when(...) inside thenReturn(...).
         SaleIdempotencyKey existing = stored(rowStore, rowTerminal, digest);
         when(keys.findByMerchantIdAndClientTransactionId(merchant, transaction))
             .thenReturn(Optional.of(existing));
+        return existing;
     }
 
     @Test
@@ -104,6 +114,65 @@ class SaleIdempotencyServiceTest {
         existingRow(UUID.randomUUID(), terminal, DIGEST, 0);
         assertThrows(SaleIdempotencyConflictException.class, () ->
             service.reserve("verified-user", merchant, store, terminal, transaction, DIGEST));
+    }
+
+    @Test
+    void otherAuthorizedCashierCannotAdoptMatchingTransactionAtSameStoreAndTerminal() {
+        UUID otherActor = UUID.randomUUID();
+        existingRow(store, terminal, DIGEST, 0, otherActor);
+        when(authorization.requireActiveTerminalForSale(
+            "verified-user", merchant, store, terminal))
+            .thenReturn(new PosAuthorizationService.AuthorizedStore(
+                otherActor, merchant, store, MerchantRole.CASHIER));
+
+        var conflict = assertThrows(SaleIdempotencyConflictException.class, () ->
+            service.reserve("verified-user", merchant, store, terminal, transaction, DIGEST));
+        // Generic error must not reveal the original actor's identity.
+        assertFalse(conflict.getMessage().contains(user.toString()));
+        assertFalse(conflict.getMessage().contains(otherActor.toString()));
+        assertFalse(conflict.getMessage().contains(DIGEST));
+        verify(keys).insertIfAbsent(any(UUID.class), eq(merchant), eq(store), eq(terminal),
+            eq(transaction), eq(DIGEST), eq(otherActor), eq(fixedClock.instant()));
+        verify(keys, never()).save(any());
+    }
+
+    @Test
+    void inconsistentPersistedIdentityOrMissingOwnerNeverReturnsReservation() {
+        SaleIdempotencyKey row = existingRow(store, terminal, DIGEST, 0);
+        when(row.getMerchantId()).thenReturn(UUID.randomUUID());
+        assertThrows(SaleIdempotencyConflictException.class, () ->
+            service.reserve("verified-user", merchant, store, terminal, transaction, DIGEST));
+
+        when(row.getMerchantId()).thenReturn(merchant);
+        when(row.getClientTransactionId()).thenReturn(UUID.randomUUID());
+        assertThrows(SaleIdempotencyConflictException.class, () ->
+            service.reserve("verified-user", merchant, store, terminal, transaction, DIGEST));
+
+        when(row.getClientTransactionId()).thenReturn(transaction);
+        when(row.getCreatedByUserId()).thenReturn(null);
+        assertThrows(SaleIdempotencyConflictException.class, () ->
+            service.reserve("verified-user", merchant, store, terminal, transaction, DIGEST));
+
+        when(row.getCreatedByUserId()).thenReturn(user);
+        when(row.getState()).thenReturn(null);
+        assertThrows(SaleIdempotencyConflictException.class, () ->
+            service.reserve("verified-user", merchant, store, terminal, transaction, DIGEST));
+
+        when(row.getState()).thenReturn(SaleReservationState.RESERVED);
+        when(row.getId()).thenReturn(null);
+        assertThrows(SaleIdempotencyConflictException.class, () ->
+            service.reserve("verified-user", merchant, store, terminal, transaction, DIGEST));
+        verify(keys, never()).save(any());
+    }
+
+    @Test
+    void newlyInsertedRowCannotBeReturnedWithSomeoneElsesActor() {
+        UUID otherActor = UUID.randomUUID();
+        SaleIdempotencyKey row = existingRow(store, terminal, DIGEST, 1);
+        when(row.getCreatedByUserId()).thenReturn(otherActor);
+        assertThrows(SaleIdempotencyConflictException.class, () ->
+            service.reserve("verified-user", merchant, store, terminal, transaction, DIGEST));
+        verify(keys, never()).save(any());
     }
 
     @Test

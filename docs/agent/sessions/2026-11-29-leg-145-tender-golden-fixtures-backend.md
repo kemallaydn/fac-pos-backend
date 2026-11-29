@@ -42,3 +42,10 @@
 - Local Maven/Postgres/Java tests NOT RUN. Runner CI needs exact current HEAD FAC POS Backend Verify completed SUCCESS. Backend #171 remains separate, with run #46266193201 not yet completed at last checkpoint.
 - No production code, provider SDK, financial data, tokens, mobile API or native code changed. Physical PSP/TMS/fiscal, real card/terminal, sanitized signed provider fixture and staging/security NOT RUN; #147 remains OPEN.
 - NEXT open Refs #147 PR; verify HEAD, CI and mergeability; repair if failed and rerun on new SHA. Only squash if last-head CI SUCCESS.
+
+
+## Merge resolution checkpoint | 2026-11-29T13:37:28.791Z | IN_PROGRESS
+
+- Concurrent LEG-141 PR #171 merged into backend main `2fdae10f77fd6eab67859255a729ce3dda98cdb6` after exact-head Java25/PostgreSQL16 CI 506/506 PASS. PR #172 had been cut from older main and developed conflicting appended docs; **do not overwrite #171's notes or scope protection**.
+- Resolution based on latest main Git tree: appended LEG-145 sections to new main IMPLEMENTATION_PLAN and PROJECT_STATUS, changed only LEG-145 canonical matrix N→P while keeping LEG-141 P, carried over exact test CSV/JUnit+LEG-145 source note and this session file. No src/main code altered.
+- A regular two-parent fast-forward branch merge commit (old PR #172 HEAD + merged current main) will follow; **new exact-head CI is required**, earlier #46268097261 does not authorize subsequent merge. Keep issue #147 OPEN and financial providers default-off.

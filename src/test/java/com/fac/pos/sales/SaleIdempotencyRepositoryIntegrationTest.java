@@ -50,6 +50,7 @@ class SaleIdempotencyRepositoryIntegrationTest {
         UUID store = UUID.randomUUID();
         UUID terminal = UUID.randomUUID();
         UUID user = UUID.randomUUID();
+        UUID otherCashier = UUID.randomUUID();
         UUID clientTx = UUID.randomUUID();
         UUID originalId = UUID.randomUUID();
         Instant now = Instant.parse("2026-11-15T00:00:00Z");
@@ -63,17 +64,27 @@ class SaleIdempotencyRepositoryIntegrationTest {
             "VALUES (?,?,?,'T','PENDING',?,?)", terminal, merchant, store, jdbcNow, jdbcNow);
         jdbc.update("INSERT INTO pos_users (id,identity_id,display_name,active,created_at,updated_at) " +
             "VALUES (?,'repository-test','Operator',true,?,?)", user, jdbcNow, jdbcNow);
+        jdbc.update("INSERT INTO pos_users (id,identity_id,display_name,active,created_at,updated_at) " +
+            "VALUES (?,'repository-other','Other Cashier',true,?,?)",
+            otherCashier, jdbcNow, jdbcNow);
 
         assertEquals(1, keys.insertIfAbsent(originalId, merchant, store, terminal,
             clientTx, "a".repeat(64), user, now));
         assertEquals(0, keys.insertIfAbsent(UUID.randomUUID(), merchant, store, terminal,
             clientTx, "b".repeat(64), user, now));
+        // A distinct, valid cashier with the SAME transaction UUID must not
+        // overwrite the first request's actor, even with identical content.
+        assertEquals(0, keys.insertIfAbsent(UUID.randomUUID(), merchant, store, terminal,
+            clientTx, "a".repeat(64), otherCashier, now));
 
         var reserved = keys.findByMerchantIdAndClientTransactionId(merchant, clientTx).orElseThrow();
         assertEquals(originalId, reserved.getId());
         assertEquals(store, reserved.getStoreId());
         assertEquals(terminal, reserved.getTerminalId());
         assertEquals("a".repeat(64), reserved.getPayloadSha256());
+        assertEquals(user, reserved.getCreatedByUserId());
+        assertEquals(clientTx, reserved.getClientTransactionId());
+        assertEquals(merchant, reserved.getMerchantId());
         assertEquals(SaleReservationState.RESERVED, reserved.getState());
     }
 }
