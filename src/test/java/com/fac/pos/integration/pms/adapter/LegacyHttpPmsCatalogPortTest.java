@@ -10,6 +10,10 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 class LegacyHttpPmsCatalogPortTest {
@@ -101,5 +105,90 @@ class LegacyHttpPmsCatalogPortTest {
         assertThrows(IllegalArgumentException.class,
             () -> new PmsLookupRequest("001", "POS-01", 1, "line\nbreak"));
         assertTrue(new PmsLookupRequest("001", "POS-01", 1, "000123").barcode().startsWith("000"));
+    }
+
+    @Test
+    void sourceQuotaReturnsUnknownWithoutSendingAnotherGetItemPost() {
+        var now = new AtomicLong();
+        var gate = new PmsReadOnlyRequestGate(1, 2, now::get);
+        var calls = new AtomicInteger();
+        PmsJsonTransport transport = (url, auth, body) -> {
+            calls.incrementAndGet();
+            return null;
+        };
+        var client = new LegacyHttpPmsCatalogPort(
+            "https://pms.example.test/api/", "Bearer sample", transport, gate);
+
+        assertEquals(CatalogLookupStatus.UNKNOWN, client.lookup(REQUEST).status());
+        assertEquals(CatalogLookupStatus.UNKNOWN, client.lookup(REQUEST).status());
+        assertEquals(CatalogLookupStatus.UNKNOWN, client.lookup(REQUEST).status());
+        assertEquals(2, calls.get());
+        now.set(1_000_000_000L);
+        assertEquals(CatalogLookupStatus.UNKNOWN, client.lookup(REQUEST).status());
+        assertEquals(3, calls.get());
+    }
+
+    @Test
+    void failedTransportReleasesPermitButNeverReplaysTheFailedRequest() {
+        var now = new AtomicLong();
+        var gate = new PmsReadOnlyRequestGate(1, 2, now::get);
+        var calls = new AtomicInteger();
+        PmsJsonTransport transport = (url, auth, body) -> {
+            if (calls.incrementAndGet() == 1) throw new IOException("simulated timeout");
+            return null;
+        };
+        var client = new LegacyHttpPmsCatalogPort(
+            "https://pms.example.test/api/", "Bearer sample", transport, gate);
+        assertEquals(CatalogLookupStatus.UNKNOWN, client.lookup(REQUEST).status());
+        assertEquals(1, calls.get());
+        assertEquals(CatalogLookupStatus.UNKNOWN, client.lookup(REQUEST).status());
+        assertEquals(2, calls.get()); // Deliberate new lookup, not retry by the port.
+    }
+
+    @Test
+    void saturatedConcurrentSourceIsUnknownAndDoesNotConsumeAnotherSlot() throws Exception {
+        var gate = new PmsReadOnlyRequestGate(1, 3, () -> 0L);
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var calls = new AtomicInteger();
+        PmsJsonTransport transport = (url, auth, body) -> {
+            if (calls.incrementAndGet() == 1) {
+                entered.countDown();
+                if (!release.await(3, TimeUnit.SECONDS)) throw new IOException("test deadline");
+            }
+            return null;
+        };
+        var client = new LegacyHttpPmsCatalogPort(
+            "https://pms.example.test/api/", "Bearer sample", transport, gate);
+        var executor = Executors.newSingleThreadExecutor();
+        try {
+            var blocked = executor.submit(() -> client.lookup(REQUEST));
+            assertTrue(entered.await(3, TimeUnit.SECONDS));
+            assertEquals(CatalogLookupStatus.UNKNOWN, client.lookup(REQUEST).status());
+            assertEquals(1, calls.get()); // Busy source must not be contacted again.
+            release.countDown();
+            assertEquals(CatalogLookupStatus.UNKNOWN, blocked.get(3, TimeUnit.SECONDS).status());
+            assertEquals(CatalogLookupStatus.UNKNOWN, client.lookup(REQUEST).status());
+            assertEquals(2, calls.get()); // Second admitted after actual release.
+        } finally {
+            release.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void alreadyInterruptedCallerNeverContactsPmsOrClearsInterruptStatus() {
+        var calls = new AtomicInteger();
+        var client = new LegacyHttpPmsCatalogPort(
+            "https://pms.example.test/api/", "Bearer sample",
+            (url, auth, body) -> {calls.incrementAndGet(); return null;});
+        Thread.currentThread().interrupt();
+        try {
+            assertEquals(CatalogLookupStatus.UNKNOWN, client.lookup(REQUEST).status());
+            assertEquals(0, calls.get());
+            assertTrue(Thread.currentThread().isInterrupted());
+        } finally {
+            Thread.interrupted(); // No global JUnit worker interruption leak.
+        }
     }
 }
