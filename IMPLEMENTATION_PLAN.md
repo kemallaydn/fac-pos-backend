@@ -217,3 +217,8 @@ The unified procedure for future agents is [AI_HANDOFF.md](AI_HANDOFF.md) and [b
 ## LEG-138 | Audit kayıtlarına serbest metin sızmasını engelle (2026-11-29)
 
 - [ ] [LEG-138 #143](https://github.com/kemallaydn/fac-pos-backend/issues/143): `PosAuditService` action/ref admission fail-closed; sadece OWNER_BOOTSTRAPPED/OPERATOR_PROVISIONED için approval ticket, log injection/Bearer/email/JSON/PAN-looking değerleri reddet, hata içine yazma. [Sözleşme ve aşama sınırı](docs/LEG_138_AUDIT_INPUT_SAFETY.md), yeni `PosAuditServiceTest`, mevcut owner audit ve bootstrap/regression, exact-head backend Java 25 Maven CI şart. P sadece kısmi kaynak, full third-party/logback/HTTP access log/PII retention ve security review **NOT RUN**; ödeme/PSP/fiscal kapalı.
+
+
+## LEG-140 | PMS salt okunur kaynak çağrısında giriş limiti (2026-11-29)
+
+- [ ] [Backend LEG-140 #144](https://github.com/kemallaydn/fac-pos-backend/issues/144) kısmi kaynak altyapısı: `PmsReadOnlyRequestGate` yalnız mevcut yetkili, default OFF `LegacyHttpPmsCatalogPort.lookup` çağrılarını aynı JVM'de 4 concurrency + 32 start/1s ile sınırlar. Aşım, önceden interrupt veya mevcut taşıma timeout'u UNKNOWN; hiçbir kuyruk/otomatik ikinci provider isteği/payments/finansal POST, eski ServiceBus key/logger/Basic token kopyası YOK. Saat ve permit/release testleri, mevcut HTTPS/2s connect/5s request/256KiB sınırları korunur. [Kaynak doğrulama ve security-review kapsamı](docs/LEG_140_PMS_SOURCE_ADMISSION.md). Java25 + PostgreSQL16 Testcontainers exact-head CI SUCCESS şart; in-JVM cap dağıtık değil, stream body cancel, multi-source ingress/WAF, real provider staging, PSP/TMS/fiscal review **NOT RUN**; issue açık.
