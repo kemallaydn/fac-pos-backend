@@ -71,3 +71,8 @@ credentials or production endpoints in CI.
   malformed barcode.
 - JSON tests: bounded size, malformed JSON, root object requirement.
 - All Java25/DB tests must pass on self-hosted CI before merge.
+
+
+## LEG-140 | Per-source admission of read-only getItem (2026-11-29, source slice)
+
+`PmsReadOnlyRequestGate` now bounds each enabled **local PMS adapter instance** to **4 simultaneous** read-only identity requests and **32 starts in a monotonic 1-second window**. No wait queue, new network or automatic retry. A saturated source or already-interrupted caller is reported only as `UNKNOWN`, with zero extra PMS calls; an IOException/InterruptedException releases the concurrent slot, while rate tokens remain spent. The existing 2s connect, 5s HTTP request, HTTPS-only, no redirect and 256KiB parsed JSON rules remain. This is not cluster-wide/tenant-fair rate enforcement and does not forcibly cancel stalled response streaming. See [LEG-140 risk, code tests and provider/security gates](LEG_140_PMS_SOURCE_ADMISSION.md); issue [#144](https://github.com/kemallaydn/fac-pos-backend/issues/144) remains open. PMS is still default OFF and no actual financial/ServiceBus/PSP API has been activated.
