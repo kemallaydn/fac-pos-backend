@@ -81,7 +81,9 @@ class PosAuditServiceTest {
                 () -> service.record(merchantId, storeId, null, actorUserId,
                     "OWNER_BOOTSTRAPPED", subjectId, value));
             assertEquals("Invalid audit approval tracking reference", error.getMessage());
-            if (!value.isEmpty()) {
+            // Blank input is a substring of any human-readable error message.
+            // Exact fixed-message equality above already proves no payload echo.
+            if (!value.isBlank()) {
                 assertFalse(error.getMessage().contains(value),
                     "Never echo rejected PII/credential text in exception");
             }
