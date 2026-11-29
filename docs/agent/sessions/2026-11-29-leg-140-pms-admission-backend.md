@@ -32,3 +32,13 @@
 1. Implement self-contained per-instance gate + port wiring.
 2. Add pure and adapter tests; update status/matrix/docs; open Refs #144 PR.
 3. Verify exact-head CI and mergeability, repair on red, squash only if green; persist end/paused evidence.
+
+## CHECKPOINT | 2026-11-29T12:59:23.661Z | IN_PROGRESS, before PR
+
+- Implemented `src/main/java/com/fac/pos/integration/pms/adapter/PmsReadOnlyRequestGate.java` as a local per-source 4 concurrent / 32 starts per monotonic second gate. Reject immediately on saturation/preexisting thread interrupt and preserve interruption. `Permit` idempotently releases concurrency once.
+- Wired only `src/main/java/com/fac/pos/integration/pms/adapter/LegacyHttpPmsCatalogPort.java` for read-only getItem transport. No changes to fixed HTTPS host, auth, response mapper, server authorization or financial modules. IOException/InterruptedException remain UNKNOWN, no retry.
+- Added pure `PmsReadOnlyRequestGateTest.java` and appended `LegacyHttpPmsCatalogPortTest.java`: clock/rate/concurrency limits, no extra transport calls on saturation, timeout slot cleanup, already-interrupted no-call, deterministic blocked concurrent source.
+- Added `docs/LEG_140_PMS_SOURCE_ADMISSION.md`; appended PMS_CATALOG_CONNECTOR, PROJECT_STATUS and IMPLEMENTATION_PLAN; backend LEG-140 matrix N→P for this one source only. Latest pre-PR commit `84a69f2caa1b8c621e3f0a85d088b37b97bb2333`.
+- Local Java/Maven/PostgreSQL 16/Testcontainers NOT RUN via connected GitHub source API. After PR creation require exact HEAD FAC POS Backend Verify completed SUCCESS, review diff and conflict-free PR before merging.
+- Real provider-staging, physical device, production/WAF/distributed source cap, stream-body timeout/force cancellation, financial ServiceBus/PSP/TMS/fiscal approval NOT RUN; issue #144 OPEN.
+- NEXT: open Refs #144 PR and inspect CI; if failed repair same branch, verify new SHA.
