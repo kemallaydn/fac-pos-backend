@@ -71,9 +71,22 @@ public class SaleIdempotencyService {
         SaleIdempotencyKey stored = keys
             .findByMerchantIdAndClientTransactionId(merchantId, clientTransactionId)
             .orElseThrow(() -> new IllegalStateException("Sale key unavailable"));
-        if (!storeId.equals(stored.getStoreId())
+        // The first authorized actor owns the reservation. A different
+        // cashier at the SAME store and terminal may have SELL permission,
+        // but that is not authority to adopt another actor's stable UUID.
+        // Reconciliation/handover must be a separately reviewed read-only flow.
+        // Validate the full returned identity as defense-in-depth even though
+        // the repository SELECT already filters merchant + transaction.
+        if (stored.getId() == null || stored.getCreatedByUserId() == null
+                || !stored.getCreatedByUserId().equals(authorized.userId())
+                || !merchantId.equals(stored.getMerchantId())
+                || !clientTransactionId.equals(stored.getClientTransactionId())
+                || !storeId.equals(stored.getStoreId())
                 || !terminalId.equals(stored.getTerminalId())
-                || !canonicalPayloadSha256.equals(stored.getPayloadSha256())) {
+                || !canonicalPayloadSha256.equals(stored.getPayloadSha256())
+                || stored.getState() != SaleReservationState.RESERVED) {
+            // Identical generic conflict for any mismatch: never disclose
+            // another actor, tenant, store, terminal or document fingerprint.
             throw new SaleIdempotencyConflictException();
         }
         return new Reservation(stored.getId(), clientTransactionId, stored.getState(), inserted == 0);
