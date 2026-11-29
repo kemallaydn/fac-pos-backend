@@ -60,7 +60,9 @@ class PosAuditServiceTest {
                 () -> service.record(merchantId, storeId, null, actorUserId,
                     invalid, subjectId, null));
             assertEquals("Invalid audit action code", error.getMessage());
-            assertFalse(error.getMessage().contains(invalid));
+            if (!invalid.isEmpty()) {
+                assertFalse(error.getMessage().contains(invalid));
+            }
         }
         verifyNoInteractions(repository);
     }
@@ -79,8 +81,10 @@ class PosAuditServiceTest {
                 () -> service.record(merchantId, storeId, null, actorUserId,
                     "OWNER_BOOTSTRAPPED", subjectId, value));
             assertEquals("Invalid audit approval tracking reference", error.getMessage());
-            assertFalse(error.getMessage().contains(value),
-                "Never echo rejected PII/credential text in exception");
+            if (!value.isEmpty()) {
+                assertFalse(error.getMessage().contains(value),
+                    "Never echo rejected PII/credential text in exception");
+            }
         }
         verifyNoInteractions(repository);
     }
