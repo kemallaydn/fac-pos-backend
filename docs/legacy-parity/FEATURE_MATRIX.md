@@ -151,7 +151,7 @@
 | LEG-135 | UX | M | N | Başarı/HOLD/hata fiş ekranı ayrımı | [`src/screens/OrderSalesDetail.js`](https://github.com/kemallaydn/mobile-sales-new/blob/6e58d67e28e2383cfb5152a43b7ae5d874d92718/src/screens/OrderSalesDetail.js) | `design-qa` |
 | LEG-136 | UX | M | N | Kasiyer yetki seviyesiyle menü sadeleştirmesi | [`src/screens/Home/Tablet/index.js`](https://github.com/kemallaydn/mobile-sales-new/blob/6e58d67e28e2383cfb5152a43b7ae5d874d92718/src/screens/Home/Tablet/index.js) | `reviewed-rbac` |
 | LEG-137 | UX | M | N | Tablet/telefon erişilebilirlik ve koyu tema testi | [`src/screens/Settings/Tablet/index.js`](https://github.com/kemallaydn/mobile-sales-new/blob/6e58d67e28e2383cfb5152a43b7ae5d874d92718/src/screens/Settings/Tablet/index.js) | `design-qa` |
-| LEG-138 | OPER | B | N | Kişisel/finansal veri maskeleme ve denetim log sözleşmesi | [`src/network/Logging.js`](https://github.com/kemallaydn/mobile-sales-new/blob/6e58d67e28e2383cfb5152a43b7ae5d874d92718/src/network/Logging.js) | `security-review` |
+| LEG-138 | OPER | B | P | Kişisel/finansal veri maskeleme ve denetim log sözleşmesi | [`src/network/Logging.js`](https://github.com/kemallaydn/mobile-sales-new/blob/6e58d67e28e2383cfb5152a43b7ae5d874d92718/src/network/Logging.js) | `security-review` |
 | LEG-139 | OPER | M | N | Ağ kopması banner ve güvenli yeniden deneme | [`src/screens/Home/Small/index.js`](https://github.com/kemallaydn/mobile-sales-new/blob/6e58d67e28e2383cfb5152a43b7ae5d874d92718/src/screens/Home/Small/index.js) | `staging-e2e` |
 | LEG-140 | OPER | B | N | Kaynak bazlı rate limit timeout ve iptal politikası | [`src/network/ServiceBusApi.js`](https://github.com/kemallaydn/mobile-sales-new/blob/6e58d67e28e2383cfb5152a43b7ae5d874d92718/src/network/ServiceBusApi.js) | `security-review` |
 | LEG-141 | OPER | B | N | İşlem başlatma tekillik ve aynı UUID koruması | [`src/network/TransactionService.js`](https://github.com/kemallaydn/mobile-sales-new/blob/6e58d67e28e2383cfb5152a43b7ae5d874d92718/src/network/TransactionService.js) | `transaction-atomicity` |
@@ -159,6 +159,10 @@
 | LEG-143 | OPER | B | N | Ödeme/fiş/TMS izleme correlation-id modeli | [`src/network/Logging.js`](https://github.com/kemallaydn/mobile-sales-new/blob/6e58d67e28e2383cfb5152a43b7ae5d874d92718/src/network/Logging.js) | `provider-evidence` |
 | LEG-144 | OPER | M | N | Cihaz tanılama ve salt okunur destek ekranı | [`src/screens/Settings/Tablet/index.js`](https://github.com/kemallaydn/mobile-sales-new/blob/6e58d67e28e2383cfb5152a43b7ae5d874d92718/src/screens/Settings/Tablet/index.js) | `device-acceptance` |
 | LEG-145 | OPER | B | N | Legacy ödeme türü ve tutar edge-case golden fixture seti | [`src/screens/Payment/utils.js`](https://github.com/kemallaydn/mobile-sales-new/blob/6e58d67e28e2383cfb5152a43b7ae5d874d92718/src/screens/Payment/utils.js) | `characterization` |
+
+### LEG-138 source-only partial security checkpoint (2026-11-29)
+
+Backend `PosAuditService.record` now rejects non-constant audit action labels and malformed/unsafe approval tracking references **before persisting** an audit event. The existing OWNER history response already excludes raw approval references and sensitive provider metadata. JUnit coverage checks valid ticket compatibility, no-DB-write for rejected references and that rejected payloads are not echoed in errors. No general logback/slf4j/HTTP/third-party logging audit or production security review has occurred; no provider data or payment commands are authorized. `P` means only a testable partial safety foundation and does not close [LEG-138 #143](https://github.com/kemallaydn/fac-pos-backend/issues/143). See [source contract and blockers](../LEG_138_AUDIT_INPUT_SAFETY.md). Actual CI outcome must be verified per PR head.
 
 ## Readiness scoring
 
