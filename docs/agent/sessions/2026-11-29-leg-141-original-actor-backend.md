@@ -33,3 +33,12 @@
 1. Commit this unique session START record now, before code.
 2. Change only internal reserve guard + tests/docs, open Refs #145 PR.
 3. Review exact-head CI, repair red, merge squash only green; persist checkpoint and keep issue open.
+
+## CHECKPOINT | 2026-11-29T13:11:51.216Z | IN_PROGRESS, source ready before PR
+
+- `src/main/java/com/fac/pos/sales/service/SaleIdempotencyService.java` checks original authorized actor (first `created_by_user_id`) on every reserve response, in addition to persisted merchant/client UUID/store/terminal/digest, nonnull ID and RESERVED state. All scope discrepancies become generic conflict, no owner or fingerprint exposure.
+- `src/test/java/com/fac/pos/sales/service/SaleIdempotencyServiceTest.java`: same first-author exact replay unchanged; different authorized actor at same store/terminal/digest -> generic conflict; mismatched stored owner/merchant/transaction/RESERVED/null ID -> fail closed; newly inserted wrong actor rejected.
+- `src/test/java/com/fac/pos/sales/SaleIdempotencyRepositoryIntegrationTest.java`: second genuine POS user same merchant/store/terminal/client UUID cannot overwrite original row actor/digest; PostgreSQL16 `ON CONFLICT DO NOTHING` unchanged.
+- `docs/LEG_141_ORIGINAL_ACTOR_IDEMPOTENCY.md` source characterization, append-only `docs/SALE_IDEMPOTENCY_V1.md`, PROJECT_STATUS, IMPLEMENTATION_PLAN, backend LEG-141 N→P partial source matrix committed. Last source/docs commit `7371cd467ef494c7286a4f8d5cab7f05de048d62`.
+- No changed endpoint, SQL/Flyway, feature flag, default-off reservation posture, native/Android, PSP/TMS/fiscal or financial transaction call. Local Java/Maven/Postgres NOT RUN via connected GitHub; exact current PR HEAD required FAC POS Backend Verify Java25/Postgres16 complete SUCCESS, plus mergeable.
+- NEXT: open `Refs #145` PR, inspect changed file paths and CI, fix any red on same branch; merge only success and keep backend LEG issue #145 OPEN. Canonical Mobile matrix still N until separate docs-only sync after backend merge.
