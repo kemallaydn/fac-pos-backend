@@ -31,3 +31,11 @@ Mobile canonical 145-row `docs/legacy-parity/FEATURE_MATRIX.md` LEG-075 is now *
 1. Commit START checkpoint.
 2. Update Backend matrix/status/plan docs, create PR.
 3. Check exact-backend-head CI and squash only SUCCESS. Keep acceptance issue open, leave durable comment if CI queued.
+
+## DURING checkpoint | 2026-11-29T14:04:18.798Z | Backend docs-only mirror committed
+
+- Backend duplicate `docs/legacy-parity/FEATURE_MATRIX.md` LEG-075 N→P **mobile source characterization only**, preserving Backend LEG-145 P. Linked Mobile exact tested HEAD `42261cfba2c8e72e16cd5f6cdf564b4474a2d4ed`, Mobile PR #223 merged `ad0a2178b25f05a9a67a8cd1fcc1b02dbde04c12`, Jest 377/377 and two successful mobile exact-head workflows.
+- Append-only backend `PROJECT_STATUS.md` and `IMPLEMENTATION_PLAN.md` cite observed 11/13, blocked provider authorization, external security/device/PSP/TMS/fiscal E2E gates and Mobile issue #115 OPEN.
+- Exactly four docs including this session note; **no backend runtime Java, HTTP, DTO, SQL, financial adapter or config changes**. Pre-PR latest commit `7bb3659719dad51b910e3b7f46869775bb124cb3`. Local Java25/Postgres tests NOT RUN through source-only connector.
+- Partner Mobile docs-only LEG-145 source mirror PR #224 exact HEAD `2f5d4e75aff79a70cbdf8002ec44571e66e77277`; Mobile CI #46270682829 and #46270682808 starting. No cross-repo CI substitution.
+- NEXT: create backend docs PR, then require completed SUCCESS exact-backend-HEAD full Maven+PostgreSQL16 CI, ensure no merge conflict, squash only green. If queued, leave PR comment with details; issue #115 stays OPEN.
