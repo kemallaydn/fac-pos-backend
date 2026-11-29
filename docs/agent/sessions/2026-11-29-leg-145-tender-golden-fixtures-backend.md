@@ -33,3 +33,12 @@
 1. Commit this START record before fixtures/tests.
 2. Add code-only test/resources, docs and matrix; open PR refs #147.
 3. Verify actual exact-head CI success/conflicts and merge if green; otherwise repair on same branch. Keep external provider/security/fiscal issues OPEN.
+
+## DURING checkpoint | 2026-11-29T13:33:16.443Z | Source committed, pending PR CI
+
+- Test-only CSV: `src/test/resources/legacy/leg-145-payment-types.csv` with ten sanitized pinned-source UI types, legacy change markers and a *test-only* proposed method marker (0 CARD, 1 CASH, all other 8 UNSUPPORTED; change type4 is NOT a tender). Never an actual provider contract or routing table.
+- JUnit `src/test/java/com/fac/pos/sales/model/LegacyTenderGoldenFixtureTest.java` reads the CSV from classpath and verifies source code set, no OTHER/credit/loyalty method promotion, correct integer minor-unit 1, 0.10+0.20, 30+70, Long.MAX_VALUE boundary, underpay, overpay, zero, negative, wrong scale/currency, UNKNOWN after card and explicit no-repeat. Existing SplitTender Java production code untouched.
+- `docs/LEG_145_TENDER_GOLDEN_FIXTURES.md` separates observed frozen legacy `paymentTypes`, float/remainder/paraustu/source bugs from the proposed dormant model. Append-only backend PROJECT_STATUS and IMPLEMENTATION_PLAN, matrix LEG-145 N→P solely source/test partial. Latest pre-PR commit `364146b051ac68d84d8c6cf94ca18912867727ad`.
+- Local Maven/Postgres/Java tests NOT RUN. Runner CI needs exact current HEAD FAC POS Backend Verify completed SUCCESS. Backend #171 remains separate, with run #46266193201 not yet completed at last checkpoint.
+- No production code, provider SDK, financial data, tokens, mobile API or native code changed. Physical PSP/TMS/fiscal, real card/terminal, sanitized signed provider fixture and staging/security NOT RUN; #147 remains OPEN.
+- NEXT open Refs #147 PR; verify HEAD, CI and mergeability; repair if failed and rerun on new SHA. Only squash if last-head CI SUCCESS.
