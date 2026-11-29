@@ -1,0 +1,11 @@
+legacy_code,legacy_reducer_key,legacy_change_eligible,proposed_source_fixture_only
+0,spentCreditCard,false,CARD
+1,spentCash,true,CASH
+2,spentOther,true,UNSUPPORTED
+3,spentPoints,false,UNSUPPORTED
+5,spentTompay,false,UNSUPPORTED
+7,spentPromni,false,UNSUPPORTED
+8,spentTompayVeresiye,false,UNSUPPORTED
+9,spentTompayKredi,false,UNSUPPORTED
+10,spentHopi,false,UNSUPPORTED
+13,spentHopiPay,false,UNSUPPORTED
