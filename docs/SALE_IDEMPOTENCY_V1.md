@@ -88,3 +88,10 @@ No actual payment, POS device, provider calls, or production deployment tested.
 Next: POS-BE-007 transactional outbox and server reconciliation, then
 POS-INT-003 with `fac-pos-mobile`. Do not use the legacy mobile app as the
 new production runtime.
+
+
+## LEG-141 | Original POS actor-bound internal UUID replay fence (2026-11-29)
+
+- [LEG-141 backend issue #145](https://github.com/kemallaydn/fac-pos-backend/issues/145): a stable client transaction UUID already has a tenant-wide PostgreSQL uniqueness constraint and immutable first digest/store/terminal/`created_by_user_id`. The existing `SaleIdempotencyService.reserve` now requires **same original server-authorized actor** on every same-UUID replay as well. This prevents a second authorized cashier at the same store and terminal from adopting a prior actor's transaction reservation. Exact same actor+scope/digest returns the first ID; other-actor, inconsistent stored merchant/UUID/state/actor or null ID rejects with generic `SaleIdempotencyConflictException` (no owner/digest disclosure). The source of `actor.userId` is the checked server-side `requireActiveTerminalForSale`, never client-supplied metadata.
+- `SaleIdempotencyServiceTest` adds other-cashier exact replay, corruption/null identity/state and inserted-row mismatch tests. `SaleIdempotencyRepositoryIntegrationTest` adds a second legitimate POS user and confirms another actor's INSERT ... ON CONFLICT does not overwrite first author/digest in PostgreSQL16. [Verified legacy characterization, proof and explicit open gates](LEG_141_ORIGINAL_ACTOR_IDEMPOTENCY.md). No schema migration, public API, change to retention/idempotency key lifetime, payment/provider invocation, owner transfer or real financial authority.
+- Original POS-BE-006 text above is a historical source checkpoint; this section supersedes its statement about exact replays by requiring the original actor too. LEG-141 is **P partial internal reservation protection**, NOT full production transaction idempotency; future audited handover, mobile stable-ID/restart flow, signed provider evidence/staging/security review and PSP/TMS/fiscal acceptance remain OPEN.
