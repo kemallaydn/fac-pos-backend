@@ -16,3 +16,10 @@
 1. Implement explicit UnitTag + UnitQuantity, positive and negative tests, no implicit unit conversion.
 2. Update docs/status and agent checkpoint; create issue-linked PR.
 3. Verify exact PR head CI, inspect failures, squash only if green. Keep #161/#159 and hardware/provider gates OPEN.
+
+## CHECKPOINT 2026-12-01 | IN_PROGRESS BEFORE CI
+
+- Source class `src/main/java/com/fac/pos/catalog/domain/ProposedUnitTaggedConservation.java`: explicit tag, no conversion, exact fraction conservation.
+- JUnit `src/test/java/com/fac/pos/catalog/domain/ProposedUnitTaggedConservationTest.java`: same-unit fractional sums; negative mix/invalid/oversized/null and list-order tests. No local Maven/JUnit run. No changes to endpoints, DTOs, DB or payments.
+- Docs `docs/POS_CAT_009_PROPOSED_UNIT_TAGGED_CONSERVATION.md`; PROJECT_STATUS.md and IMPLEMENTATION_PLAN.md updated. All changes connector-authored; exact PR HEAD Java25/PostgreSQL verification required.
+- NEXT: push code, open PR linked to #174, inspect precise HEAD CI. Keep #161 and #159 OPEN.

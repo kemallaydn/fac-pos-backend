@@ -1,3 +1,9 @@
+## POS-CAT-009 | Explicit-unit exact quantity conservation (2026-12-01)
+
+- Partial provider-blocked [POS-CAT-006 #161](https://github.com/kemallaydn/fac-pos-backend/issues/161) and allocation [#159](https://github.com/kemallaydn/fac-pos-backend/issues/159), scoped by [issue #174](https://github.com/kemallaydn/fac-pos-backend/issues/174): pure `ProposedUnitTaggedConservation` wraps `ExactQuantity` with caller-explicit canonical `UnitTag`, refuses mixed units even for identical rational numbers, and reuses exact 500-part bounded conservation. No inferred PMS/legacy factor conversions, defaults or rounded financial quantities.
+- JUnit tests cover 1/3+1/6 and 1/1000 split, mixed KG/G and AD/KG rejection, malformed tags, nulls, under/overallocation, 501 parts and list order preservation. Local Maven/Java tests NOT RUN at authoring; exact current PR HEAD Java25/PostgreSQL `FAC POS Backend Verify` SUCCESS required before merge.
+- No API/DTO, persistence/Flyway, PMS provider, real unit/granularity, stock/price/VAT, quote/payment/fiscal/device/flags changes. Real scanner/scale, staging/approved provider fixtures, financial sign-off NOT RUN. Parents #161/#159 remain OPEN. Details: `docs/POS_CAT_009_PROPOSED_UNIT_TAGGED_CONSERVATION.md`, session `docs/agent/sessions/2026-12-01-pos-cat-009-unit-labelled-conservation-backend.md`.
+
 > **CURRENT AGENT HANDOFF (POS-INT-009):** This is a historical engineering log, not a live dashboard. Before relying on any dated status below, read [SESSION_STATE.md](SESSION_STATE.md) and the latest `docs/agent/sessions/` record, then recheck GitHub main, PR head and CI in both repositories. Follow [SESSION_PROTOCOL.md](docs/agent/SESSION_PROTOCOL.md) for start/end writes; pending CI is not a PASS.
 
 ## POS-INT-008: AI backend handoff and cross-repo source/acceptance rules (authored 2026-11-28)
