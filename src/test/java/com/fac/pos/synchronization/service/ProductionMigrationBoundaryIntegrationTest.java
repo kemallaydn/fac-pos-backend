@@ -105,12 +105,18 @@ class ProductionMigrationBoundaryIntegrationTest {
 
     @Test
     void productionProfileStartsOnlyAgainstAlreadyMigratedSchema() {
-        // V35 adds dormant immutable reconciliation review decisions.
-        // Production must run it with the separate migrator identity, never
-        // through the restricted runtime application account.
-        assertEquals(35, jdbc.queryForObject("""
+        // V35 adds dormant immutable reconciliation review decisions; V36
+        // adds merchant-owned INTERNAL identity-only product/barcode tables.
+        // Production must run all versions using a separate migrator identity,
+        // never through the restricted runtime application account.
+        assertEquals(36, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
+            """, Integer.class));
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM information_schema.tables
+            WHERE table_schema = current_schema()
+              AND table_name = 'pos_internal_catalog_products'
             """, Integer.class));
         assertEquals(1, jdbc.queryForObject("""
             SELECT count(*) FROM pg_indexes

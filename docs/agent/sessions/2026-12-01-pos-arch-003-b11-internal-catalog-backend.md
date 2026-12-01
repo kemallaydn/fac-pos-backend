@@ -16,3 +16,9 @@
 - Added V36 merchant-scoped internal product/SKU and barcode tables with composite tenant FK, JPA entities/repositories and default-off `InternalCatalogMasterService`. No HTTP routes. OWNER/MANAGER MANAGE_CATALOG permission only; audit event and exact string read.
 - Wrote authorization, duplicate failure, malformed value and leading-zero unit cases and PostgreSQL Testcontainers schema/tenant isolation tests.
 - Documented in `docs/POS_ARCH_003_B11_INTERNAL_CATALOG_IDENTITY_MASTER.md`, plan and status. Explicit flag remains FALSE by default; no price/stock/unit/provider/payment/SDK changes. Local build NOT RUN. Next: issue-linked PR, exact PR-head Java25/PostgreSQL CI, fix failure if any, SHA-locked merge and close only scoped #179.
+
+## CI FIX 2026-12-01T13:57:27.019Z | FULL SUITE RED → RETEST
+
+- Exact first PR HEAD `cbbf16b6783d2234e93537a28ee1b192f60d9dbf`, Java25/Postgres [run #46660787747](https://github.com/kemallaydn/fac-pos-backend/actions/runs/46660787747) FAILED **1/525** at pre-existing production migration boundary test; new internal catalog unit/integration tests ALL PASS. Error expected Flyway max version 35, actual V36. No monetary errors.
+- Updated `src/test/java/com/fac/pos/synchronization/service/ProductionMigrationBoundaryIntegrationTest.java` to require version 36 and assert presence of new internal catalog product table under separately migrated production profile. No runtime permission/flag changes.
+- Fresh HEAD full Java25/PostgreSQL CI required before clean squash; parent epic #178 and provider gates remain OPEN.
