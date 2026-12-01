@@ -1,3 +1,9 @@
+## POS-ARCH-003 B1.1 | INTERNAL product identity storage (2026-12-01)
+
+- Partial [implementation epic #178](https://github.com/kemallaydn/fac-pos-backend/issues/178), scoped [issue #179](https://github.com/kemallaydn/fac-pos-backend/issues/179): additive Flyway V36 tenant-keyed INTERNAL product/SKU and exact barcode tables, JPA repository and backend-internal default-OFF registration/read service, audited MANAGE_CATALOG owner/manager permission. [Detailed architecture](docs/POS_ARCH_003_B11_INTERNAL_CATALOG_IDENTITY_MASTER.md).
+- Added unit/role and PostgreSQL 16 Testcontainers tests for exact leading-zero barcodes, tenant isolation and cross-tenant FK, duplicate SKU/barcode, invalid input and denied actors. Local Maven/JUnit NOT RUN at authoring; exact-head backend CI mandatory before merge.
+- Product identity ONLY. No HTTP API/mobile integration, source policy, prices/stocks/tax/units, signed quote, payment/fiscal, external PMS credentials or device acceptance. Parent #178, financial #159/#161 and mobile #327 remain OPEN.
+
 ## POS-ARCH-003 | Accepted multi-source product direction (2026-12-01)
 
 - **Documentation only**, tracked by [backend #176](https://github.com/kemallaydn/fac-pos-backend/issues/176) + [mobile #325](https://github.com/kemallaydn/fac-pos-mobile/issues/325). Single FAC POS backend/mobile, INTERNAL self-contained product/price/stock, optional EXTERNAL ERP/PMS, HYBRID only with explicit per-capability source-of-truth. [Canonical ADR](docs/POS_ARCH_003_MULTI_SOURCE_CATALOG_PRICING_INVENTORY.md) details scope, ownership, phase gates and the mobile companion.

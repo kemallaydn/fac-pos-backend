@@ -5,5 +5,6 @@ public enum PosPermission {
     SELL,
     REFUND,
     VIEW_REPORTS,
-    MANAGE_TERMINALS
+    MANAGE_TERMINALS,
+    MANAGE_CATALOG
 }

@@ -10,3 +10,9 @@
 - NEXT: commit source+tests/docs on this isolated branch, open issue-linked PR, fix CI failures then merge/close only #179 when green.
 
 ## CHECKPOINTS
+
+## CHECKPOINT 2026-12-01T13:50:43.532Z | CODE WRITTEN / CI NOT RUN
+
+- Added V36 merchant-scoped internal product/SKU and barcode tables with composite tenant FK, JPA entities/repositories and default-off `InternalCatalogMasterService`. No HTTP routes. OWNER/MANAGER MANAGE_CATALOG permission only; audit event and exact string read.
+- Wrote authorization, duplicate failure, malformed value and leading-zero unit cases and PostgreSQL Testcontainers schema/tenant isolation tests.
+- Documented in `docs/POS_ARCH_003_B11_INTERNAL_CATALOG_IDENTITY_MASTER.md`, plan and status. Explicit flag remains FALSE by default; no price/stock/unit/provider/payment/SDK changes. Local build NOT RUN. Next: issue-linked PR, exact PR-head Java25/PostgreSQL CI, fix failure if any, SHA-locked merge and close only scoped #179.

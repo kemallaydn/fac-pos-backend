@@ -1,0 +1,101 @@
+package com.fac.pos.catalog.service;
+
+import com.fac.pos.audit.service.PosAuditService;
+import com.fac.pos.authorization.service.PosAuthorizationService;
+import com.fac.pos.authorization.service.PosPermission;
+import com.fac.pos.catalog.entity.InternalCatalogBarcode;
+import com.fac.pos.catalog.entity.InternalCatalogProduct;
+import com.fac.pos.catalog.model.CatalogItemSnapshot;
+import com.fac.pos.catalog.repository.InternalCatalogBarcodeRepository;
+import com.fac.pos.catalog.repository.InternalCatalogProductRepository;
+import java.time.Clock;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Server-internal, default-OFF INTERNAL catalog master foundation.
+ * No HTTP endpoint, price, stock, tax, payment or external PMS fallback.
+ */
+@Service
+@ConditionalOnProperty(prefix = "fac.pos.catalog", name = "internal-master-enabled",
+    havingValue = "true")
+public class InternalCatalogMasterService {
+    private final PosAuthorizationService authorization;
+    private final InternalCatalogProductRepository products;
+    private final InternalCatalogBarcodeRepository barcodes;
+    private final PosAuditService audit;
+    private final Clock clock;
+
+    public InternalCatalogMasterService(PosAuthorizationService authorization,
+            InternalCatalogProductRepository products, InternalCatalogBarcodeRepository barcodes,
+            PosAuditService audit) {
+        this.authorization = authorization;
+        this.products = products;
+        this.barcodes = barcodes;
+        this.audit = audit;
+        this.clock = Clock.systemUTC();
+    }
+
+    /** OWNER/MANAGER only. On duplicate/barcode/audit failure all writes roll back. */
+    @Transactional
+    public RegisteredProduct register(String verifiedActor, UUID merchantId, UUID storeId,
+            String sku, String description, String barcode) {
+        validateCode(sku);
+        validateCode(barcode);
+        validateDescription(description);
+        var scope = authorization.requireStorePermission(
+            verifiedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
+        UUID productId = UUID.randomUUID();
+        var now = clock.instant();
+        products.saveAndFlush(new InternalCatalogProduct(
+            productId, merchantId, sku, description, now));
+        barcodes.saveAndFlush(new InternalCatalogBarcode(
+            UUID.randomUUID(), merchantId, productId, barcode, now));
+        audit.record(merchantId, storeId, null, scope.userId(),
+            "INTERNAL_CATALOG_PRODUCT_CREATED", productId, null);
+        return new RegisteredProduct(productId, merchantId, sku, description, barcode);
+    }
+
+    /** READ_CATALOG permission; output is identity only, never financial. */
+    @Transactional(readOnly = true)
+    public Optional<CatalogItemSnapshot> findByBarcode(String verifiedActor,
+            UUID merchantId, UUID storeId, String barcode) {
+        validateCode(barcode);
+        authorization.requireStorePermission(
+            verifiedActor, merchantId, storeId, PosPermission.READ_CATALOG);
+        return barcodes.findByMerchantIdAndBarcode(merchantId, barcode)
+            .flatMap(entry -> products.findByIdAndMerchantIdAndActiveTrue(
+                entry.getProductId(), merchantId)
+                .map(product -> new CatalogItemSnapshot(
+                    entry.getBarcode(), product.getSku(), product.getDescription())));
+    }
+
+    private static void validateCode(String value) {
+        if (value == null || !value.matches("[A-Za-z0-9._-]{1,64}")) {
+            throw new IllegalArgumentException("Invalid catalog identity");
+        }
+    }
+
+    private static void validateDescription(String description) {
+        if (description == null || description.isBlank()
+                || description.length() > 200 || !description.equals(description.strip())
+                || description.chars().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("Invalid product description");
+        }
+    }
+
+    public record RegisteredProduct(UUID id, UUID merchantId,
+            String sku, String description, String barcode) {
+        public RegisteredProduct {
+            Objects.requireNonNull(id);
+            Objects.requireNonNull(merchantId);
+            Objects.requireNonNull(sku);
+            Objects.requireNonNull(description);
+            Objects.requireNonNull(barcode);
+        }
+    }
+}

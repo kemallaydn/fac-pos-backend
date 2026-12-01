@@ -1,3 +1,7 @@
+## POS-ARCH-003 B1.1 | INTERNAL product/barcode master (2026-12-01)
+
+- [ ] [Issue #179](https://github.com/kemallaydn/fac-pos-backend/issues/179): Flyway V36 merchant-constrained product+barcode, exact string identity, owner/manager-only default-OFF registration, read permission, audit and negative Java25/PostgreSQL tests. Source-only, no endpoints or financial scope. [Detail](docs/POS_ARCH_003_B11_INTERNAL_CATALOG_IDENTITY_MASTER.md). Keep full B1+ [#178](https://github.com/kemallaydn/fac-pos-backend/issues/178) open.
+
 ## POS-ARCH-003 | INTERNAL / EXTERNAL / HYBRID backend roadmap (2026-12-01)
 
 **Accepted product direction, implementation NOT STARTED:** Implementation tracked by [backend open epic #178](https://github.com/kemallaydn/fac-pos-backend/issues/178) and [mobile open epic #327](https://github.com/kemallaydn/fac-pos-mobile/issues/327). [canonical architecture](docs/POS_ARCH_003_MULTI_SOURCE_CATALOG_PRICING_INVENTORY.md), [backend issue #176](https://github.com/kemallaydn/fac-pos-backend/issues/176), [mobile counterpart](https://github.com/kemallaydn/fac-pos-mobile/issues/325).

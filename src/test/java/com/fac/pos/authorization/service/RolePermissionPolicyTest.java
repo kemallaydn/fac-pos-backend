@@ -8,6 +8,14 @@ import org.junit.jupiter.api.Test;
 
 class RolePermissionPolicyTest {
     @Test
+    void catalogWriteIsOwnerOrManagerOnly() {
+        assertTrue(RolePermissionPolicy.allows(MerchantRole.OWNER, PosPermission.MANAGE_CATALOG));
+        assertTrue(RolePermissionPolicy.allows(MerchantRole.MANAGER, PosPermission.MANAGE_CATALOG));
+        assertFalse(RolePermissionPolicy.allows(MerchantRole.CASHIER, PosPermission.MANAGE_CATALOG));
+        assertFalse(RolePermissionPolicy.allows(MerchantRole.AUDITOR, PosPermission.MANAGE_CATALOG));
+    }
+
+    @Test
     void cashierCanSellButCannotRefundOrManageTerminals() {
         assertTrue(RolePermissionPolicy.allows(MerchantRole.CASHIER, PosPermission.SELL));
         assertFalse(RolePermissionPolicy.allows(MerchantRole.CASHIER, PosPermission.REFUND));
