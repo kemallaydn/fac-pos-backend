@@ -1,0 +1,12 @@
+# POS-ARCH-003 | INTERNAL / EXTERNAL / HYBRID sourcing (backend)
+
+## STARTED 2026-12-01T13:29:42.674Z
+- GitHub-connected documentation-only session. Repo `kemallaydn/fac-pos-backend`, working branch `docs/pos-arch-003-multisource-backend`, exact baseline main `7472b84857b5b79d3b845c3312c731fd0c91204f`, partner main `5b75829e0bc262de0dcc2b065e39acd0f53dd63b`; PR lists verified EMPTY for both repos at start.
+- Scoped issue: #176 in this repo. Companion issue: #325 in the partner repo. Approved user product decision: merchant with/without external ERP/PMS works via one FAC POS backend and one mobile. Internal product/price/stock data is first-class; external PMS is optional; hybrid mixes specifically authorized capabilities, not untracked monetary rows.
+- Read `AGENTS.md`, `AI_HANDOFF.md`, historical `SESSION_STATE.md`, `docs/agent/SESSION_PROTOCOL.md`, architecture/API/business rules/plans and latest project state. Historical snapshots are stale compared with live GitHub. No checked-out files or local uncommitted state touched (connector only).
+- Existing code source truth: backend holds read-only identity/PMS port and disabled external PMS transport; internal ERP product/price/stock management and certified money/stock workflows are NOT COMPLETE. Mobile uses backend typed identity-only lookup; cannot infer financial authority.
+- Scope: author architecture ADR, phased backend/mobile rollout and acceptance matrix; link from architecture, handoff and implementation plan; add status and this session record. NO Java, TypeScript, endpoint, Flyway/DB, deployment secret, production flag, PSP, device or pricing runtime changes in this PR.
+- Financial/device gates stay OFF: no approved PMS contract, real scale/scanner, TMS/PSP/receipt/fiscal or authenticated staging acceptance. Exact-PR-HEAD CI required before merge; local checks NOT RUN.
+- First next actions: write ADR and cross-link roadmap, open a docs-only PR, inspect CI and merge only on completed SUCCESS.
+
+## CHECKPOINTS
