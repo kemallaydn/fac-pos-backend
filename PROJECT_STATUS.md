@@ -1,3 +1,9 @@
+## POS-ARCH-003 B1.3 | Admin-only INTERNAL product list (2026-12-01)
+
+- Scoped [issue #183](https://github.com/kemallaydn/fac-pos-backend/issues/183) under still-open [multi-source backend epic #178](https://github.com/kemallaydn/fac-pos-backend/issues/178). Added default-OFF authenticated OWNER/MANAGER `GET /api/v1/internal-catalog/products`, merchant/store-scoped 1–50 product slices, page ≤1000 and deterministic `createdAt DESC,id DESC`, all exact sorted barcodes via a single tenant-scoped batch read, no-store 200, 400/401/403/404. [Contract and tests](docs/POS_ARCH_003_B13_INTERNAL_PRODUCT_LIST.md).
+- Real signed JWT/PostgreSQL/MockMvc and unit/OpenAPI/default-OFF regressions authored. Local Maven/JUnit NOT RUN; exact-head Java25/Postgres/Testcontainers CI required before merge.
+- No priced sale, stock, VAT, units, provider/external/hybrid authority, edit/disable UI, payment/fiscal/physical device or deployment activation. Backend #178 and mobile #327 remain OPEN.
+
 ## POS-ARCH-003 B1.2 | Default-OFF internal product registration API (2026-12-01)
 
 - [Scoped issue #181](https://github.com/kemallaydn/fac-pos-backend/issues/181) under still-open [epic #178](https://github.com/kemallaydn/fac-pos-backend/issues/178). Internal product B1.1 (V36, issue #179) already merged, CI green. B1.2 adds default-OFF OWNER/MANAGER protected `POST /api/v1/internal-catalog/products` with strict field allowlist, exact barcode, verified JWT actor, 400/401/403/409, no-store 201. [Source contract and tests](docs/POS_ARCH_003_B12_INTERNAL_CATALOG_ADMIN_API.md).

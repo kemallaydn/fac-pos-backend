@@ -1,3 +1,8 @@
+## POS-ARCH-003 B1.3 | Bounded merchant product identity list (2026-12-01)
+
+- [ ] [Scoped #183](https://github.com/kemallaydn/fac-pos-backend/issues/183): default-OFF OWNER/MANAGER GET internal products, verified identity/merchant/store `MANAGE_CATALOG`, deterministic paged Slice and full exact sorted barcodes, no-store/200, invalid/foreign/disabled denial and real JWT/PostgreSQL regressions. [Scope and contract](docs/POS_ARCH_003_B13_INTERNAL_PRODUCT_LIST.md). Requires full same HEAD Java25/Postgres CI and no-conflict squash.
+- [ ] B1.4 product description editing/soft-disable & optimistic concurrency, active store governance, audit; then B1 future category/approved units/pricebooks and stock ledger. Parent #178 and mobile #327 remain OPEN.
+
 ## POS-ARCH-003 B1.2 | Owner/manager internal product HTTP creation (2026-12-01)
 
 - [ ] [Scoped #181](https://github.com/kemallaydn/fac-pos-backend/issues/181): default-OFF POST registered product `id, merchantId, SKU, description, barcode`, strict unpriced JSON, verified identity+MANAGE_CATALOG tenant role, no-store/201 and 400/401/403/409, Spring security and OpenAPI source contract; negative Mockito/JUnit and real PostgreSQL/MockMvc. [Source boundary](docs/POS_ARCH_003_B12_INTERNAL_CATALOG_ADMIN_API.md). Parent [#178](https://github.com/kemallaydn/fac-pos-backend/issues/178) remains OPEN for category, inventory, approved units/pricing and external/hybrid routing.
