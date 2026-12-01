@@ -1,5 +1,10 @@
 # FAC POS architecture decisions — v1
 
+## POS-ARCH-003 | Multi-source business direction (2026-12-01)
+
+**Accepted direction, proposed technical interfaces, NOT yet implemented.** One FAC POS modular monolith supports backend-owned INTERNAL catalog/price/stock, optional EXTERNAL ERP/PMS and explicit per-capability HYBRID policy for authorized merchant/store. Exact authority is versioned and server-owned; no silent fallback on external pricing/stock outage. Mobile uses the same backend API for all modes. See [canonical design and phased plan](docs/POS_ARCH_003_MULTI_SOURCE_CATALOG_PRICING_INVENTORY.md) and [mobile companion](https://github.com/kemallaydn/fac-pos-mobile/blob/main/docs/architecture/POS_ARCH_003_MULTI_SOURCE_CASHIER_MOBILE.md). No code/DB/flag/financial change in the design PR.
+
+
 ## Approved package and repository boundaries
 - Java package and Maven groupId: **`com.fac.pos` (DO NOT RENAME)**.
 - One Java 25 / Spring Boot 4.1.2 modular monolith deployable in `kemallaydn/fac-pos-backend`.

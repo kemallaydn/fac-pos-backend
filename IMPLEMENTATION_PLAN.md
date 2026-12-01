@@ -1,3 +1,14 @@
+## POS-ARCH-003 | INTERNAL / EXTERNAL / HYBRID backend roadmap (2026-12-01)
+
+**Accepted product direction, implementation NOT STARTED:** [canonical architecture](docs/POS_ARCH_003_MULTI_SOURCE_CATALOG_PRICING_INVENTORY.md), [backend issue #176](https://github.com/kemallaydn/fac-pos-backend/issues/176), [mobile counterpart](https://github.com/kemallaydn/fac-pos-mobile/issues/325).
+
+- [ ] B1: merchant/store-scoped INTERNAL product/barcode/category, canonical unit, price book/tax and inventory ledger + Flyway, role/auth/migration tests.
+- [ ] B2: internal authoritative signed/immutable quote and atomic stock reservation/commit/reversal with exact quantity, currency, VAT, idempotency, audit; payment/fiscal separate and default-off.
+- [ ] B3: versioned source policy per capability (catalog, unit, price, inventory) and store, INTERNAL standalone; explicit no-fallback and UNKNOWN/HOLD semantics.
+- [ ] B4: EXTERNAL adapter contracts and provider golden fixtures, secret/HTTPS management, crosswalk, bounded GET and separately authorized inventory commands.
+- [ ] B5: HYBRID compatibility, source switch migration, conflicts and reconciliation under concurrent/outage cases, cross-repo E2E.
+- [ ] B6: approved provider/scanner/scale/TMS/PSP/fiscal/business staging and rollout evidence before live priced checkout.
+
 ## POS-CAT-009 | Unit-labelled mathematical conservation (2026-12-01)
 
 - [ ] [Issue #174](https://github.com/kemallaydn/fac-pos-backend/issues/174): preserve exact proposed rational quantity conservation without allowing cross-unit allocations; canonical opaque unit tags from explicit caller input only, JUnit negative matrix. Source-only; exact PR HEAD Java25/PostgreSQL CI before merge. PMS canonical unit and factor semantics, stock/quote/refund/fiscal/provider/device evidence remain separately OPEN under #161 and #159.

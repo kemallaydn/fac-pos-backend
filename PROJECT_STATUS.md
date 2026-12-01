@@ -1,3 +1,9 @@
+## POS-ARCH-003 | Accepted multi-source product direction (2026-12-01)
+
+- **Documentation only**, tracked by [backend #176](https://github.com/kemallaydn/fac-pos-backend/issues/176) + [mobile #325](https://github.com/kemallaydn/fac-pos-mobile/issues/325). Single FAC POS backend/mobile, INTERNAL self-contained product/price/stock, optional EXTERNAL ERP/PMS, HYBRID only with explicit per-capability source-of-truth. [Canonical ADR](docs/POS_ARCH_003_MULTI_SOURCE_CATALOG_PRICING_INVENTORY.md) details scope, ownership, phase gates and the mobile companion.
+- Current backend has read-only, default-OFF legacy PMS identity adapter and pure pricing/quantity foundations; **INTERNAL full catalog/price/stock CRUD and verified checkout, external provider approval and HYBRID routing are NOT DONE**. No Java, Flyway, API, secrets or feature flags changed by this doc milestone.
+- Requires future provider/scanner/scale/PSP/fiscal acceptance and source policy/idempotency/reconciliation before real checkout. Backend #159/#161 remain OPEN; exact HEAD backend CI required for doc merge.
+
 ## POS-CAT-009 | Explicit-unit exact quantity conservation (2026-12-01)
 
 - Partial provider-blocked [POS-CAT-006 #161](https://github.com/kemallaydn/fac-pos-backend/issues/161) and allocation [#159](https://github.com/kemallaydn/fac-pos-backend/issues/159), scoped by [issue #174](https://github.com/kemallaydn/fac-pos-backend/issues/174): pure `ProposedUnitTaggedConservation` wraps `ExactQuantity` with caller-explicit canonical `UnitTag`, refuses mixed units even for identical rational numbers, and reuses exact 500-part bounded conservation. No inferred PMS/legacy factor conversions, defaults or rounded financial quantities.

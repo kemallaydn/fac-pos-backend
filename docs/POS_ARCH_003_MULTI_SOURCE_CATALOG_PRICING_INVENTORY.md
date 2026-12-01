@@ -1,0 +1,127 @@
+# POS-ARCH-003 | Internal, external ERP/PMS and hybrid data sources
+
+**Decision date:** 2026-12-01 | **Product direction: ACCEPTED** | **Detailed interface contracts: PROPOSED** | **Runtime delivery: NOT IMPLEMENTED**
+
+Canonical FAC POS Backend decision. Track [backend #176](https://github.com/kemallaydn/fac-pos-backend/issues/176) and [mobile #325](https://github.com/kemallaydn/fac-pos-mobile/issues/325). Companion [mobile architecture](https://github.com/kemallaydn/fac-pos-mobile/blob/main/docs/architecture/POS_ARCH_003_MULTI_SOURCE_CASHIER_MOBILE.md).
+
+## 1. Why and scope
+
+FAC POS shall serve both a merchant **without** an existing product/ERP system and a merchant **with** one, from the **same Java 25/Spring Boot backend and React Native CLI mobile app**. Neither the POS frontend nor a store without ERP must depend on a third-party PMS. A merchant may choose:
+- **INTERNAL:** backend-owned product, barcode, approved units, tax policy, price, store inventory and stock ledger in PostgreSQL.
+- **EXTERNAL:** an explicitly approved ERP/PMS provider is authoritative for configured capabilities; backend isolates transport, normalizes data and enforces scope.
+- **HYBRID:** an explicit per-capability combination, e.g. external catalog and inventory but internal price rules, **only when product identity, currency, units, validity and tax ownership are compatible**.
+
+PMS in existing integration docs means the legacy retail product/merchandise-management provider, **not** a universally required service. Third-party integrations are **optional plugins/adapters**, never a condition for the INTERNAL operating mode. This decision does **not** certify any external provider contract or implement product/price/stock writes.
+
+## 2. Existing verified code vs missing work
+
+| Existing source in backend | Status and implication |
+| --- | --- |
+| `catalog/port/PmsCatalogPort`, `integration/pms/adapter/LegacyHttpPmsCatalogPort` and disabled adapter | Read-only identity integration foundation; currently default **OFF**, not a full price/stock provider |
+| `CatalogLookupController` / `PmsCatalogLookupService` | Authorized read-only identity results (`barcode`, `stockCode`, `description`); no price, stock or sale authority |
+| `pricing/model/*` and `SaleQuoteArchive` | Pure exact-money/quantity and guarded archived quote foundations; **not** an authorized live price issuer |
+| `ProposedUnitRatio` and `ProposedUnitTaggedConservation` | Proposed exact unit math without approved PMS unit mappings |
+| `store/*`, tenant/store/terminal authorization, PostgreSQL 16 + Flyway | Scope and migration foundations; **no completed internal product price/inventory system** |
+
+Existing `FAC_POS_PMS_ENABLED=false` stays unchanged. No other repository, payment integration, endpoint, table, secret or feature flag is changed by this document.
+
+## 3. Authority and resolution (proposed contract)
+
+Server-owned versioned `SourcePolicy` for **merchantId + storeId + capability**, with effective interval, provider key (or INTERNAL), policy version, approved readiness and audit metadata. Capability enumeration is conceptual, to be versioned before implementation:
+
+| Capability | Authority chooses | Restriction |
+| --- | --- | --- |
+| `CATALOG_IDENTITY` | Product identity, barcode and reference mapping | Identity-only data can never imply price or stock |
+| `UNIT_DEFINITION` | Canonical unit, dimension and valid exact conversions | No inferred AD/KG/G, multiplier/divisor or weighed-barcode policy |
+| `PRICE_QUOTE` | Final server-authoritative price/tax/discount source and quote issuer | One committed quote provenance; no mixing two current prices |
+| `INVENTORY` | Availability, reservation, decrement/reversal owner | Single writer per stock location/product at a time |
+| `PROMOTION` (future) | Eligibility/discount authority | Must be included in quote evidence/version before sale |
+
+`INTERNAL`, `EXTERNAL` and `HYBRID` are merchant-facing summaries. **Actual routing is capability-specific and store-scoped**, never a switch inferred from barcode, connectivity, UI or whichever provider responds first. Backend selects the policy after verifying authenticated actor, merchant/store/terminal, permissions and policy revision. Do not allow local or client-supplied provider selectors to override authority.
+
+**No silent fallback**: if configured external price/stock/unit authority is unreachable, invalid, stale or unknown, return an explicit unavailable/unknown/HOLD state. Do **not** silently query internal data, produce a zero price, fabricate availability or trigger a sale. Identity-only read fallback may be proposed separately, must be explicit and labelled unverified, and never acquire monetary authority.
+
+### Example routes (illustrative, not shipped)
+
+| Merchant | Catalog | Price quote | Inventory | Result |
+| --- | --- | --- | --- | --- |
+| Store A / no ERP | INTERNAL | INTERNAL | INTERNAL | Operates entirely on owned backend tables when that implementation and acceptance ship |
+| Store B / ERP | EXTERNAL `erp-x` | EXTERNAL `erp-x` | EXTERNAL `erp-x` | Scoped provider adapter with contracted read/reserve/commit semantics |
+| Store C / hybrid | EXTERNAL `erp-y` | INTERNAL | EXTERNAL `erp-y` | Only if stable product mapping, unit compatibility, tax/stock and transaction coordination are proven |
+
+### Canonical execution sketch
+
+~~~text
+Mobile scanner / user input
+  -> Backend session + merchant/store/terminal authorization
+  -> Versioned source policy resolver
+  -> CatalogIdentityReadPort (INTERNAL or approved EXTERNAL)
+  -> UnitDefinitionPort + authoritative PriceQuotePort + InventoryAvailabilityPort
+  -> Immutable quote [policyVersion, source ids/revisions, line ordinals, TTL,
+                      explicit currency/tax/units, verifiable evidence]
+  -> Explicit stock hold/reservation via authoritative InventoryCommandPort
+  -> Separate sale, PSP/TMS payment, fiscal/receipt and sync state machines
+  -> Audited reconciliation / UNKNOWN or HOLD on uncertainty
+~~~
+
+The conceptual port names are **design guidance, not implemented Java APIs**. Avoid one all-purpose `ProductProvider` that suggests every supplier can price, reserve and settle. Create small ports only with a real caller/test: `CatalogIdentityReadPort`, `UnitDefinitionPort`, `PriceQuotePort`, `InventoryAvailabilityPort`, `InventoryCommandPort` and `SourcePolicyResolver`.
+
+## 4. Backend packages and implementation
+
+Stay in the existing `com.fac.pos` feature-first **modular monolith**. Incremental modules, not extra services:
+- `catalog`: merchant-owned product/product variant, barcode aliases, categories and stable external crosswalk IDs; unique scoped identity, soft-disable/versioning.
+- `pricing`: merchant/store price books, currency+minor-unit exact values, validity interval, tax and promotion provenance, quote issuance only after authority and tests. Different same-barcode quote lines retain separate row ordinals.
+- `inventory`: store/location/product/unit availability, atomic ledger, adjustments, durable stock reservation/expiry/reversal; no negative oversell without explicitly approved policy.
+- `unit` (only if needed): canonical units/dimensions, **explicit approved** rational conversions and weighted barcode profiles. Do not copy legacy assignment-expression factor bug.
+- `integration/pms`: provider-specific adapter translates approved external responses to domain types, read-only or command capabilities explicitly declared. Secrets server-side only, HTTPS, bounded retry/timeouts/rates and signed/traceable evidence.
+- `synchronization`: at-least-once durable outbox plus provider idempotency and reconciliation where supported; no dual-source blind writes or automatic duplicate stock commitment.
+
+Use PostgreSQL 16/Flyway for new tables; Hibernate `ddl-auto=validate`. Enforce unique merchant/store/provider/product mappings, scoped indexes, optimistic/concurrency controls, integrity constraints, source-policy history and auditable change records. No migration is authorized in this documentation change.
+
+## 5. External ERP/PMS adapter admission
+
+A new external adapter is never "trusted" because its HTTP endpoint returns 200. Require sanitized approved request+response fixtures, provider contract version, authentication and certificate chain, scopes, identifiers, barcode/scale encoding, currency/tax precision, unit direction, availability versus reservation semantics, timestamps/TTL, timeout/UNKNOWN behavior, rate limits and stock commit/reversal protocol. Vendor credentials are provisioned and rotated outside GitHub and never returned to mobile.
+
+Separate **read projections** from **write authority**. An ERP catalog cache may speed identity search but cannot become a current price or stock oracle unless explicitly contracted. Where external commit is not idempotent or its outcome cannot be observed, record HOLD/manual reconciliation rather than retrying a non-repeatable stock command or payment.
+
+## 6. Hybrid invariants and source changes
+
+- One explicit authoritative owner per capability/product/store/revision. Prevent two active stock writers and conflicting price issuers. External ↔ internal identifiers require versioned crosswalk, unique mapping and mismatch rejection.
+- Every monetary quote/hold binds the exact policy revision, merchant/store/terminal, product+unit mapping, prices, stock evidence, expiry and ordered quote rows. No implicit rounding, fallback or mixed-currency/unit conservation.
+- Source-policy changes require a separately approved privileged admin flow, policy audit, compare-and-swap/version checks, pending quote/hold handling, rollback/runbook and reconciliation. A mid-sale source switch must not mutate an already accepted quote.
+- Unknown network state is not NOT_FOUND or zero. Payment UNKNOWN remains distinct from sale posting, stock commit and fiscal receipt.
+- Cross-tenant reads/writes, arbitrary provider selection, duplicate/out-of-order callbacks, wrong-store mapping, replay, partial reservations and stale provider evidence must fail closed.
+
+## 7. Phased delivery (not yet executed)
+
+| Phase | Backend work | Acceptance gate |
+| --- | --- | --- |
+| B0: decision/contract | This ADR, mobile companion, documented policy/error/DTO sketch | Both doc PRs merged; docs alone do not enable runtime |
+| B1: INTERNAL master | Products, barcodes, units, categories, price-books and inventory ledger + Flyway, restricted admin APIs | Java25/PostgreSQL tests, auth + tenant isolation, migrations and negative cases |
+| B2: internal checkout authority | Valid immutable price/tax quote, stock reservation, optimistic concurrency, cancellation/refund unit restoration | Approved tax/rounding and device/fiscal gates; idempotent replay, partial/UNKNOWN tests |
+| B3: source routing | Versioned merchant/store/capability source policy with INTERNAL as allowed self-sufficient mode, explicit capability resolver | No implicit external dependency, no silent fallback, policy-switch audit |
+| B4: EXTERNAL | Narrow provider-specific adapter/crosswalk and authorized read/availability/reserve commands only as contracted | Golden provider fixtures, HTTPS/staging, unknown/retry and outage tests |
+| B5: HYBRID | Explicit permitted combinations and mapping/quote/stock coordination | End-to-end consistency under out-of-order, offline, retries and provider outage |
+| B6: rollout | Controlled per-store migration, monitor/reconcile, operator support | Provider, scanner/scale, PSP/TMS, fiscal and business sign-off separately |
+
+Do not turn on payment or production-priced sale based on B0-B3 alone. Source policy/DTO changes require backwards-compatible migration and coordinated mobile contracts.
+
+## 8. Required verification matrix
+
+- INTERNAL-only store with no configured ERP: product, quote and stock are independent of external availability; no global PMS startup requirement.
+- EXTERNAL with missing/expired credentials or HTTPS failure: fail closed, **no internal price/stock fallback**.
+- HYBRID with mismatched product crosswalk or differing unit/tax/price versions: reject or HOLD; no double inventory reservation.
+- Same barcode split into several monetary quote rows: retain distinct quote ordinals/price evidence; exact unit and quantity conservation.
+- Tenant/store/role/terminal isolation, source-policy time/version changes, revocation, concurrent checkout and mixed-device replay.
+- Provider rate limits, timeout, UNKNOWN, reconciliation, stock reservation expiry, idempotency and partial refund.
+- Full Java25/PostgreSQL Testcontainers + OpenAPI/contract + staging golden fixtures + real supported hardware/fiscal proof prior to release.
+
+## 9. Cross-repo responsibilities / do not forget
+
+**Backend owns** source resolution, authoritative product/price/unit/stock state, quote and inventory mutations, secrets, audit, policy versioning and reconciliation.
+
+**Mobile owns** one cashier UX, scanned input and safe local *unpriced* identity draft, a single versioned FAC POS backend client, display of backend quote and safe unavailable/HOLD states, and optional authorized admin configuration surface once backend exposes one. Mobile never talks to ERP/PMS directly. See [mobile companion](https://github.com/kemallaydn/fac-pos-mobile/blob/main/docs/architecture/POS_ARCH_003_MULTI_SOURCE_CASHIER_MOBILE.md).
+
+**Deferred dependencies:** backend [#159](https://github.com/kemallaydn/fac-pos-backend/issues/159), [#161](https://github.com/kemallaydn/fac-pos-backend/issues/161) and mobile LEG device/checkout issues remain open for external provider, product/unit, money and hardware acceptance.
+
+**Current release status:** INTERNAL price and inventory CRUD/transactions not implemented; PMS external adapter identity-only and default-off; HYBRID resolver not implemented; price/stock/PSP/fiscal/device acceptance NOT RUN. This ADR **does not alter runtime behavior or create approval**.

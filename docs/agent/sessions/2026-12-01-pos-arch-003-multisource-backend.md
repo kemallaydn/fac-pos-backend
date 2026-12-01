@@ -10,3 +10,9 @@
 - First next actions: write ADR and cross-link roadmap, open a docs-only PR, inspect CI and merge only on completed SUCCESS.
 
 ## CHECKPOINTS
+
+## CHECKPOINT 2026-12-01T13:30:50.181Z | DOCS AUTHORED, CI NOT RUN
+
+- Wrote `docs/POS_ARCH_003_MULTI_SOURCE_CATALOG_PRICING_INVENTORY.md` with accepted dual-source product direction, per-capability ownership and approved-mode constraints, detailed internal/ERP/hybrid plan and acceptance matrix.
+- Added discoverability in `AGENTS.md`, `AI_HANDOFF.md`, `ARCHITECTURE.md`, `IMPLEMENTATION_PLAN.md`, `PROJECT_STATUS.md`. Companion mobile issue #325/ADR linked.
+- No runtime, endpoint, Flyway or financial flags changed. GitHub CI on exact documentation PR head required; pending PR creation. Provider/device/staging NOT RUN.
