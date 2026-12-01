@@ -1,5 +1,8 @@
 # Agent development rules — FAC POS Backend
 
+> **POS-ARCH-003 accepted product direction (2026-12-01):** FAC POS supports backend-owned INTERNAL, optional EXTERNAL ERP/PMS and capability-scoped HYBRID sourcing through one backend/one mobile. **Design only, not shipped.** Read [canonical backend ADR](docs/POS_ARCH_003_MULTI_SOURCE_CATALOG_PRICING_INVENTORY.md) and [mobile counterpart](https://github.com/kemallaydn/fac-pos-mobile/blob/main/docs/architecture/POS_ARCH_003_MULTI_SOURCE_CASHIER_MOBILE.md); external PMS is not compulsory, no price/payment authorization implied.
+
+
 > **MANDATORY FIRST ACTION (POS-INT-009):** Read [AI_HANDOFF.md](AI_HANDOFF.md), then [SESSION_STATE.md](SESSION_STATE.md), then [docs/agent/SESSION_PROTOCOL.md](docs/agent/SESSION_PROTOCOL.md) and the newest committed session/PR checkpoint **before** implementation. At work START, DURING milestones and END/PAUSE, commit a unique session record following [SESSION_TEMPLATE.md](docs/agent/SESSION_TEMPLATE.md). Verify both repos' live GitHub truth; old snapshots do not authorize merges or financial operations. For Claude/Gemini/Copilot/Cursor there are short project-specific pointer files; tools without auto-loading must be given this file explicitly.
 
 
