@@ -11,6 +11,7 @@ import com.fac.pos.reporting.controller.DaySalesReportController;
 import com.fac.pos.sales.controller.FinancialActionReviewController;
 import com.fac.pos.synchronization.controller.ReconciliationReviewController;
 import com.fac.pos.catalog.controller.CatalogLookupController;
+import com.fac.pos.catalog.controller.InternalCatalogAdminController;
 import com.fac.pos.drafts.controller.IdentityDraftController;
 import com.fac.pos.authorization.controller.OperatorRosterController;
 import com.fac.pos.audit.controller.OwnerAuditHistoryController;
@@ -70,7 +71,7 @@ class OpenApiV1ContractTest {
         assertEquals(Set.of(
             "/api/v1/system/ping", "/api/v1/auth/me", "/api/v1/auth/context",
             "/api/v1/auth/password-login", "/api/v1/auth/logout",
-            "/api/v1/catalog/items/lookup", "/api/v1/terminals/eligible",
+            "/api/v1/catalog/items/lookup", "/api/v1/internal-catalog/products", "/api/v1/terminals/eligible",
             "/api/v1/merchants/{merchantId}/operators",
             "/api/v1/merchants/{merchantId}/audit-events",
             "/api/v1/reconciliation/open-cases", "/api/v1/reports/day-sales", "/api/v1/reports/day-sales-with-refunds", "/api/v1/financial-actions/pending", "/api/v1/financial-actions/pending/{requestId}", "/api/v1/financial-actions/pending/{requestId}/reject", "/api/v1/financial-actions/pending/{requestId}/status", "/api/v1/financial-actions/history", "/api/v1/sale-recovery/status", "/api/v1/sale-recovery/reconciliation", "/api/v1/sale-recovery/evidence", "/api/v1/sale-recovery/review-requests", "/api/v1/sale-recovery/review-requests/{requestId}", "/api/v1/sale-recovery/review-requests/{requestId}/submit",
@@ -84,6 +85,13 @@ class OpenApiV1ContractTest {
             assertEquals(Set.of("get"), operations.keySet());
             assertTrue(map(map(operations.get("get")).get("responses")).containsKey("200"));
         }
+        assertEquals(Set.of("post"), map(paths.get("/api/v1/internal-catalog/products")).keySet());
+        var registration = map(map(paths.get("/api/v1/internal-catalog/products")).get("post"));
+        assertEquals("fac.pos.catalog.internal-master-enabled",
+            registration.get("x-fac-feature-flag"));
+        assertTrue(map(registration.get("responses")).containsKey("201"));
+        assertFalse(map(map(map(map(registration.get("requestBody")).get("content"))
+            .get("application/json")).get("schema")).isEmpty());
         assertEquals(Set.of("get", "post"), map(paths.get("/api/v1/identity-drafts")).keySet());
         assertEquals(Set.of("get", "put", "delete"), map(paths.get("/api/v1/identity-drafts/{id}")).keySet());
         assertTrue(map(map(map(paths.get("/api/v1/identity-drafts/{id}")).get("delete"))
@@ -131,6 +139,12 @@ class OpenApiV1ContractTest {
         assertNotNull(sessionRoot);
         assertNotNull(signIn);
         assertNotNull(logout);
+        RequestMapping adminCatalogRoot = InternalCatalogAdminController.class
+            .getAnnotation(RequestMapping.class);
+        PostMapping adminCatalogCreate = InternalCatalogAdminController.class.getMethod(
+            "register", Authentication.class, JsonNode.class).getAnnotation(PostMapping.class);
+        assertNotNull(adminCatalogRoot);
+        assertNotNull(adminCatalogCreate);
         RequestMapping catalogRoot = CatalogLookupController.class.getAnnotation(RequestMapping.class);
         GetMapping catalogLookup = CatalogLookupController.class.getMethod(
             "lookup", Authentication.class, UUID.class, UUID.class, UUID.class, String.class)
@@ -243,6 +257,7 @@ class OpenApiV1ContractTest {
             sessionRoot.value()[0] + signIn.value()[0],
             sessionRoot.value()[0] + logout.value()[0],
             catalogRoot.value()[0] + catalogLookup.value()[0],
+            adminCatalogRoot.value()[0],
             terminalRoot.value()[0] + terminalList.value()[0],
             rosterRoot.value()[0] + rosterList.value()[0],
             auditRoot.value()[0] + auditList.value()[0],

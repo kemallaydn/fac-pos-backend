@@ -1,3 +1,9 @@
+## POS-ARCH-003 B1.2 | Default-OFF internal product registration API (2026-12-01)
+
+- [Scoped issue #181](https://github.com/kemallaydn/fac-pos-backend/issues/181) under still-open [epic #178](https://github.com/kemallaydn/fac-pos-backend/issues/178). Internal product B1.1 (V36, issue #179) already merged, CI green. B1.2 adds default-OFF OWNER/MANAGER protected `POST /api/v1/internal-catalog/products` with strict field allowlist, exact barcode, verified JWT actor, 400/401/403/409, no-store 201. [Source contract and tests](docs/POS_ARCH_003_B12_INTERNAL_CATALOG_ADMIN_API.md).
+- Real MockMvc/PostgreSQL tests and Java unit tests authored; local Maven/JUnit NOT RUN. CI exact-head Java25/Postgres/Testcontainers and OpenAPI test required before merge.
+- No price, VAT, stock, external source fallback, signed quote, payment/PSP/fiscal, real device/provider acceptance, mobile admin screen or production rollout. All B1/B2/B3+ and mobile epic #327 remain OPEN.
+
 ## POS-ARCH-003 B1.1 | INTERNAL product identity storage (2026-12-01)
 
 - Partial [implementation epic #178](https://github.com/kemallaydn/fac-pos-backend/issues/178), scoped [issue #179](https://github.com/kemallaydn/fac-pos-backend/issues/179): additive Flyway V36 tenant-keyed INTERNAL product/SKU and exact barcode tables, JPA repository and backend-internal default-OFF registration/read service, audited MANAGE_CATALOG owner/manager permission. [Detailed architecture](docs/POS_ARCH_003_B11_INTERNAL_CATALOG_IDENTITY_MASTER.md).

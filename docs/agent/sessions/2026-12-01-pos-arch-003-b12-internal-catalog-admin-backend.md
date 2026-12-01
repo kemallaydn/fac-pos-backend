@@ -10,3 +10,9 @@
 - Next: implement small controller/security/OpenAPI tests, review changed file list, commit, PR, CI, close scoped #181 only if green.
 
 ## CHECKPOINTS
+
+## CHECKPOINT 2026-12-01T14:03:23.554Z | SOURCE AND HTTP SECURITY CONTRACT AUTHORED, CI NOT RUN
+
+- Conditional `InternalCatalogAdminController` POST only; strict five fields, authenticated principal, B1.1 owner/manager service, no-store response and sanitized duplicate error. Explicit SecurityConfiguration bearer admission/CSRF exception.
+- Exact OpenAPI v1 path, annotation contract tests, default flag-OFF route inventory regression, direct controller JUnit, and flag-ON real JWT/MockMvc + PostgreSQL Testcontainers tests authored.
+- `.env.example` remains false, `docs/POS_ARCH_003_B12_INTERNAL_CATALOG_ADMIN_API.md`, plan/status updated. No product listing, price/stock, source routing, mobile or payment activation. Local tests NOT RUN; exact HEAD full CI required before expected-SHA squash and scoped issue close.
