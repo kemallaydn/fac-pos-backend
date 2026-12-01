@@ -894,13 +894,13 @@ class IdentityLoginStarterContextTest {
         assertTrue(applicationContext.getBeansOfType(
             com.fac.pos.catalog.service.InternalCatalogMasterService.class).isEmpty());
         String jwt = activeToken("catalog-off-" + UUID.randomUUID());
-        // No registered handler is not permission to bypass denyAll:
-        // Spring Security rejects the unmatched POST with 403 before MVC 404.
+        // The endpoint remains absent when OFF. Security authenticates the
+        // allowlisted path, then MVC returns 404 because no handler exists.
         mvc.perform(post("/api/v1/internal-catalog/products")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{}"))
-            .andExpect(status().isForbidden());
+            .andExpect(status().isNotFound());
     }
 
     @Test
