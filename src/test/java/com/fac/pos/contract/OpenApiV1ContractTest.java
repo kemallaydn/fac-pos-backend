@@ -85,7 +85,12 @@ class OpenApiV1ContractTest {
             assertEquals(Set.of("get"), operations.keySet());
             assertTrue(map(map(operations.get("get")).get("responses")).containsKey("200"));
         }
-        assertEquals(Set.of("post"), map(paths.get("/api/v1/internal-catalog/products")).keySet());
+        assertEquals(Set.of("get", "post"), map(paths.get("/api/v1/internal-catalog/products")).keySet());
+        var listing = map(map(paths.get("/api/v1/internal-catalog/products")).get("get"));
+        assertEquals("fac.pos.catalog.internal-master-enabled",
+            listing.get("x-fac-feature-flag"));
+        assertTrue(map(listing.get("responses")).containsKey("200"));
+        assertEquals(4, ((java.util.List<?>) listing.get("parameters")).size());
         var registration = map(map(paths.get("/api/v1/internal-catalog/products")).get("post"));
         assertEquals("fac.pos.catalog.internal-master-enabled",
             registration.get("x-fac-feature-flag"));
@@ -145,6 +150,10 @@ class OpenApiV1ContractTest {
             "register", Authentication.class, Map.class).getAnnotation(PostMapping.class);
         assertNotNull(adminCatalogRoot);
         assertNotNull(adminCatalogCreate);
+        GetMapping adminCatalogList = InternalCatalogAdminController.class.getMethod(
+            "list", Authentication.class, UUID.class, UUID.class, int.class, int.class)
+            .getAnnotation(GetMapping.class);
+        assertNotNull(adminCatalogList);
         RequestMapping catalogRoot = CatalogLookupController.class.getAnnotation(RequestMapping.class);
         GetMapping catalogLookup = CatalogLookupController.class.getMethod(
             "lookup", Authentication.class, UUID.class, UUID.class, UUID.class, String.class)

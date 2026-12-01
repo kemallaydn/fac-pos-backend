@@ -901,6 +901,11 @@ class IdentityLoginStarterContextTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{}"))
             .andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/internal-catalog/products")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt)
+                .param("merchantId", UUID.randomUUID().toString())
+                .param("storeId", UUID.randomUUID().toString()))
+            .andExpect(status().isNotFound());
     }
 
     @Test
