@@ -2,6 +2,7 @@ package com.fac.pos.catalog.controller;
 
 import com.fac.pos.catalog.service.InternalCatalogMasterService;
 import com.fac.pos.catalog.service.InternalCatalogMasterService.RegisteredProduct;
+import com.fac.pos.catalog.service.InternalCatalogMasterService.ListedProducts;
 import com.fac.pos.identity.adapter.CurrentPosIdentity;
 import java.util.Map;
 import java.util.Set;
@@ -12,7 +13,9 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -34,6 +37,21 @@ public class InternalCatalogAdminController {
             InternalCatalogMasterService products) {
         this.identity = identity;
         this.products = products;
+    }
+
+    @GetMapping
+    public ResponseEntity<ListedProducts> list(
+            Authentication authentication,
+            @RequestParam("merchantId") UUID merchantId,
+            @RequestParam("storeId") UUID storeId,
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "limit", defaultValue = "20") int limit) {
+        if (page < 0 || page > 1000 || limit < 1 || limit > 50) {
+            throw invalid();
+        }
+        String actor = identity.requireIdentityId(authentication);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+            .body(products.listProducts(actor, merchantId, storeId, page, limit));
     }
 
     @PostMapping
