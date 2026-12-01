@@ -1,0 +1,106 @@
+package com.fac.pos.catalog.service;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import com.fac.pos.audit.service.PosAuditService;
+import com.fac.pos.authorization.service.PosAuthorizationService;
+import com.fac.pos.authorization.service.PosPermission;
+import com.fac.pos.catalog.entity.InternalCatalogBarcode;
+import com.fac.pos.catalog.entity.InternalCatalogProduct;
+import com.fac.pos.catalog.repository.InternalCatalogBarcodeRepository;
+import com.fac.pos.catalog.repository.InternalCatalogProductRepository;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.SliceImpl;
+import org.springframework.security.access.AccessDeniedException;
+
+/** B1.3 identity-only admin listing: no provider, price, stock or payment. */
+class InternalCatalogMasterListTest {
+    private final PosAuthorizationService authorization = mock(PosAuthorizationService.class);
+    private final InternalCatalogProductRepository products =
+        mock(InternalCatalogProductRepository.class);
+    private final InternalCatalogBarcodeRepository barcodes =
+        mock(InternalCatalogBarcodeRepository.class);
+    private final PosAuditService audit = mock(PosAuditService.class);
+    private final InternalCatalogMasterService service =
+        new InternalCatalogMasterService(authorization, products, barcodes, audit);
+
+    private final UUID merchantId = UUID.randomUUID();
+    private final UUID storeId = UUID.randomUUID();
+
+    @Test
+    void invalidPagingIsRejectedBeforeAnyAuthenticationOrRepositoryLookup() {
+        for (int[] pair : new int[][] {{-1, 20}, {1001, 20}, {0, 0}, {0, 51}}) {
+            assertThrows(IllegalArgumentException.class,
+                () -> service.listProducts("owner", merchantId, storeId, pair[0], pair[1]));
+        }
+        assertThrows(IllegalArgumentException.class,
+            () -> service.listProducts("owner", null, storeId, 0, 20));
+        verifyNoInteractions(authorization, products, barcodes, audit);
+    }
+
+    @Test
+    void deniedManagerAuthorizationCannotProbeCatalogRepositories() {
+        when(authorization.requireStorePermission("cashier", merchantId, storeId,
+            PosPermission.MANAGE_CATALOG)).thenThrow(new AccessDeniedException("denied"));
+        assertThrows(AccessDeniedException.class,
+            () -> service.listProducts("cashier", merchantId, storeId, 0, 20));
+        verifyNoInteractions(products, barcodes, audit);
+    }
+
+    @Test
+    void boundedPageContainsAllSortedExactBarcodesAndNeverAuditsRead() {
+        var productId = UUID.randomUUID();
+        var timestamp = Instant.parse("2026-12-01T10:00:00Z");
+        var product = new InternalCatalogProduct(productId, merchantId,
+            "SKU-1", "Elma", timestamp);
+        when(products.findByMerchantIdAndActiveTrue(eq(merchantId), any(Pageable.class)))
+            .thenReturn(new SliceImpl<>(
+                List.of(product), PageRequest.of(0, 20), false));
+        when(barcodes.findByMerchantIdAndProductIdInOrderByBarcodeAsc(
+                eq(merchantId), anyCollection())).thenReturn(List.of(
+            new InternalCatalogBarcode(UUID.randomUUID(), merchantId,
+                productId, "000000123", timestamp),
+            new InternalCatalogBarcode(UUID.randomUUID(), merchantId,
+                productId, "000123", timestamp)));
+        var result = service.listProducts("manager", merchantId, storeId, 0, 20);
+        assertEquals(merchantId, result.merchantId());
+        assertEquals(storeId, result.storeId());
+        assertEquals(0, result.page());
+        assertEquals(20, result.limit());
+        assertFalse(result.hasNext());
+        assertEquals(1, result.products().size());
+        assertEquals(productId, result.products().get(0).id());
+        assertEquals("SKU-1", result.products().get(0).sku());
+        assertEquals(List.of("000000123", "000123"), result.products().get(0).barcodes());
+        verify(authorization).requireStorePermission("manager", merchantId, storeId,
+            PosPermission.MANAGE_CATALOG);
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void emptyAndIncompleteCatalogDoNotFabricateBarcodes() {
+        when(products.findByMerchantIdAndActiveTrue(eq(merchantId), any(Pageable.class)))
+            .thenReturn(new SliceImpl<>(List.of(), PageRequest.of(0, 20), false));
+        assertTrue(service.listProducts("owner", merchantId, storeId, 0, 20)
+            .products().isEmpty());
+        verifyNoInteractions(barcodes);
+
+        var productId = UUID.randomUUID();
+        var product = new InternalCatalogProduct(productId, merchantId,
+            "BROKEN", "No barcode", Instant.now());
+        when(products.findByMerchantIdAndActiveTrue(eq(merchantId), any(Pageable.class)))
+            .thenReturn(new SliceImpl<>(List.of(product), PageRequest.of(0, 20), false));
+        when(barcodes.findByMerchantIdAndProductIdInOrderByBarcodeAsc(
+            eq(merchantId), anyCollection())).thenReturn(List.of());
+        assertThrows(IllegalStateException.class,
+            () -> service.listProducts("owner", merchantId, storeId, 0, 20));
+        verifyNoInteractions(audit);
+    }
+}
