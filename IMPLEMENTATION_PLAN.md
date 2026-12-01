@@ -1,3 +1,7 @@
+## POS-CAT-009 | Unit-labelled mathematical conservation (2026-12-01)
+
+- [ ] [Issue #174](https://github.com/kemallaydn/fac-pos-backend/issues/174): preserve exact proposed rational quantity conservation without allowing cross-unit allocations; canonical opaque unit tags from explicit caller input only, JUnit negative matrix. Source-only; exact PR HEAD Java25/PostgreSQL CI before merge. PMS canonical unit and factor semantics, stock/quote/refund/fiscal/provider/device evidence remain separately OPEN under #161 and #159.
+
 ## POS-PRICE-006 draft-to-quote quantity conservation (2026-11-28)
 
 - [ ] [Issue #162](https://github.com/kemallaydn/fac-pos-backend/issues/162) pure proposed exact identity quantity conservation for 1:N distinct priced quote lines, backed by JUnit and [constraints](docs/POS_PRICE_006_QUANTITY_CONSERVATION.md). Full exact-head Java25/PostgreSQL CI before merge. Never relax `SaleQuoteArchive.store` or expose issuer without approved PMS stock/price/discount/tax/lot allocation and durable device acceptance; #159 remains OPEN.
