@@ -28,6 +28,54 @@ tags:
   - name: Financial Review
     description: Default-off read-only request previews, no approval authority.
 paths:
+  /api/v1/internal-catalog/products:
+    post:
+      tags: [Catalog]
+      operationId: registerInternalCatalogProductV1
+      summary: Register a merchant-owned unpriced INTERNAL product
+      description: |
+        Default OFF. Verified JWT and active OWNER/MANAGER merchant/store access required.
+        This is identity only, not price, VAT, stock, units, quote or payment authority.
+      x-fac-feature-flag: fac.pos.catalog.internal-master-enabled
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [merchantId, storeId, sku, description, barcode]
+              properties:
+                merchantId: { type: string, format: uuid }
+                storeId: { type: string, format: uuid }
+                sku:
+                  type: string
+                  pattern: '^[A-Za-z0-9._-]{1,64}$'
+                description: { type: string, minLength: 1, maxLength: 200 }
+                barcode:
+                  type: string
+                  pattern: '^[A-Za-z0-9._-]{1,64}$'
+      responses:
+        '201':
+          description: Created identity-only product. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, merchantId, sku, description, barcode]
+                properties:
+                  id: { type: string, format: uuid }
+                  merchantId: { type: string, format: uuid }
+                  sku: { type: string }
+                  description: { type: string }
+                  barcode: { type: string }
+        '400': { description: Invalid or extra input including financial fields. }
+        '401': { description: Missing verified JWT. }
+        '403': { description: Untrusted actor, merchant or store, or insufficient role. }
+        '409': { description: Duplicate SKU or barcode within merchant. }
   /api/v1/sale-recovery/review-requests/{requestId}/submit:
     post:
       tags: [Financial Review]

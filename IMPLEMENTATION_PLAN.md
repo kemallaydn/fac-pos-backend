@@ -1,3 +1,7 @@
+## POS-ARCH-003 B1.2 | Owner/manager internal product HTTP creation (2026-12-01)
+
+- [ ] [Scoped #181](https://github.com/kemallaydn/fac-pos-backend/issues/181): default-OFF POST registered product `id, merchantId, SKU, description, barcode`, strict unpriced JSON, verified identity+MANAGE_CATALOG tenant role, no-store/201 and 400/401/403/409, Spring security and OpenAPI source contract; negative Mockito/JUnit and real PostgreSQL/MockMvc. [Source boundary](docs/POS_ARCH_003_B12_INTERNAL_CATALOG_ADMIN_API.md). Parent [#178](https://github.com/kemallaydn/fac-pos-backend/issues/178) remains OPEN for category, inventory, approved units/pricing and external/hybrid routing.
+
 ## POS-ARCH-003 B1.1 | INTERNAL product/barcode master (2026-12-01)
 
 - [ ] [Issue #179](https://github.com/kemallaydn/fac-pos-backend/issues/179): Flyway V36 merchant-constrained product+barcode, exact string identity, owner/manager-only default-OFF registration, read permission, audit and negative Java25/PostgreSQL tests. Source-only, no endpoints or financial scope. [Detail](docs/POS_ARCH_003_B11_INTERNAL_CATALOG_IDENTITY_MASTER.md). Keep full B1+ [#178](https://github.com/kemallaydn/fac-pos-backend/issues/178) open.

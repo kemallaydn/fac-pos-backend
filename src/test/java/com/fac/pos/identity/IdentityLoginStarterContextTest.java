@@ -888,6 +888,22 @@ class IdentityLoginStarterContextTest {
     }
 
     @Test
+    void internalCatalogAdminIsNotMappedWithoutExplicitFeatureFlag() throws Exception {
+        assertTrue(applicationContext.getBeansOfType(
+            com.fac.pos.catalog.controller.InternalCatalogAdminController.class).isEmpty());
+        assertTrue(applicationContext.getBeansOfType(
+            com.fac.pos.catalog.service.InternalCatalogMasterService.class).isEmpty());
+        String jwt = activeToken("catalog-off-" + UUID.randomUUID());
+        // The endpoint remains absent when OFF. Security authenticates the
+        // allowlisted path, then MVC returns 404 because no handler exists.
+        mvc.perform(post("/api/v1/internal-catalog/products")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+            .andExpect(status().isNotFound());
+    }
+
+    @Test
     void operatorProvisioningBeanIsDisabledByDefaultEvenWhenStagingPasswordIsEnabled() {
         assertTrue(applicationContext.getBeansOfType(OperatorProvisioningService.class).isEmpty(),
             "Default Spring context must not expose an operator provisioning service");
