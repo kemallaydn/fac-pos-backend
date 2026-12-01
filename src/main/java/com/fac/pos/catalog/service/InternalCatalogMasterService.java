@@ -9,9 +9,15 @@ import com.fac.pos.catalog.model.CatalogItemSnapshot;
 import com.fac.pos.catalog.repository.InternalCatalogBarcodeRepository;
 import com.fac.pos.catalog.repository.InternalCatalogProductRepository;
 import java.time.Clock;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -73,6 +79,58 @@ public class InternalCatalogMasterService {
                 .map(product -> new CatalogItemSnapshot(
                     entry.getBarcode(), product.getSku(), product.getDescription())));
     }
+
+    /**
+     * Identity-only admin list. Authorization happens BEFORE any product query.
+     * Offset pages are deterministic for a fixed database state, not a
+     * cross-request snapshot while concurrent catalog writes occur.
+     */
+    @Transactional(readOnly = true)
+    public ListedProducts listProducts(String verifiedActor, UUID merchantId, UUID storeId,
+            int page, int limit) {
+        if (merchantId == null || storeId == null || page < 0 || page > 1000
+                || limit < 1 || limit > 50) {
+            throw new IllegalArgumentException("Invalid catalog page");
+        }
+        authorization.requireStorePermission(
+            verifiedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
+        var sort = Sort.by(Sort.Direction.DESC, "createdAt", "id");
+        var slice = products.findByMerchantIdAndActiveTrue(
+            merchantId, PageRequest.of(page, limit, sort));
+        var rows = slice.getContent();
+        if (rows.isEmpty()) {
+            return new ListedProducts(merchantId, storeId, page, limit, false, List.of());
+        }
+        var ids = rows.stream().map(InternalCatalogProduct::getId).toList();
+        Map<UUID, List<String>> codesByProduct = new HashMap<>();
+        for (var code : barcodes.findByMerchantIdAndProductIdInOrderByBarcodeAsc(
+                merchantId, ids)) {
+            if (!merchantId.equals(code.getMerchantId()) ||
+                    !ids.contains(code.getProductId())) {
+                throw new IllegalStateException("Inconsistent catalog tenant identity");
+            }
+            codesByProduct.computeIfAbsent(code.getProductId(), ignored -> new ArrayList<>())
+                .add(code.getBarcode());
+        }
+        var items = rows.stream().map(product -> {
+            var codes = codesByProduct.get(product.getId());
+            if (codes == null || codes.isEmpty()) {
+                // Never pass an incomplete product/empty barcode as trustworthy.
+                throw new IllegalStateException("Incomplete internal catalog identity");
+            }
+            return new ListedProduct(product.getId(), product.getSku(),
+                product.getDescription(), List.copyOf(codes));
+        }).toList();
+        return new ListedProducts(merchantId, storeId, page, limit,
+            slice.hasNext(), List.copyOf(items));
+    }
+
+    /** An INTERNAL identity is NOT a priced/stocked product or sellable quote. */
+    public record ListedProduct(UUID id, String sku, String description,
+            List<String> barcodes) {}
+
+    public record ListedProducts(UUID merchantId, UUID storeId, int page,
+            int limit, boolean hasNext, List<ListedProduct> products) {}
 
     private static void validateCode(String value) {
         if (value == null || !value.matches("[A-Za-z0-9._-]{1,64}")) {
