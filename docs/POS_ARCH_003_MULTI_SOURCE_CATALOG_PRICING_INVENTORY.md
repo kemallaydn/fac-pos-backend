@@ -2,6 +2,8 @@
 
 **Decision date:** 2026-12-01 | **Product direction: ACCEPTED** | **Detailed interface contracts: PROPOSED** | **Runtime delivery: NOT IMPLEMENTED**
 
+Implementation stays OPEN under [backend epic #178](https://github.com/kemallaydn/fac-pos-backend/issues/178) and [mobile epic #327](https://github.com/kemallaydn/fac-pos-mobile/issues/327). This is a docs milestone only.
+
 Canonical FAC POS Backend decision. Track [backend #176](https://github.com/kemallaydn/fac-pos-backend/issues/176) and [mobile #325](https://github.com/kemallaydn/fac-pos-mobile/issues/325). Companion [mobile architecture](https://github.com/kemallaydn/fac-pos-mobile/blob/main/docs/architecture/POS_ARCH_003_MULTI_SOURCE_CASHIER_MOBILE.md).
 
 ## 1. Why and scope

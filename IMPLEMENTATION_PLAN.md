@@ -1,6 +1,6 @@
 ## POS-ARCH-003 | INTERNAL / EXTERNAL / HYBRID backend roadmap (2026-12-01)
 
-**Accepted product direction, implementation NOT STARTED:** [canonical architecture](docs/POS_ARCH_003_MULTI_SOURCE_CATALOG_PRICING_INVENTORY.md), [backend issue #176](https://github.com/kemallaydn/fac-pos-backend/issues/176), [mobile counterpart](https://github.com/kemallaydn/fac-pos-mobile/issues/325).
+**Accepted product direction, implementation NOT STARTED:** Implementation tracked by [backend open epic #178](https://github.com/kemallaydn/fac-pos-backend/issues/178) and [mobile open epic #327](https://github.com/kemallaydn/fac-pos-mobile/issues/327). [canonical architecture](docs/POS_ARCH_003_MULTI_SOURCE_CATALOG_PRICING_INVENTORY.md), [backend issue #176](https://github.com/kemallaydn/fac-pos-backend/issues/176), [mobile counterpart](https://github.com/kemallaydn/fac-pos-mobile/issues/325).
 
 - [ ] B1: merchant/store-scoped INTERNAL product/barcode/category, canonical unit, price book/tax and inventory ledger + Flyway, role/auth/migration tests.
 - [ ] B2: internal authoritative signed/immutable quote and atomic stock reservation/commit/reversal with exact quantity, currency, VAT, idempotency, audit; payment/fiscal separate and default-off.

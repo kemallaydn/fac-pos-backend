@@ -16,3 +16,8 @@
 - Wrote `docs/POS_ARCH_003_MULTI_SOURCE_CATALOG_PRICING_INVENTORY.md` with accepted dual-source product direction, per-capability ownership and approved-mode constraints, detailed internal/ERP/hybrid plan and acceptance matrix.
 - Added discoverability in `AGENTS.md`, `AI_HANDOFF.md`, `ARCHITECTURE.md`, `IMPLEMENTATION_PLAN.md`, `PROJECT_STATUS.md`. Companion mobile issue #325/ADR linked.
 - No runtime, endpoint, Flyway or financial flags changed. GitHub CI on exact documentation PR head required; pending PR creation. Provider/device/staging NOT RUN.
+
+## TRACKING CHECKPOINT 2026-12-01T13:33:28.529Z
+
+- Docs-only issue and PR are separate from durable implementation epic tracking: backend [#178](https://github.com/kemallaydn/fac-pos-backend/issues/178), mobile [#327](https://github.com/kemallaydn/fac-pos-mobile/issues/327); keep both epics OPEN until implementation is independently accepted.
+- Linked epic records directly from ADR and implementation plan. This changes PR HEAD, so earlier CI runs are stale and fresh exact-head CI must complete before merge.
