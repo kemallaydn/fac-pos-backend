@@ -142,7 +142,7 @@ class OpenApiV1ContractTest {
         RequestMapping adminCatalogRoot = InternalCatalogAdminController.class
             .getAnnotation(RequestMapping.class);
         PostMapping adminCatalogCreate = InternalCatalogAdminController.class.getMethod(
-            "register", Authentication.class, JsonNode.class).getAnnotation(PostMapping.class);
+            "register", Authentication.class, Map.class).getAnnotation(PostMapping.class);
         assertNotNull(adminCatalogRoot);
         assertNotNull(adminCatalogCreate);
         RequestMapping catalogRoot = CatalogLookupController.class.getAnnotation(RequestMapping.class);

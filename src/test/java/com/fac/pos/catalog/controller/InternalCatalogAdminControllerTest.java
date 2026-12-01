@@ -7,8 +7,8 @@ import static org.mockito.Mockito.*;
 import com.fac.pos.catalog.service.InternalCatalogMasterService;
 import com.fac.pos.catalog.service.InternalCatalogMasterService.RegisteredProduct;
 import com.fac.pos.identity.adapter.CurrentPosIdentity;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -22,15 +22,12 @@ class InternalCatalogAdminControllerTest {
     private final Authentication authentication = mock(Authentication.class);
     private final InternalCatalogAdminController controller =
         new InternalCatalogAdminController(principal, master);
-    private final ObjectMapper mapper = new ObjectMapper();
     private final UUID merchant = UUID.randomUUID();
     private final UUID store = UUID.randomUUID();
 
-    private JsonNode valid() throws Exception {
-        return mapper.readTree("""
-            {"merchantId":"%s","storeId":"%s","sku":"SKU-1",
-             "description":"Elma","barcode":"0001234567890"}
-            """.formatted(merchant, store));
+    private Map<String, Object> valid() {
+        return Map.of("merchantId", merchant.toString(), "storeId", store.toString(),
+            "sku", "SKU-1", "description", "Elma", "barcode", "0001234567890");
     }
 
     @Test
@@ -51,8 +48,8 @@ class InternalCatalogAdminControllerTest {
     void rejectsPriceTaxStockAndForgedActorFieldsBeforeAnyWrite() throws Exception {
         for (String field : new String[]{"price", "vatRate", "stock", "actorIdentityId",
                 "productId", "providerId", "quantity", "unit"}) {
-            var body = valid().deepCopy();
-            ((com.fasterxml.jackson.databind.node.ObjectNode) body).put(field, "forged");
+            var body = new HashMap<>(valid());
+            body.put(field, "forged");
             assertEquals(400, assertThrows(ResponseStatusException.class,
                 () -> controller.register(authentication, body)).getStatusCode().value());
         }
@@ -61,16 +58,16 @@ class InternalCatalogAdminControllerTest {
 
     @Test
     void rejectsNonTextFieldsAndMissingIdentity() throws Exception {
-        var numeric = valid().deepCopy();
-        ((com.fasterxml.jackson.databind.node.ObjectNode) numeric).put("barcode", 123);
+        var numeric = new HashMap<>(valid());
+        numeric.put("barcode", 123);
         assertEquals(400, assertThrows(ResponseStatusException.class,
             () -> controller.register(authentication, numeric)).getStatusCode().value());
-        var missing = valid().deepCopy();
-        ((com.fasterxml.jackson.databind.node.ObjectNode) missing).remove("storeId");
+        var missing = new HashMap<>(valid());
+        missing.remove("storeId");
         assertEquals(400, assertThrows(ResponseStatusException.class,
             () -> controller.register(authentication, missing)).getStatusCode().value());
-        var bogus = valid().deepCopy();
-        ((com.fasterxml.jackson.databind.node.ObjectNode) bogus).put("merchantId", "NOT_UUID");
+        var bogus = new HashMap<>(valid());
+        bogus.put("merchantId", "NOT_UUID");
         assertEquals(400, assertThrows(ResponseStatusException.class,
             () -> controller.register(authentication, bogus)).getStatusCode().value());
         verifyNoInteractions(principal, master);

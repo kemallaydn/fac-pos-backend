@@ -3,7 +3,7 @@ package com.fac.pos.catalog.controller;
 import com.fac.pos.catalog.service.InternalCatalogMasterService;
 import com.fac.pos.catalog.service.InternalCatalogMasterService.RegisteredProduct;
 import com.fac.pos.identity.adapter.CurrentPosIdentity;
-import com.fasterxml.jackson.databind.JsonNode;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -38,10 +38,8 @@ public class InternalCatalogAdminController {
 
     @PostMapping
     public ResponseEntity<RegisteredProduct> register(
-            Authentication authentication, @RequestBody JsonNode body) {
-        if (body == null || !body.isObject() || body.size() != FIELDS.size()) throw invalid();
-        var keys = body.fieldNames();
-        while (keys.hasNext()) if (!FIELDS.contains(keys.next())) throw invalid();
+            Authentication authentication, @RequestBody Map<String, Object> body) {
+        if (body == null || !body.keySet().equals(FIELDS)) throw invalid();
         try {
             UUID merchant = UUID.fromString(text(body, "merchantId"));
             UUID store = UUID.fromString(text(body, "storeId"));
@@ -62,10 +60,10 @@ public class InternalCatalogAdminController {
         }
     }
 
-    private static String text(JsonNode body, String field) {
-        JsonNode value = body.get(field);
-        if (value == null || !value.isTextual()) throw invalid();
-        return value.textValue();
+    private static String text(Map<String, Object> body, String field) {
+        Object value = body.get(field);
+        if (!(value instanceof String stringValue)) throw invalid();
+        return stringValue;
     }
 
     private static ResponseStatusException invalid() {

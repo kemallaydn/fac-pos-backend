@@ -21,3 +21,8 @@
 
 - Current `SecurityConfiguration` ends in `anyRequest().denyAll()`. When feature is disabled, controller is absent, and the POST is denied by security as HTTP 403 rather than MVC 404. Corrected the disabled-feature MockMvc expectation to 403; bean/route absence is also asserted directly, so financial admission is still closed.
 - Earlier PR HEAD `9c69742d8fe9752b63f46ce1f6004f76dba9a400` CI run #46663212909 was QUEUED behind backend main at source inspection. A new HEAD must run exact Java25/PostgreSQL CI before any merge.
+
+## CI FIX 2026-12-01T14:42:20.395Z | Jackson 3 MVC request deserialization
+
+- Exact previous HEAD `5e9ebc62803bb07055b56e71ec986047c405eca2`, full backend CI [#46669337332](https://github.com/kemallaydn/fac-pos-backend/actions/runs/46669337332) FAIL with **4/535 ERROR**, all in new flag-ON MockMvc integration due Spring Boot 4's Jackson 3 `tools.jackson.databind` converter failing to instantiate Jackson 2 `com.fasterxml.jackson.databind.JsonNode` parameter in new controller. Java25 compilation, pure tests and other integration tests PASS. Not an authorization or database constraint issue.
+- Replaced only new controller request parameter with `Map<String, Object>`, exact five-key allowlist and strictly String values, updated direct controller JUnit and reflected `Map.class` OpenAPI test. No URL/auth/flag/price/payment behavior changed; no weak `Object` cast allowed. Fresh exact-head full Java25/PostgreSQL CI required before merge.
