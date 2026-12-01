@@ -16,3 +16,8 @@
 - Conditional `InternalCatalogAdminController` POST only; strict five fields, authenticated principal, B1.1 owner/manager service, no-store response and sanitized duplicate error. Explicit SecurityConfiguration bearer admission/CSRF exception.
 - Exact OpenAPI v1 path, annotation contract tests, default flag-OFF route inventory regression, direct controller JUnit, and flag-ON real JWT/MockMvc + PostgreSQL Testcontainers tests authored.
 - `.env.example` remains false, `docs/POS_ARCH_003_B12_INTERNAL_CATALOG_ADMIN_API.md`, plan/status updated. No product listing, price/stock, source routing, mobile or payment activation. Local tests NOT RUN; exact HEAD full CI required before expected-SHA squash and scoped issue close.
+
+## SOURCE REVIEW 2026-12-01T14:11:40.976Z | DEFAULT-OFF SECURITY REGRESSION
+
+- Current `SecurityConfiguration` ends in `anyRequest().denyAll()`. When feature is disabled, controller is absent, and the POST is denied by security as HTTP 403 rather than MVC 404. Corrected the disabled-feature MockMvc expectation to 403; bean/route absence is also asserted directly, so financial admission is still closed.
+- Earlier PR HEAD `9c69742d8fe9752b63f46ce1f6004f76dba9a400` CI run #46663212909 was QUEUED behind backend main at source inspection. A new HEAD must run exact Java25/PostgreSQL CI before any merge.
