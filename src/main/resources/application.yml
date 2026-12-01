@@ -36,6 +36,9 @@ identity:
 # allowlisted HTTPS host, private credentials and terminal enrollment are verified.
 fac:
   pos:
+    catalog:
+      # No HTTP endpoint: backend-internal identity CRUD, default OFF.
+      internal-master-enabled: ${FAC_POS_INTERNAL_CATALOG_MASTER_ENABLED:false}
     provisioning:
       # No HTTP/CLI entrypoint; internal verified-OWNER operator provisioning only.
       operator-provisioning-enabled: ${FAC_POS_OPERATOR_PROVISIONING_ENABLED:false}

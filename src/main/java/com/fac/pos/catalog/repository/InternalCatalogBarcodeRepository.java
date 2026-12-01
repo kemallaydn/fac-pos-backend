@@ -1,0 +1,13 @@
+package com.fac.pos.catalog.repository;
+
+import com.fac.pos.catalog.entity.InternalCatalogBarcode;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+/** Barcode identity belongs to exactly one product within a merchant. */
+public interface InternalCatalogBarcodeRepository
+        extends JpaRepository<InternalCatalogBarcode, UUID> {
+    Optional<InternalCatalogBarcode> findByMerchantIdAndBarcode(
+        UUID merchantId, String barcode);
+}
