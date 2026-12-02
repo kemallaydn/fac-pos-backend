@@ -183,12 +183,18 @@ class InternalPriceReviewReadinessControllerIntegrationTest {
         Scope cashier = scope(MerchantRole.CASHIER);
         Scope auditor = scope(MerchantRole.AUDITOR);
         mvc.perform(request(foreign, review.id())).andExpect(status().isNotFound());
-        mvc.perform(request(owner, review.id())
+        // Use a SINGLE bearer header: appending a second header to an
+        // OWNER fixture could cause the filter to choose the owner's token.
+        mvc.perform(get("/api/v1/internal-price-reviews/" + review.id() + "/readiness")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + cashier.bearer())
-                .header("X-Identity-Id", owner.actor()))
+                .header("X-Identity-Id", owner.actor())
+                .param("merchantId", owner.merchantId().toString())
+                .param("storeId", owner.storeId().toString()))
             .andExpect(status().isForbidden());
-        mvc.perform(request(owner, review.id())
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + auditor.bearer()))
+        mvc.perform(get("/api/v1/internal-price-reviews/" + review.id() + "/readiness")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + auditor.bearer())
+                .param("merchantId", owner.merchantId().toString())
+                .param("storeId", owner.storeId().toString()))
             .andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/internal-price-reviews/" + review.id() + "/readiness")
                 .param("merchantId", owner.merchantId().toString())
