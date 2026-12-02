@@ -1,0 +1,17 @@
+# POS-ARCH-003 B1.4 | INTERNAL product metadata mutation foundation
+
+[Scoped #185](https://github.com/kemallaydn/fac-pos-backend/issues/185) under backend [source epic #178](https://github.com/kemallaydn/fac-pos-backend/issues/178), following B1.1 #179, B1.2 #181 and B1.3 #183 (merged and Java25/PostgreSQL verified). Mobile epic #327 stays OPEN.
+
+## Scope and authority
+
+- Source-internal operations only, behind default-OFF `fac.pos.catalog.internal-master-enabled` / `FAC_POS_INTERNAL_CATALOG_MASTER_ENABLED=false`: `InternalCatalogMasterService.readAdminProduct`, `renameDescription` and `disableProduct`. **No HTTP route or mobile UI** for these methods in B1.4. Public B1.2 create POST and B1.3 list GET maintain their exact existing responses, so current strict mobile decoders remain compatible.
+- Only trusted backend identity (not caller JSON/headers) and existing `PosAuthorizationService.requireStorePermission(... MANAGE_CATALOG)` OWNER/MANAGER grant against active merchant/store allow read/mutation. Before database query of a product, verify actor + store authorization; repository lookup is scoped `findByIdAndMerchantIdAndActiveTrue`, never unscoped IDs. Foreign tenant, inactive product or unknown product fail closed.
+- Server-owned product `id`, merchant, `sku` and exact barcodes **cannot be modified**. `renameDescription` validates bounded trimmed non-control description; `disableProduct` sets active false and changes updatedAt but never deletes barcodes or rows. No reactivation method. Database unique merchant SKU and barcode constraints continue to reserve identities after soft-disable.
+- Every mutation takes explicit nonnegative `expectedVersion`; rejects stale row version using `OptimisticLockingFailureException`; persisted JPA `@Version`/row_version increments at flush and defends concurrent writers. No-op rename is rejected without audit. Audit action `INTERNAL_CATALOG_PRODUCT_UPDATED` or `INTERNAL_CATALOG_PRODUCT_DISABLED` is recorded with opaque IDs inside the mutation's single `@Transactional` boundary. Audit write failure rolls back product data, verified using PostgreSQL failure injection.
+- Returned `AdminProduct` is server-internal `{id,merchantId,sku,description,active,version}` and **does not include barcodes/stock/price/tax/unit**. B1.5 can introduce an approved versioned REST endpoint with proper If-Match/ETag/409 mapping and mobile support, but only after distinct issue/CI.
+
+## Verification and limitations
+
+- `InternalCatalogProductMutationTest`: permission-before-storage, cross-tenant denial, invalid expectedVersion/description before I/O, stale version conflict, unchanged no-op, audit action, rejection propagation.
+- `InternalCatalogProductMutationIntegrationTest`: real PostgreSQL16 Hibernate `@Version` increment, stale rewrite/disable conflict and no lost update, exact barcode preservation after rename/soft-disable, no active list/lookup after disable, uniqueness barrier for retired barcode, roles/tenants and audit rollback at transaction commit after product flush.
+- No Flyway changes (V36 schema already has active/row_version/updated_at), no new provider credentials, no stock/price/tax/units, quote, payment/fiscal or production runtime switch. Real device/provider staging and business acceptance NOT RUN. Source CI must prove exact PR HEAD full Java25/PostgreSQL Testcontainers SUCCESS before merging; locally Maven/Java tests NOT RUN.
