@@ -25,7 +25,9 @@ public class SecurityConfiguration {
             .csrf(csrf -> csrf.ignoringRequestMatchers(
                 "/api/v1/auth/password-login", "/api/v1/auth/logout",
                 "/api/v1/identity-drafts", "/api/v1/identity-drafts/*",
-                "/api/v1/internal-catalog/products", "/api/v1/financial-actions/pending/*/reject", "/api/v1/sale-recovery/review-requests/*/submit"))
+                "/api/v1/internal-catalog/products", "/api/v1/internal-catalog/products/*",
+                "/api/v1/internal-catalog/products/*/disable",
+                "/api/v1/financial-actions/pending/*/reject", "/api/v1/sale-recovery/review-requests/*/submit"))
             .authorizeHttpRequests(authorize -> authorize
                 .requestMatchers("/actuator/health", "/api/v1/system/ping").permitAll()
                 .requestMatchers(HttpMethod.GET,
@@ -35,10 +37,14 @@ public class SecurityConfiguration {
                 .requestMatchers(HttpMethod.POST, "/api/v1/financial-actions/pending/*/reject", "/api/v1/sale-recovery/review-requests/*/submit").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/v1/auth/me", "/api/v1/auth/context",
                     "/api/v1/catalog/items/lookup", "/api/v1/internal-catalog/products",
-                    "/api/v1/terminals/eligible",
+                    "/api/v1/internal-catalog/products/*", "/api/v1/terminals/eligible",
                     "/api/v1/identity-drafts", "/api/v1/identity-drafts/*").authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/v1/identity-drafts",
                     "/api/v1/internal-catalog/products").authenticated()
+                .requestMatchers(HttpMethod.PATCH,
+                    "/api/v1/internal-catalog/products/*").authenticated()
+                .requestMatchers(HttpMethod.POST,
+                    "/api/v1/internal-catalog/products/*/disable").authenticated()
                 .requestMatchers(HttpMethod.PUT, "/api/v1/identity-drafts/*").authenticated()
                 .requestMatchers(HttpMethod.DELETE, "/api/v1/identity-drafts/*").authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/v1/auth/password-login").permitAll()

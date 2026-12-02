@@ -2,6 +2,7 @@ package com.fac.pos.catalog.controller;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -120,6 +121,203 @@ class InternalCatalogAdminControllerIntegrationTest {
             .param("storeId", s.storeId().toString())
             .param("page", String.valueOf(page))
             .param("limit", String.valueOf(limit));
+    }
+
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder detail(
+            Scope s, UUID productId) {
+        return get("/api/v1/internal-catalog/products/" + productId)
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + s.bearer())
+            .param("merchantId", s.merchantId().toString())
+            .param("storeId", s.storeId().toString());
+    }
+
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder rename(
+            Scope s, UUID productId, long version, String description) {
+        return patch("/api/v1/internal-catalog/products/" + productId)
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + s.bearer())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {"merchantId":"%s","storeId":"%s","expectedVersion":%d,
+                 "description":"%s"}
+                """.formatted(s.merchantId(), s.storeId(), version, description));
+    }
+
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder disable(
+            Scope s, UUID productId, long version) {
+        return post("/api/v1/internal-catalog/products/" + productId + "/disable")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + s.bearer())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {"merchantId":"%s","storeId":"%s","expectedVersion":%d}
+                """.formatted(s.merchantId(), s.storeId(), version));
+    }
+
+    private UUID registerProduct(Scope s, String sku, String barcode) throws Exception {
+        mvc.perform(request(s, body(s, sku, barcode))).andExpect(status().isCreated());
+        return barcodes.findByMerchantIdAndBarcode(s.merchantId(), barcode)
+            .orElseThrow().getProductId();
+    }
+
+    private long version(UUID productId) {
+        return jdbc.queryForObject(
+            "SELECT row_version FROM pos_internal_catalog_products WHERE id = ?",
+            Long.class, productId);
+    }
+
+    @Test
+    void ownerCanReadAndRenameWithExactVersionWhileLegacyListRemainsUnchanged()
+            throws Exception {
+        Scope owner = scope(MerchantRole.OWNER);
+        UUID id = registerProduct(owner, "SKU-EDIT", "000007777");
+        long initial = version(id);
+        mvc.perform(detail(owner, id).header("X-Identity-Id", "forged"))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.id").value(id.toString()))
+            .andExpect(jsonPath("$.merchantId").value(owner.merchantId().toString()))
+            .andExpect(jsonPath("$.sku").value("SKU-EDIT"))
+            .andExpect(jsonPath("$.description").value("Elma"))
+            .andExpect(jsonPath("$.active").value(true))
+            .andExpect(jsonPath("$.version").value(initial))
+            .andExpect(jsonPath("$.price").doesNotExist())
+            .andExpect(jsonPath("$.stock").doesNotExist())
+            .andExpect(jsonPath("$.barcodes").doesNotExist());
+        mvc.perform(rename(owner, id, initial, "Yeni Elma"))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.description").value("Yeni Elma"))
+            .andExpect(jsonPath("$.version").value(initial + 1))
+            .andExpect(jsonPath("$.sku").value("SKU-EDIT"))
+            .andExpect(jsonPath("$.price").doesNotExist());
+        mvc.perform(detail(owner, id))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.description").value("Yeni Elma"))
+            .andExpect(jsonPath("$.version").value(initial + 1));
+        mvc.perform(list(owner, 0, 20))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.products[0].description").value("Yeni Elma"))
+            .andExpect(jsonPath("$.products[0].barcodes[0]").value("000007777"))
+            .andExpect(jsonPath("$.products[0].version").doesNotExist());
+        mvc.perform(rename(owner, id, initial, "Stale Elma"))
+            .andExpect(status().isConflict());
+        mvc.perform(disable(owner, id, initial)).andExpect(status().isConflict());
+        assertEquals("Yeni Elma", jdbc.queryForObject(
+            "SELECT description FROM pos_internal_catalog_products WHERE id = ?",
+            String.class, id));
+        assertEquals(1, jdbc.queryForObject(
+            "SELECT count(*) FROM pos_audit_events WHERE merchant_id = ? AND subject_id = ? " +
+            "AND action = 'INTERNAL_CATALOG_PRODUCT_UPDATED'",
+            Integer.class, owner.merchantId(), id));
+    }
+
+    @Test
+    void managerCanDisableButCannotRestoreOrReassignRetiredBarcode() throws Exception {
+        Scope manager = scope(MerchantRole.MANAGER);
+        UUID id = registerProduct(manager, "SKU-STOP", "000009999");
+        long initial = version(id);
+        mvc.perform(disable(manager, id, initial))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.active").value(false))
+            .andExpect(jsonPath("$.version").value(initial + 1))
+            .andExpect(jsonPath("$.price").doesNotExist());
+        mvc.perform(detail(manager, id)).andExpect(status().isNotFound());
+        mvc.perform(rename(manager, id, initial + 1, "Reactivate"))
+            .andExpect(status().isNotFound());
+        mvc.perform(disable(manager, id, initial + 1)).andExpect(status().isNotFound());
+        mvc.perform(list(manager, 0, 20))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.products.length()").value(0));
+        mvc.perform(request(manager, body(manager, "SKU-OTHER", "000009999")))
+            .andExpect(status().isConflict());
+        assertEquals(id, barcodes.findByMerchantIdAndBarcode(
+            manager.merchantId(), "000009999").orElseThrow().getProductId());
+        assertEquals(1, jdbc.queryForObject(
+            "SELECT count(*) FROM pos_audit_events WHERE merchant_id = ? AND subject_id = ? " +
+            "AND action = 'INTERNAL_CATALOG_PRODUCT_DISABLED'",
+            Integer.class, manager.merchantId(), id));
+    }
+
+    @Test
+    void crossTenantCashierAuditorAndHeaderForgingNeverMutateProduct() throws Exception {
+        Scope owner = scope(MerchantRole.OWNER);
+        Scope cashier = scope(MerchantRole.CASHIER);
+        Scope auditor = scope(MerchantRole.AUDITOR);
+        Scope outsider = scope(MerchantRole.OWNER);
+        UUID id = registerProduct(owner, "SKU-PRIVATE", "000008888");
+        long before = version(id);
+        mvc.perform(detail(cashier, id)).andExpect(status().isForbidden());
+        mvc.perform(rename(cashier, id, before, "Forbidden"))
+            .andExpect(status().isForbidden());
+        mvc.perform(disable(auditor, id, before)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/internal-catalog/products/" + id)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + outsider.bearer())
+                .param("merchantId", owner.merchantId().toString())
+                .param("storeId", owner.storeId().toString()))
+            .andExpect(status().isForbidden());
+        mvc.perform(patch("/api/v1/internal-catalog/products/" + id)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + outsider.bearer())
+                .header("X-Identity-Id", "forged-owner")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"merchantId":"%s","storeId":"%s","expectedVersion":%d,
+                     "description":"Forged"}
+                    """.formatted(owner.merchantId(), owner.storeId(), before)))
+            .andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/internal-catalog/products/" + id + "/disable")
+                .header("X-Identity-Id", "forged-owner")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"merchantId":"%s","storeId":"%s","expectedVersion":%d}
+                    """.formatted(owner.merchantId(), owner.storeId(), before)))
+            .andExpect(status().isUnauthorized());
+        assertEquals("Elma", jdbc.queryForObject(
+            "SELECT description FROM pos_internal_catalog_products WHERE id = ?",
+            String.class, id));
+        assertEquals(before, version(id));
+    }
+
+    @Test
+    void malformedAndMonetaryEditPayloadsAreRejectedWithNoWrite() throws Exception {
+        Scope owner = scope(MerchantRole.OWNER);
+        UUID id = registerProduct(owner, "SKU-INVALID-EDIT", "000001234");
+        long before = version(id);
+        String valid = """
+            {"merchantId":"%s","storeId":"%s","expectedVersion":%d,
+             "description":"Yeni Elma"}
+            """.formatted(owner.merchantId(), owner.storeId(), before);
+        for (String extra : new String[]{"price", "stock", "barcode",
+                "sku", "actorIdentityId", "taxRate", "providerId"}) {
+            mvc.perform(patch("/api/v1/internal-catalog/products/" + id)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + owner.bearer())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(valid.replace("\"description\":\"Yeni Elma\"",
+                        "\"description\":\"Yeni Elma\",\"" + extra + "\":\"forged\"")))
+                .andExpect(status().isBadRequest());
+        }
+        mvc.perform(rename(owner, id, -1, "Bad")).andExpect(status().isBadRequest());
+        mvc.perform(patch("/api/v1/internal-catalog/products/" + id)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + owner.bearer())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(valid.replace("\"expectedVersion\":" + before,
+                    "\"expectedVersion\":\""+before+"\"")))
+            .andExpect(status().isBadRequest());
+        mvc.perform(patch("/api/v1/internal-catalog/products/" + id)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + owner.bearer())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(valid.replace("Yeni Elma", "Elma")))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/v1/internal-catalog/products/" + id + "/disable")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + owner.bearer())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"merchantId":"%s","storeId":"%s","expectedVersion":%d,"stock":7}
+                    """.formatted(owner.merchantId(), owner.storeId(), before)))
+            .andExpect(status().isBadRequest());
+        assertEquals(before, version(id));
+        assertEquals("Elma", jdbc.queryForObject(
+            "SELECT description FROM pos_internal_catalog_products WHERE id = ?",
+            String.class, id));
     }
 
     @Test

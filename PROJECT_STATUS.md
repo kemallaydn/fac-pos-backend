@@ -1,3 +1,9 @@
+## POS-ARCH-003 B1.5 | Verified-version INTERNAL product admin API (2026-12-02)
+
+- Scoped [#187](https://github.com/kemallaydn/fac-pos-backend/issues/187) under still-open backend epic [#178](https://github.com/kemallaydn/fac-pos-backend/issues/178): default-OFF authenticated OWNER/MANAGER GET `/{productId}`, strict PATCH description and POST `/{productId}/disable`; explicit nonnegative integer expectedVersion, 200/no-store, 400/401/403/404/409, existing B1.2/B1.3 mobile DTOs unchanged. Backed by B1.4 transactional @Version+audit; [documented boundary](docs/POS_ARCH_003_B15_VERSIONED_PRODUCT_ADMIN_API.md).
+- Direct controller unit, real JWT/MockMvc/PostgreSQL integration, default-OFF bean/mapping, versioned OpenAPI and annotation contract tests authored. Local Maven NOT RUN; exact PR HEAD full Java25/Postgres CI required before merge.
+- No pricebook/stocks/unit/VAT/source override/provider/quote/payment/fiscal, production enablement, or mobile edit controls. Backend epic #178 and mobile epic #327 remain OPEN.
+
 ## POS-ARCH-003 B1.4 | INTERNAL product versioned edit/disable source (2026-12-02)
 
 - [Scoped issue #185](https://github.com/kemallaydn/fac-pos-backend/issues/185) under [epic #178](https://github.com/kemallaydn/fac-pos-backend/issues/178): default-OFF internal-only `readAdminProduct/renameDescription/disableProduct`; OWNER/MANAGER `MANAGE_CATALOG`, merchant-scoped active lookup, explicit expectedVersion + JPA `@Version` CAS, audit/transaction rollback, immutable SKU/barcodes reserved after disable. [Detailed contract](docs/POS_ARCH_003_B14_INTERNAL_PRODUCT_MUTATIONS.md).
