@@ -1,3 +1,8 @@
+## POS-ARCH-003 B1.8c | Append-only unverified policy fingerprint submissions (2026-12-02)
+
+- [ ] [Backend #197](https://github.com/kemallaydn/fac-pos-backend/issues/197): Flyway V39 composite scoped immutable `SUBMITTED_UNVERIFIED` policy claim ledger for CURRENCY/UNIT/TAX/ROUNDING/VALIDITY, source-only separately default OFF service and production OFF, OWNER/MANAGER MANAGE_CATALOG, exact V38 review/V37 draft match, trusted user audit and PostgreSQL transaction rollback, no raw evidence or automatically trusted sources. [Contract](docs/POS_ARCH_003_B18C_POLICY_EVIDENCE_CLAIMS.md); unit and PostgreSQL16 CI before SHA-locked merge.
+- [ ] Real evidence receipt/issuer signature verification, independent audit/approval separation, legally approved tax/currency/unit/validity and signed quote/publication remain B1.8d+ and external authority dependencies. Even with all five claims, B1.8b readiness remains BLOCKED; backend #178/mobile #327 stay OPEN.
+
 ## POS-ARCH-003 B1.8b | Administrative BLOCKED review readiness (2026-12-02)
 
 - [ ] [Backend #195](https://github.com/kemallaydn/fac-pos-backend/issues/195): default-OFF GET-only OWNER/MANAGER review diagnostic, signed JWT and strict scope, current V38 PROPOSED snapshot vs V37 active DRAFT version/amount/currency/scale, proposed window check; always BLOCKED with independently missing currency/unit/tax/rounding/validity approvals. No amount, tax, quote, publish or source inference. [Contract](docs/POS_ARCH_003_B18B_REVIEW_READINESS.md), real JWT/PostgreSQL16 tests, OpenAPI and default-OFF/production gates. Same PR-head Java25/PostgreSQL CI and SHA-locked merge before closing.
