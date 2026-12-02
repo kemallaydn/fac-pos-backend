@@ -1,3 +1,9 @@
+# A server-owned random per-request ID. Never log untrusted inbound IDs,
+# bearer tokens, request bodies, receipt/customer IDs or provider payloads.
+logging:
+  pattern:
+    level: "%5p [pos_request_id:%X{pos_request_id:-}]"
+
 spring:
   application:
     name: fac-pos-backend

@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 
 import com.aes.identitylogin.security.IdentityLoginAuthenticationFilter;
 import com.aes.identitylogin.core.model.LoginSession;
@@ -997,4 +998,30 @@ class IdentityLoginStarterContextTest {
         assertNotNull(merchants);
         assertNotNull(users);
     }
+
+    @Test
+    void serverCorrelationIdAppearsOnPublicAndUnauthorizedResponsesWithoutEchoingCaller() throws Exception {
+        String untrusted = "do-not-reflect-client-token";
+        var success = mvc.perform(get("/api/v1/system/ping")
+                .header("X-Request-Id", untrusted))
+            .andExpect(status().isOk())
+            .andExpect(header().exists("X-Request-Id"))
+            .andReturn().getResponse();
+        var denied = mvc.perform(get("/api/v1/auth/me")
+                .header("X-Request-Id", untrusted))
+            .andExpect(status().isUnauthorized())
+            .andExpect(header().exists("X-Request-Id"))
+            .andReturn().getResponse();
+
+        String goodId = success.getHeader("X-Request-Id");
+        String deniedId = denied.getHeader("X-Request-Id");
+        assertEquals(4, UUID.fromString(goodId).version());
+        assertEquals(4, UUID.fromString(deniedId).version());
+        assertTrue(!goodId.equals(deniedId));
+        assertTrue(!goodId.equals(untrusted));
+        assertTrue(!deniedId.equals(untrusted));
+        assertEquals(null, org.slf4j.MDC.get("pos_request_id"),
+            "Request MDC must not leak back into the shared test thread");
+    }
+
 }

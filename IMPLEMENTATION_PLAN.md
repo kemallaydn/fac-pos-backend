@@ -1,3 +1,10 @@
+## LEG-143 | HTTP request ID (source-only partial)
+
+- [x] New server-owned UUIDv4 response header and request MDC with exception-safe restore/cleanup; ignore inbound IDs.
+- [x] Unit tests for spoof/401/exception/thread cleanup and Spring MVC 200/401 integration tests.
+- [ ] Exact-current-head Java25/PostgreSQL16 full CI and SHA-locked merge.
+- [ ] Independently approved PSP/TMS/receipt correlation, security/retention policy, physical device tests and staging (issue #146 OPEN).
+
 ## POS-ARCH-003 B1.9c | V46 ratio canonicality at SQL boundary
 
 - [x] Add immutable PostgreSQL16 bigint GCD CHECK by new Flyway V46; do not rewrite historical V45.
