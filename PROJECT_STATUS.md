@@ -1,3 +1,8 @@
+## POS-ARCH-003 B1.8e.2d | Historical review/evidence version DB tie (2026-12-02)
+
+- Scoped [backend #210](https://github.com/kemallaydn/fac-pos-backend/issues/210) under backend epic #178/mobile epic #327. Flyway V43 validates that V39 unverified claim `draft_version` matches exactly its V38 historical PROPOSED review snapshot, in addition to scoped merchant/store/proposal ID. A direct SQL forged child or historical parent version rewrite is denied; current V37 DRAFT still legitimately changes under CAS. [Contract](docs/POS_ARCH_003_B18E2D_V43_PROPOSAL_EVIDENCE_VERSION.md).
+- PostgreSQL16 Testcontainers source-written tests plus production migration max 43/convalidated FK. Local Maven NOT RUN; exact PR-head Java25/PostgreSQL CI required before squash. B1.8b readiness BLOCKED unchanged; independently authenticated source/issuer & merchant/legal tax policy #207 remain OPEN. No Kasa, mobile, approved prices, inventory, signed quotes, PSP/TMS/fiscal or production activation.
+
 ## POS-ARCH-003 B1.8e.2c | DB-bound evidence metadata chain (2026-12-02)
 
 - Scoped [backend #208](https://github.com/kemallaydn/fac-pos-backend/issues/208): PostgreSQL Flyway V42 adds **validated exact-identity FKs**, not only scoped claim UUID. V40 duplicate SHA-256+submitter and V41 duplicate claim version+SHA-256+submitter must match V39, preventing direct SQL tampering or forged diagnostics. No data rewrite; migration fails if historical rows disagree. PostgreSQL16 Testcontainers checks direct forged INSERT/UPDATE and parent V39 mutation rejection, legitimate service/audit and perpetually BLOCKED readiness. Production migration version 42 and convalidated FK checks. [Contract](docs/POS_ARCH_003_B18E2C_V42_EXACT_CLAIM_IDENTITY.md).

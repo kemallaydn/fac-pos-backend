@@ -11,5 +11,10 @@
 ## CHECKPOINT
 START file committed before code.
 
+### SOURCE CHECKPOINT — 2026-12-02, NOT TESTED LOCALLY
+- `15d1fd2d7fbc98e35897951f392a500b8bccc363`: Flyway V43 new V38 version reference key + V39 exact scoped version FK, historical validated, no rewrite and no current V37 CAS constraint.
+- `d20e3b9c4d4cf10fe24a95f7658f642d75fdf6d9`: real PostgreSQL16 test for forged V39 version, immutability of existing V38/V39 historical version, unchanged mutable V37 draft CAS; production migrator version 43 and validated FK test.
+- Plan/status/contract and source checkpoint committed. No local Maven. Next: open PR, exact-head full Java25/PostgreSQL16 CI SUCCESS required before expected-head squash; close scoped #210 only, leave #207, backend #178, mobile #327 OPEN.
+
 ## END / PAUSE
 PENDING source and CI evidence.
