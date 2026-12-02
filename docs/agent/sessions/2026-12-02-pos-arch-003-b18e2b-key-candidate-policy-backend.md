@@ -11,5 +11,10 @@
 ## CHECKPOINT
 START source session before coding.
 
+### SOURCE CHECKPOINT (CI NOT RUN)
+- Source commit `26dc6d35ca2261b5b0892bd70ee678e18b8d2634`: pure immutable operator candidate Ed25519 catalog + strict persisted V39/V41 claim snapshot and merchant/category/time/revocation restriction; no public key from payload and no issuer approval.
+- JUnit tests written for unknown/forged key, wrong tenant/category/version/digest/store, exact revocation boundary, duplicate keyId, wrong RSA key, mutable policy sets. No Spring or DB schema change; existing B1.8b readiness remains BLOCKED.
+- Docs/plan/status committed. Local JVM NOT RUN. Open scoped PR, run full same-head Java25/Postgres CI; merge only after SUCCESS. Parent issue #203/backend #178/mobile #327 stay OPEN.
+
 ## END / PAUSE
 PENDING CI and outcome.
