@@ -16,6 +16,9 @@ spring:
 
 fac:
   pos:
+    pricing:
+      # Unapproved DRAFT pricing administration cannot be enabled in production.
+      internal-draft-enabled: false
     sales:
       recovery-status-enabled: false
       reconciliation-request-enabled: false
