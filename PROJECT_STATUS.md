@@ -1,3 +1,8 @@
+## POS-ARCH-003 B1.8e.2a | Ed25519 detached signature format (2026-12-02)
+
+- After B1.8e.1 PR #202 merged with **650/650 PostgreSQL PASS** at `907831a2bb02e9330b35c6a0c5ee7af1d3c047ae`, partial [issue #203](https://github.com/kemallaydn/fac-pos-backend/issues/203) introduces pure source-only versioned canonical message + Ed25519 verifier, mathematically authenticates signature under a provisioned key but **not official issuer authenticity**, VAT/legal approval, price, quote, or stock. No new Flyway, Spring service, HTTP or mobile. [Contract](docs/POS_ARCH_003_B18E2A_DETACHED_SIGNATURE_BOUNDARY.md).
+- Unit tests written; local Maven NOT RUN, full exact PR head Java25/PostgreSQL CI required before merge. Separate authority trust registry, revocation, legal verifications remain OPEN; B1.8b stays BLOCKED. Parent backend #178/mobile #327 OPEN.
+
 ## POS-ARCH-003 B1.8e.1 | Source-only encrypted evidence vault (2026-12-02)
 
 - Scoped [backend #201](https://github.com/kemallaydn/fac-pos-backend/issues/201) under backend epic #178 and mobile epic #327. V41 scoped AES-256-GCM bytea with 12-byte random nonce, 16-byte tag, 2MiB max and server-held independent key; original claimant attaches matching bytes, independent OWNER checks via V40 integrity. Append-only audit and Postgres FK/duplicate constraints; prod/runtime restricted, default/production OFF. [Contract](docs/POS_ARCH_003_B18E1_ENCRYPTED_EVIDENCE_VAULT.md). JVM/PostgreSQL tests authored; local Maven NOT RUN, require CI exact PR-head before merge.
