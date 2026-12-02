@@ -73,7 +73,7 @@ public final class IssuerKeyCandidatePolicy {
             Objects.requireNonNull(activeUntil);
             new PreProvisionedKey(keyId, key);
             if (categories == null || categories.isEmpty()
-                    || categories.contains(null)
+                    || categories.stream().anyMatch(Objects::isNull)
                     || !activeUntil.isAfter(activeFrom)
                     || (revokedAt != null && revokedAt.isBefore(activeFrom))) {
                 throw new IllegalArgumentException("Invalid candidate key policy");
