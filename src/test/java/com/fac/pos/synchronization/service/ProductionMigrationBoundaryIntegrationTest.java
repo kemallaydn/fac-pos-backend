@@ -108,7 +108,7 @@ class ProductionMigrationBoundaryIntegrationTest {
         // V35 review decisions, V36 catalog, V37 unapproved price DRAFTs
         // and V38 unapproved review proposals. Only migrator applies schema.
         // The separate migrator applies all versions, never app credentials.
-        assertEquals(42, jdbc.queryForObject("""
+        assertEquals(43, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
             """, Integer.class));
@@ -157,6 +157,11 @@ class ProductionMigrationBoundaryIntegrationTest {
         assertEquals(1, jdbc.queryForObject("""
             SELECT count(*) FROM pg_constraint
             WHERE conname='fk_price_vault_v42_exact_claim'
+              AND contype='f' AND convalidated
+            """, Integer.class));
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pg_constraint
+            WHERE conname='fk_price_evidence_v43_exact_proposal_version'
               AND contype='f' AND convalidated
             """, Integer.class));
         assertTrue(context.getBeansOfType(
