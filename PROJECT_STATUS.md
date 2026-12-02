@@ -1,3 +1,8 @@
+## POS-ARCH-003 B1.8e.2c | DB-bound evidence metadata chain (2026-12-02)
+
+- Scoped [backend #208](https://github.com/kemallaydn/fac-pos-backend/issues/208): PostgreSQL Flyway V42 adds **validated exact-identity FKs**, not only scoped claim UUID. V40 duplicate SHA-256+submitter and V41 duplicate claim version+SHA-256+submitter must match V39, preventing direct SQL tampering or forged diagnostics. No data rewrite; migration fails if historical rows disagree. PostgreSQL16 Testcontainers checks direct forged INSERT/UPDATE and parent V39 mutation rejection, legitimate service/audit and perpetually BLOCKED readiness. Production migration version 42 and convalidated FK checks. [Contract](docs/POS_ARCH_003_B18E2C_V42_EXACT_CLAIM_IDENTITY.md).
+- Local Maven NOT RUN through GitHub editor. Exact PR HEAD Java25/Postgres CI SUCCESS required to merge. Still no independently authenticated official issuer, VAT/rounding/unit/currency approval, pricebook, stock/quote, provider/fiscal or production activation. External blocker #207/backend epic #178/mobile #327 OPEN.
+
 ## POS-ARCH-003 B1.8e.2b | Offline candidate key scope + revocation guard (2026-12-02)
 
 - Scoped [backend #205](https://github.com/kemallaydn/fac-pos-backend/issues/205) under parent #203/#178 and mobile #327. Pure Java immutable catalog denies unknown/duplicate/revoked/out-of-window/out-of-merchant-or-category Ed25519 key candidates; compares the signed envelope to a trusted V39/V41 claim snapshot before existing detached Ed25519 math verification. Still **NOT an official issuer trust source**; even a correct signature yields `SIGNATURE_VALID_POLICY_UNVERIFIED`. [Contract](docs/POS_ARCH_003_B18E2B_ISSUER_CANDIDATE_POLICY.md).

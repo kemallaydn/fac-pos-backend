@@ -108,7 +108,7 @@ class ProductionMigrationBoundaryIntegrationTest {
         // V35 review decisions, V36 catalog, V37 unapproved price DRAFTs
         // and V38 unapproved review proposals. Only migrator applies schema.
         // The separate migrator applies all versions, never app credentials.
-        assertEquals(41, jdbc.queryForObject("""
+        assertEquals(42, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
             """, Integer.class));
@@ -147,6 +147,18 @@ class ProductionMigrationBoundaryIntegrationTest {
         assertEquals(Boolean.FALSE, jdbc.queryForObject(
             "SELECT has_table_privilege('pos_internal_price_policy_evidence_vault', 'INSERT')",
             Boolean.class));
+        // V42 must validate all historical V39 -> V40/V41 identity links,
+        // not add NOT VALID or silently repair mismatched evidence metadata.
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pg_constraint
+            WHERE conname='fk_price_integrity_v42_exact_claim'
+              AND contype='f' AND convalidated
+            """, Integer.class));
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pg_constraint
+            WHERE conname='fk_price_vault_v42_exact_claim'
+              AND contype='f' AND convalidated
+            """, Integer.class));
         assertTrue(context.getBeansOfType(
             com.fac.pos.pricing.service.InternalPricePolicyIntegrityService.class).isEmpty());
         assertEquals(1, jdbc.queryForObject("""
