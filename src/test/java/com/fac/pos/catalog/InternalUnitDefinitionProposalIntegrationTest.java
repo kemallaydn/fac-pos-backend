@@ -355,6 +355,29 @@ class InternalUnitDefinitionProposalIntegrationTest {
     }
 
     @Test
+    void v45RejectsBothConsistentAndConflictingGraphCycles() {
+        var s = scope(MerchantRole.OWNER);
+        var a = units.propose(s.actor().verifiedIdentity(), s.merchant(), s.store(),
+            "X", Dimension.MASS, 0);
+        var b = units.propose(s.actor().verifiedIdentity(), s.merchant(), s.store(),
+            "Y", Dimension.MASS, 0);
+        var c = units.propose(s.actor().verifiedIdentity(), s.merchant(), s.store(),
+            "Z", Dimension.MASS, 0);
+        conversions.propose(s.actor().verifiedIdentity(), s.merchant(), s.store(),
+            a.id(), b.id(), 2, 1);
+        conversions.propose(s.actor().verifiedIdentity(), s.merchant(), s.store(),
+            b.id(), c.id(), 3, 1);
+        // Both 6/1 (consistent) and 5/1 (inconsistent) are refused as loops.
+        for (int ratio : new int[] {5, 6}) {
+            assertThrows(IllegalArgumentException.class, () ->
+                conversions.propose(s.actor().verifiedIdentity(), s.merchant(),
+                    s.store(), a.id(), c.id(), ratio, 1));
+        }
+        assertEquals(2, conversions.list(s.actor().verifiedIdentity(),
+            s.merchant(), s.store(), 0, 50).candidates().size());
+    }
+
+    @Test
     void v45AccessDeniedForCashierAndAuditFailureRollsBack() {
         var owner = scope(MerchantRole.OWNER);
         var cashier = scope(MerchantRole.CASHIER);
