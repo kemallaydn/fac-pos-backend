@@ -46,6 +46,8 @@ fac:
       internal-review-proposal-enabled: ${FAC_POS_INTERNAL_PRICE_REVIEW_PROPOSAL_ENABLED:false}
       # B1.8b manager-only BLOCKED readiness diagnostics, no approved pricing or write route.
       internal-review-readiness-enabled: ${FAC_POS_INTERNAL_PRICE_REVIEW_READINESS_ENABLED:false}
+      # B1.8c unverified policy fingerprint CLAIM submissions; never approvals.
+      internal-policy-evidence-enabled: ${FAC_POS_INTERNAL_PRICE_POLICY_EVIDENCE_ENABLED:false}
     provisioning:
       # No HTTP/CLI entrypoint; internal verified-OWNER operator provisioning only.
       operator-provisioning-enabled: ${FAC_POS_OPERATOR_PROVISIONING_ENABLED:false}

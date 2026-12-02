@@ -23,6 +23,8 @@ fac:
       internal-review-proposal-enabled: false
       # Price review readiness diagnostics are not admitted to production.
       internal-review-readiness-enabled: false
+      # Unverified evidence submission service is never admitted in production.
+      internal-policy-evidence-enabled: false
     sales:
       recovery-status-enabled: false
       reconciliation-request-enabled: false

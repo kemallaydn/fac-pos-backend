@@ -11,5 +11,11 @@
 ## CHECKPOINTS
 - START: branch and session file created before implementation. Next: V39/entity/repository/service/tests.
 
+### 2026-12-02 | SOURCE CHECKPOINT: code authored, CI NOT RUN
+- Commit `165d894f74ee9ed4174749cfd29c835074b8f490`: Flyway V39 and immutable claim entity/repository; source-only separately OFF service, authenticated scope before reads, exact current V38/V37 version/amount/currency/scale comparison and audit on same transaction.
+- Commit `e96bf56f92d32e9af15ed48906b5d667d04cd157`: unit and PostgreSQL16 Testcontainers checks, category/state/claim digest FK constraints, duplicate, role/tenant denial, stale review, audit rollback and B1.8b always BLOCKED despite all five claims.
+- Updated default-OFF and production migration/role evidence gates, plan/status and contract. No changes to OpenAPI, HTTP, mobile, Kasa/checkout or actual legal approved pricing.
+- No local Maven; next open PR and inspect exact-head CI, fix before merge.
+
 ## END / PAUSE
 - TBD when merge/CI outcome is known.

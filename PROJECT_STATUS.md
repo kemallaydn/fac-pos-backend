@@ -1,3 +1,8 @@
+## POS-ARCH-003 B1.8c | Unverified policy fingerprint claim ledger (2026-12-02)
+
+- Scoped [backend #197](https://github.com/kemallaydn/fac-pos-backend/issues/197), partial backend epic #178/mobile epic #327. Flyway V39 stores five category-specific, tenant/store/proposal-linked immutable **SUBMITTED_UNVERIFIED** SHA-256 fingerprint claims with actor/UTC audit. No raw documents, signatures, provider keys or legal approval. Separately default-OFF internal service checks current OWNER/MANAGER permission, active product and exact existing V38/V37 review/draft match, audit transaction and duplicate scope rejection. [Contract](docs/POS_ARCH_003_B18C_POLICY_EVIDENCE_CLAIMS.md).
+- Unit and PostgreSQL16 tests written; local Maven NOT RUN through GitHub connector. Mandatory exact PR-head Java25/PostgreSQL CI before merge. B1.8b diagnostic remains perpetually BLOCKED until independent proof + authorized policy and price publication implemented; no Kasa/PSP/fiscal/stock/production activation.
+
 ## POS-ARCH-003 B1.8b | BLOCKED admin review readiness diagnostics (2026-12-02)
 
 - Scoped [backend #195](https://github.com/kemallaydn/fac-pos-backend/issues/195), after B1.8a #194 merged. GET-only separately default-OFF owner/manager diagnostic comparing active V37 price DRAFT and V38 immutable PROPOSED snapshot. Always returns `BLOCKED` and missing five independent approvals, plus draft staleness/proposed window mismatches. Never exposes price, VAT, stock, quote or approval writes. [Contract](docs/POS_ARCH_003_B18B_REVIEW_READINESS.md). Strict JWT/tenant/store, OpenAPI and real PostgreSQL16 tests written; local Maven NOT RUN before CI.
