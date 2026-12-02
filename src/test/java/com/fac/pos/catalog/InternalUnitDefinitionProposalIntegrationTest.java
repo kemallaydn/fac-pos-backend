@@ -275,6 +275,12 @@ class InternalUnitDefinitionProposalIntegrationTest {
             """, Integer.class, s.merchant()));
     }
 
+    private static int pgUuidCompare(UUID left, UUID right) {
+        int most = Long.compareUnsigned(left.getMostSignificantBits(), right.getMostSignificantBits());
+        return most != 0 ? most : Long.compareUnsigned(
+            left.getLeastSignificantBits(), right.getLeastSignificantBits());
+    }
+
     @Test
     void v45AcceptsExplicitRatioButRejectsReverseDuplicateAndForeignTenant() {
         var s = scope(MerchantRole.OWNER);
@@ -327,7 +333,7 @@ class InternalUnitDefinitionProposalIntegrationTest {
         assertThrows(IllegalArgumentException.class, () ->
             conversions.propose(s.actor().verifiedIdentity(), s.merchant(), s.store(),
                 kg.id(), ea.id(), 2, 4));
-        UUID lower = kg.id().compareTo(foreign.id()) < 0 ? kg.id() : foreign.id();
+        UUID lower = pgUuidCompare(kg.id(), foreign.id()) < 0 ? kg.id() : foreign.id();
         UUID upper = lower.equals(kg.id()) ? foreign.id() : kg.id();
         String insert = """
             INSERT INTO pos_internal_unit_conversion_candidates
@@ -338,7 +344,7 @@ class InternalUnitDefinitionProposalIntegrationTest {
         assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(insert,
             UUID.randomUUID(), s.merchant(), s.store(), lower, upper, 1, 1,
             s.actor().userId(), "PROPOSED_UNVERIFIED"));
-        UUID pairLower = kg.id().compareTo(ea.id()) < 0 ? kg.id() : ea.id();
+        UUID pairLower = pgUuidCompare(kg.id(), ea.id()) < 0 ? kg.id() : ea.id();
         UUID pairUpper = pairLower.equals(kg.id()) ? ea.id() : kg.id();
         assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(insert,
             UUID.randomUUID(), s.merchant(), s.store(), pairLower, pairUpper, 0, 1,
