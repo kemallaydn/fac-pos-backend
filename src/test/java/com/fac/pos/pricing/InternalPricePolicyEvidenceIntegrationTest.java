@@ -125,7 +125,10 @@ class InternalPricePolicyEvidenceIntegrationTest {
         var check = readiness.assess(owner.actor(), owner.merchant(), owner.store(),
             rev.proposalId());
         assertEquals(InternalPriceReviewReadinessService.Status.BLOCKED, check.status());
-        assertEquals(5, check.blockers().size());
+        // Five mandatory unverified authorities must remain; optional
+        // PROPOSED_WINDOW_NOT_CURRENT may add a sixth reason.
+        assertEquals(5L, check.blockers().stream()
+            .filter(reason -> reason.name().endsWith("_UNVERIFIED")).count());
         assertTrue(check.blockers().contains(
             InternalPriceReviewReadinessService.Blocker.TAX_POLICY_UNVERIFIED));
         assertEquals(5, jdbc.queryForObject("""
