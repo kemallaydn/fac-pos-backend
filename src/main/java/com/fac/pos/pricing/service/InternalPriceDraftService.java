@@ -69,6 +69,26 @@ public class InternalPriceDraftService {
     }
 
     /**
+     * Authenticated product+currency retrieval avoids UUID-only client state
+     * and still cannot confer a published price or provider authority.
+     */
+    @Transactional(readOnly = true)
+    public DraftReceipt readDraftForProduct(String verifiedActor, UUID merchantId,
+            UUID storeId, UUID productId, String currencyCode) {
+        checkIdentity(productId);
+        if (currencyCode == null || !currencyCode.matches("[A-Z]{3}")) {
+            throw new IllegalArgumentException("Invalid draft currency code");
+        }
+        authorization.requireStorePermission(
+            verifiedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
+        requireActiveProduct(merchantId, productId);
+        var draft = drafts.findByMerchantIdAndStoreIdAndProductIdAndCurrencyCodeAndState(
+                merchantId, storeId, productId, currencyCode, State.DRAFT)
+            .orElseThrow(() -> new NoSuchElementException("Price draft unavailable"));
+        return receipt(draft);
+    }
+
+    /**
      * Old versions cannot rewrite a newer draft. Product/store/currency/scale
      * cannot be reassigned. Audit and JPA write share one transaction.
      */

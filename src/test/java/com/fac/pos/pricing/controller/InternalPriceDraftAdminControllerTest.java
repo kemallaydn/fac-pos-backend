@@ -49,6 +49,9 @@ class InternalPriceDraftAdminControllerTest {
                 "TRY", 2, 9_007_199_254_740_993L)).thenReturn(huge);
         when(service.readDraft("real-manager", merchantId, storeId, draftId))
             .thenReturn(huge);
+        when(service.readDraftForProduct(
+                "real-manager", merchantId, storeId, productId, "TRY"))
+            .thenReturn(huge);
         when(service.reviseDraft("real-manager", merchantId, storeId,
                 draftId, 8, 9_007_199_254_740_993L)).thenReturn(huge);
         var created = api.create(auth, body());
@@ -58,6 +61,9 @@ class InternalPriceDraftAdminControllerTest {
         assertEquals("8", created.getBody().version());
         assertEquals("DRAFT", created.getBody().state());
         var read = api.get(auth, draftId, merchantId, storeId);
+        var lookup = api.findForProduct(auth, merchantId, storeId, productId, "TRY");
+        assertEquals(HttpStatus.OK, lookup.getStatusCode());
+        assertEquals(draftId, lookup.getBody().id());
         assertEquals(HttpStatus.OK, read.getStatusCode());
         assertEquals("no-store", read.getHeaders().getCacheControl());
         var revised = api.revise(auth, draftId, patch());
@@ -66,6 +72,8 @@ class InternalPriceDraftAdminControllerTest {
         verify(service).createDraft("real-manager", merchantId, storeId, productId,
             "TRY", 2, 9_007_199_254_740_993L);
         verify(service).readDraft("real-manager", merchantId, storeId, draftId);
+        verify(service).readDraftForProduct(
+            "real-manager", merchantId, storeId, productId, "TRY");
         verify(service).reviseDraft("real-manager", merchantId, storeId,
             draftId, 8, 9_007_199_254_740_993L);
     }
@@ -118,6 +126,19 @@ class InternalPriceDraftAdminControllerTest {
         assertEquals(400, assertThrows(ResponseStatusException.class,
             () -> api.create(auth, missing)).getStatusCode().value());
         verifyNoInteractions(identity, service);
+    }
+
+    @Test
+    void invalidProductLookupCurrencyNeverLeaksDataOrCallsDraftRepository() {
+        when(identity.requireIdentityId(auth)).thenReturn("real-manager");
+        when(service.readDraftForProduct("real-manager", merchantId, storeId,
+            productId, "BAD_CURRENCY"))
+            .thenThrow(new IllegalArgumentException("bad currency"));
+        assertEquals(400, assertThrows(ResponseStatusException.class,
+            () -> api.findForProduct(auth, merchantId, storeId, productId,
+                "BAD_CURRENCY")).getStatusCode().value());
+        verify(service).readDraftForProduct(
+            "real-manager", merchantId, storeId, productId, "BAD_CURRENCY");
     }
 
     @Test

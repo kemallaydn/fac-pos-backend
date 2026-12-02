@@ -118,6 +118,16 @@ class InternalPriceDraftAdminControllerIntegrationTest {
             .content(createBody(scope, product, amount));
     }
 
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder lookup(
+            Scope scope, UUID productId, String currencyCode) {
+        return get("/api/v1/internal-price-drafts")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + scope.bearer())
+            .param("merchantId", scope.merchantId().toString())
+            .param("storeId", scope.storeId().toString())
+            .param("productId", productId.toString())
+            .param("currencyCode", currencyCode);
+    }
+
     private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder read(
             Scope scope, UUID draftId) {
         return get("/api/v1/internal-price-drafts/" + draftId)
@@ -164,6 +174,14 @@ class InternalPriceDraftAdminControllerIntegrationTest {
             .andExpect(jsonPath("$.taxRate").doesNotExist())
             .andExpect(jsonPath("$.active").doesNotExist());
         UUID draftId = draftId(owner, productId);
+        mvc.perform(lookup(owner, productId, "TRY"))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.id").value(draftId.toString()))
+            .andExpect(jsonPath("$.unitPriceMinor").value("9007199254740993"))
+            .andExpect(jsonPath("$.state").value("DRAFT"));
+        mvc.perform(lookup(owner, productId, "EUR")).andExpect(status().isNotFound());
+        mvc.perform(lookup(owner, productId, "try")).andExpect(status().isBadRequest());
         mvc.perform(read(owner, draftId))
             .andExpect(status().isOk())
             .andExpect(header().string("Cache-Control", "no-store"))
@@ -196,6 +214,7 @@ class InternalPriceDraftAdminControllerIntegrationTest {
         mvc.perform(create(owner, id, "12000")).andExpect(status().isConflict());
         UUID draftId = draftId(owner, id);
         mvc.perform(read(foreign, draftId)).andExpect(status().isNotFound());
+        mvc.perform(lookup(foreign, id, "TRY")).andExpect(status().isNotFound());
         mvc.perform(read(manager, draftId)).andExpect(status().isNotFound());
         mvc.perform(get("/api/v1/internal-price-drafts/" + draftId)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + foreign.bearer())
@@ -222,6 +241,8 @@ class InternalPriceDraftAdminControllerIntegrationTest {
         UUID draftId = draftId(owner, productId);
         mvc.perform(create(cashier, productId, "126")).andExpect(status().isForbidden());
         mvc.perform(read(auditor, draftId)).andExpect(status().isForbidden());
+        mvc.perform(lookup(auditor, productId, "TRY"))
+            .andExpect(status().isForbidden());
         mvc.perform(revise(cashier, draftId, "0", "500"))
             .andExpect(status().isForbidden());
         mvc.perform(post("/api/v1/internal-price-drafts")

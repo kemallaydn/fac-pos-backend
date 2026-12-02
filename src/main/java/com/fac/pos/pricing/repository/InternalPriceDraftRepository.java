@@ -10,4 +10,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface InternalPriceDraftRepository extends JpaRepository<InternalPriceDraft, UUID> {
     Optional<InternalPriceDraft> findByIdAndMerchantIdAndStoreIdAndState(
         UUID id, UUID merchantId, UUID storeId, State state);
+
+    /** Exact product/currency lookup to recover UUID after app restart, no global list. */
+    Optional<InternalPriceDraft> findByMerchantIdAndStoreIdAndProductIdAndCurrencyCodeAndState(
+        UUID merchantId, UUID storeId, UUID productId, String currencyCode, State state);
 }

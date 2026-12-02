@@ -63,6 +63,18 @@ public class InternalPriceDraftAdminController {
             store, product, currency, minorDigits, price));
     }
 
+    /** Exact store/product/currency DRAFT lookup; no global list or sale price. */
+    @GetMapping
+    public ResponseEntity<DraftView> findForProduct(Authentication auth,
+            @RequestParam("merchantId") UUID merchantId,
+            @RequestParam("storeId") UUID storeId,
+            @RequestParam("productId") UUID productId,
+            @RequestParam("currencyCode") String currencyCode) {
+        String actor = identity.requireIdentityId(auth);
+        return execute(HttpStatus.OK, () -> service.readDraftForProduct(
+            actor, merchantId, storeId, productId, currencyCode));
+    }
+
     /** Only the verified current OWNER/MANAGER scope may read an unpriced draft. */
     @GetMapping("/{draftId}")
     public ResponseEntity<DraftView> get(Authentication auth,
