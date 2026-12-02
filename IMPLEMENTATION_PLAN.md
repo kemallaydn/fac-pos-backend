@@ -1,3 +1,8 @@
+## POS-ARCH-003 B1.6 | Default-OFF store price DRAFT master (2026-12-02)
+
+- [ ] [Backend #189](https://github.com/kemallaydn/fac-pos-backend/issues/189): Flyway V37 tenant-scoped draft amount row, versioned CAS + audit, source-only authorized OWNER/MANAGER service, no HTTP/sale authority, PostgreSQL constraint/rollback tests. [Contract and gate](docs/POS_ARCH_003_B16_STORE_PRICE_DRAFTS.md). Exact PR HEAD full Java25/PostgreSQL workflow then SHA-locked merge; backend epic #178 stays OPEN.
+- [ ] B1.7 separate admin draft REST (non-sellable), then approved currency/tax/rounding/units/effective price publication and quote/stock gates B1.8+. Keep mobile #327 OPEN, external PMS optional only when sanctioned contracts are available.
+
 ## POS-ARCH-003 B1.5 | Versioned HTTP product edit and disable (2026-12-02)
 
 - [ ] [Scoped #187](https://github.com/kemallaydn/fac-pos-backend/issues/187): bearer JWT-only, default-OFF GET detail + PATCH description + POST disable, manager role, merchant/store scope, strict 6/4/3 fields, explicit version and 409 CAS, 404 inactive, no-store, OpenAPI and real Postgres/MockMvc negative tests; [contract](docs/POS_ARCH_003_B15_VERSIONED_PRODUCT_ADMIN_API.md). Exact-head full Java25/PostgreSQL CI + SHA-locked squash before close. Parent backend #178 remains open for price/stock/hybrid/provider.

@@ -1,3 +1,9 @@
+## POS-ARCH-003 B1.6 | Store-scoped INTERNAL price DRAFT source (2026-12-02)
+
+- Scoped [issue #189](https://github.com/kemallaydn/fac-pos-backend/issues/189), partial [backend epic #178](https://github.com/kemallaydn/fac-pos-backend/issues/178): new Flyway V37 draft-only integer minor-unit records with merchant+store+product composite FKs and uniqueness, explicit unapproved uppercase currencyCode and 0–3 minorDigits, @Version CAS, admin-only default-OFF `InternalPriceDraftService` create/read/revise and transactional audit. [Contract](docs/POS_ARCH_003_B16_STORE_PRICE_DRAFTS.md).
+- Direct unit and real PostgreSQL16 Testcontainers tests for active product, OWNER/MANAGER permission, schema FKs, stale conflicts, merchant/store isolation and audit rollback; local Maven NOT RUN; full exact PR-head Java25/Postgres CI required before merge/issue closure.
+- No new REST/mobile API, published price, effective tax/rounding/unit/currency policy, inventory ledger, signed quote, external/hybrid routing, PSP/TMS/fiscal device or production feature enablement. Backend #178 and mobile #327 OPEN.
+
 ## POS-ARCH-003 B1.5 | Verified-version INTERNAL product admin API (2026-12-02)
 
 - Scoped [#187](https://github.com/kemallaydn/fac-pos-backend/issues/187) under still-open backend epic [#178](https://github.com/kemallaydn/fac-pos-backend/issues/178): default-OFF authenticated OWNER/MANAGER GET `/{productId}`, strict PATCH description and POST `/{productId}/disable`; explicit nonnegative integer expectedVersion, 200/no-store, 400/401/403/404/409, existing B1.2/B1.3 mobile DTOs unchanged. Backed by B1.4 transactional @Version+audit; [documented boundary](docs/POS_ARCH_003_B15_VERSIONED_PRODUCT_ADMIN_API.md).

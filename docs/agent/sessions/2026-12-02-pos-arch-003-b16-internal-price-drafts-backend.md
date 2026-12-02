@@ -7,3 +7,9 @@
 - No local Maven/Java run; **full exact PR HEAD Java25/PostgreSQL Testcontainers CI SUCCESS** and expected-head merge required. No production/financial feature flag change. Existing M1-M3 POST/list/edit strict mobile DTOs immutable.
 
 ## CHECKPOINTS
+
+## CHECKPOINT 2026-12-02T11:47:11.742Z | B1.6 SCHEMA/SERVICE/TEST SOURCE AUTHORED; CI NOT RUN
+
+- New `V37__internal_price_draft_master.sql` with tenant composite store/product FKs, unique scope, exact positive BIGINT, explicit currency scale, row_version, DRAFT-only check, timestamps. JPA `InternalPriceDraft` state only DRAFT and scoped repository. Default-OFF `fac.pos.pricing.internal-draft-enabled`; no HTTP, quote, price read or payment consumer.
+- `InternalPriceDraftService` source-only trusted MANAGE_CATALOG active merchant/store + product guard, insert/read/expectedVersion revise, JPA optimistic CAS and transactionally audited writes. Unit `InternalPriceDraftServiceTest`, real PostgreSQL16 `InternalPriceDraftIntegrationTest` for tenant constraints, stale writes and audit rollback; default-off test asserts service bean absent.
+- `docs/POS_ARCH_003_B16_STORE_PRICE_DRAFTS.md`, plan/status updated. Local Java/Maven NOT RUN. Exact-head CI mandatory before merge; product M1-M3 transport unchanged, parent #178/#327 OPEN.
