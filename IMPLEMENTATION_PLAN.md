@@ -1,3 +1,8 @@
+## POS-ARCH-003 B1.4 | Versioned INTERNAL product metadata service (2026-12-02)
+
+- [ ] [Scoped #185](https://github.com/kemallaydn/fac-pos-backend/issues/185): owner/manager tenant-scoped description update and no-reactivation soft disable, expected JPA row_version CAS, auditing, reserved SKU/barkod after disable; Java unit and actual Postgres concurrency/rollback tests. [Design and gate](docs/POS_ARCH_003_B14_INTERNAL_PRODUCT_MUTATIONS.md). Exact PR HEAD Java25/Postgres CI then clean SHA-locked merge; #178 stays OPEN.
+- [ ] B1.5 separately scoped restricted REST editing with explicit expected version, full HTTP security/contract tests, mobile companion; preserve B1.2 create/B1.3 list decoder compatibility. Pricing/stock and approved units require separate B1 tasks and provider authority.
+
 ## POS-ARCH-003 B1.3 | Bounded merchant product identity list (2026-12-01)
 
 - [ ] [Scoped #183](https://github.com/kemallaydn/fac-pos-backend/issues/183): default-OFF OWNER/MANAGER GET internal products, verified identity/merchant/store `MANAGE_CATALOG`, deterministic paged Slice and full exact sorted barcodes, no-store/200, invalid/foreign/disabled denial and real JWT/PostgreSQL regressions. [Scope and contract](docs/POS_ARCH_003_B13_INTERNAL_PRODUCT_LIST.md). Requires full same HEAD Java25/Postgres CI and no-conflict squash.

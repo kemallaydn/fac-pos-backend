@@ -1,3 +1,9 @@
+## POS-ARCH-003 B1.4 | INTERNAL product versioned edit/disable source (2026-12-02)
+
+- [Scoped issue #185](https://github.com/kemallaydn/fac-pos-backend/issues/185) under [epic #178](https://github.com/kemallaydn/fac-pos-backend/issues/178): default-OFF internal-only `readAdminProduct/renameDescription/disableProduct`; OWNER/MANAGER `MANAGE_CATALOG`, merchant-scoped active lookup, explicit expectedVersion + JPA `@Version` CAS, audit/transaction rollback, immutable SKU/barcodes reserved after disable. [Detailed contract](docs/POS_ARCH_003_B14_INTERNAL_PRODUCT_MUTATIONS.md).
+- Java unit + real PostgreSQL16 integration tests authored for stale mutation, tenant/role denial, inactive identity, uniqueness after disable and audit-failure rollback. Local Maven NOT RUN; exact-head Java25/PostgreSQL CI required.
+- No new REST endpoint or mobile change, category/pricebooks/inventory/units/quotes/provider/payment/fiscal/production activation. B1.5 HTTP governance pending; parent #178 and mobile #327 remain OPEN.
+
 ## POS-ARCH-003 B1.3 | Admin-only INTERNAL product list (2026-12-01)
 
 - Scoped [issue #183](https://github.com/kemallaydn/fac-pos-backend/issues/183) under still-open [multi-source backend epic #178](https://github.com/kemallaydn/fac-pos-backend/issues/178). Added default-OFF authenticated OWNER/MANAGER `GET /api/v1/internal-catalog/products`, merchant/store-scoped 1–50 product slices, page ≤1000 and deterministic `createdAt DESC,id DESC`, all exact sorted barcodes via a single tenant-scoped batch read, no-store 200, 400/401/403/404. [Contract and tests](docs/POS_ARCH_003_B13_INTERNAL_PRODUCT_LIST.md).

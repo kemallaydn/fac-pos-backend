@@ -64,4 +64,16 @@ public class InternalCatalogProduct {
     public String getDescription() { return description; }
     public boolean isActive() { return active; }
     public Long getRowVersion() { return rowVersion; }
+
+    /** Keep SKU, merchant, product UUID and all exact barcode aliases immutable. */
+    public void renameDescription(String nextDescription, Instant now) {
+        this.description = Objects.requireNonNull(nextDescription);
+        this.updatedAt = Objects.requireNonNull(now);
+    }
+
+    /** Disable only; no method silently reactivates an archived product. */
+    public void disable(Instant now) {
+        this.active = false;
+        this.updatedAt = Objects.requireNonNull(now);
+    }
 }
