@@ -1,3 +1,8 @@
+## LEG-143 | Safe HTTP request correlation (2026-12-03)
+
+- Partial scoped [backend issue #146](https://github.com/kemallaydn/fac-pos-backend/issues/146): server-generated per-servlet-request UUIDv4 `X-Request-Id` + scoped SLF4J MDC, ignored untrusted caller ID, strict finally cleanup; 200/401 integration and unit regressions. No financial/provider/TMS correlation or HTTP status change. Docs: `docs/LEG_143_HTTP_REQUEST_CORRELATION.md`. Source-only partial, external acceptance OPEN.
+- At PR authoring: Java25/Postgres16 local NOT RUN; exact-head CI required. No production provider/payment flags enabled; #207 stays OPEN.
+
 ## POS-ARCH-003 B1.9c | PostgreSQL reduced-ratio constraint V46 (2026-12-03)
 
 - Scoped [backend issue #218](https://github.com/kemallaydn/fac-pos-backend/issues/218), follow-up to completed #214: V45 misleading positivity-only `ck_unit_conversion_reduced` fixed by additive Flyway V46 using PostgreSQL 16 bigint `gcd(numerator, denominator)=1`; migration checks historical rows and does not repair anything. Direct SQL tests reject 2/4 and accept exact 2/3, assert failed update and high-range 1e12/1; production role remains unable to INSERT and Flyway max 46. No new HTTP, price, inventory, fiscal, or approval authority.

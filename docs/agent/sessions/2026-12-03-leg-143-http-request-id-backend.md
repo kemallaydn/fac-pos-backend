@@ -15,3 +15,6 @@ Frozen source: mobile-sales-new@6e58d67e28e2383cfb5152a43b7ae5d874d92718/src/net
 Scope: server-owned opaque UUIDv4 per inbound servlet request; response X-Request-Id; bounded request attribute + MDC with mandatory cleanup; optional safe log marker. Incoming client correlation IDs are NOT trusted or reflected. No secret/card/PII/body or raw receipt barcode in logs. Unit and authenticated/denied endpoint contract tests.
 No provider/TMS/fiscal transport correlation, idempotency, external routing, Kasa, sensitive state, payment activation or release approval.
 Test status: NOT RUN at START. Exact-head full Java25/PostgreSQL16 GitHub CI required for squash merge. Remaining issue #146 OPEN for provider and end-to-end acceptance. Official issuer/legal #207 OPEN.
+
+## IN_PROGRESS | source checkpoint
+Added HttpRequestCorrelationFilter (new safe UUIDv4 header + per-request MDC), boot log pattern, standalone filter unit tests, existing full-context MockMvc 200/401 contract test, documentation and matrix LEG-143 state N->P. No provider request, payment/receipt IDs, external SDK or database migration touched. Local Maven NOT RUN; exact-head CI pending.
