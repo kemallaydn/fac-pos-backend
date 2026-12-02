@@ -50,6 +50,9 @@ fac:
       internal-policy-evidence-enabled: ${FAC_POS_INTERNAL_PRICE_POLICY_EVIDENCE_ENABLED:false}
       # B1.8d ephemeral SHA-256 bytes consistency, OWNER and different submitter, not an approval.
       internal-policy-integrity-enabled: ${FAC_POS_INTERNAL_PRICE_POLICY_INTEGRITY_ENABLED:false}
+      # B1.8e.1 encrypted source-only evidence; no price or issuer approval.
+      internal-evidence-vault-enabled: ${FAC_POS_INTERNAL_EVIDENCE_VAULT_ENABLED:false}
+      internal-evidence-vault-key-v1: ${FAC_POS_INTERNAL_EVIDENCE_VAULT_KEY_V1:}
     provisioning:
       # No HTTP/CLI entrypoint; internal verified-OWNER operator provisioning only.
       operator-provisioning-enabled: ${FAC_POS_OPERATOR_PROVISIONING_ENABLED:false}

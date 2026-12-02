@@ -1,3 +1,8 @@
+## POS-ARCH-003 B1.8e.1 | Internal encrypted evidence vault (2026-12-02)
+
+- [ ] [Backend #201](https://github.com/kemallaydn/fac-pos-backend/issues/201): Flyway V41 one-per-claim append-only AES-256-GCM ciphertext with scoped tenant/store claim FK, random nonce, max 2MiB, versioned independent base64 key, AAD scope binding and claim hash verification, submitter-only store and different OWNER-only server-side V40 integrity review. Default/production OFF, no HTTP/mobile. Tests: JVM cryptography/permissions and real PostgreSQL16, production migrator only, exact PR-head CI before merge. [Contract](docs/POS_ARCH_003_B18E1_ENCRYPTED_EVIDENCE_VAULT.md).
+- [ ] Independently authenticated real source/issuer, document security controls, legal tax/merchant approvals, pricebook, quote and stock remain B1.8e.2+ and backend #178 / mobile #327 remain OPEN.
+
 ## POS-ARCH-003 B1.8d | Independent OWNER-only SHA-256 integrity findings (2026-12-02)
 
 - [ ] [Backend #199](https://github.com/kemallaydn/fac-pos-backend/issues/199): V40 append-only `INTEGRITY_ONLY` byte-consistency findings over V39 `SUBMITTED_UNVERIFIED` claims; only separately authenticated active store OWNER different from submitter; fixed max 2 MiB transient bytes and server-computed SHA-256 (never stored), outcomes MATCHED_UNVERIFIED/MISMATCH with DB consistency, duplicate, composite scoped FK and audit. Separate default-OFF source-only service; explicit prod OFF and migrator/app DB role boundary. [Contract](docs/POS_ARCH_003_B18D_POLICY_INTEGRITY_FINDINGS.md). Unit + real PostgreSQL16 tests required, exact-head Java25 CI before SHA-locked merge.

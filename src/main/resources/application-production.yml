@@ -27,6 +27,8 @@ fac:
       internal-policy-evidence-enabled: false
       # No integrity findings service admitted in production.
       internal-policy-integrity-enabled: false
+      # No encrypted document ingestion or decryption in production.
+      internal-evidence-vault-enabled: false
     sales:
       recovery-status-enabled: false
       reconciliation-request-enabled: false
