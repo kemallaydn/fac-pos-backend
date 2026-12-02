@@ -287,4 +287,53 @@ class InternalPricePolicyIntegrityIntegrationTest {
             WHERE claim_id=?
             """, Integer.class, c.id()));
     }
+
+    @Test
+    void v42ExactClaimForeignKeyRejectsForgedFindingIdentityAndParentRewrites() {
+        var s = scope();
+        var c = claim(s, Category.TAX, BYTES);
+        String fake = c.digest().equals("0".repeat(64))
+            ? "1".repeat(64) : "0".repeat(64);
+        String insert = """
+            INSERT INTO pos_internal_price_policy_integrity_findings
+            (id,merchant_id,store_id,claim_id,claim_fingerprint,observed_fingerprint,
+             submitted_by,reviewed_by,outcome,status,reviewed_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,now())
+            """;
+        // All V40 CHECKs pass here: V42 exact-claim FK must reject them.
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(insert,
+            UUID.randomUUID(), s.merchant(), s.store(), c.id(),
+            fake, fake, s.submitter().userId(), s.owner().userId(),
+            "MATCHED_UNVERIFIED", "INTEGRITY_ONLY"));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(insert,
+            UUID.randomUUID(), s.merchant(), s.store(), c.id(),
+            c.digest(), c.digest(), UUID.randomUUID(), s.owner().userId(),
+            "MATCHED_UNVERIFIED", "INTEGRITY_ONLY"));
+
+        // Correct service write still works on V42.
+        var finding = integrity.checkClaim(s.owner().identity(), s.merchant(),
+            s.store(), c.id(), BYTES);
+        assertEquals(Outcome.MATCHED_UNVERIFIED, finding.outcome());
+        // Attempted direct SQL tampering with either side of the FK fails.
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
+            UPDATE pos_internal_price_policy_integrity_findings
+            SET claim_fingerprint=?, observed_fingerprint=? WHERE id=?
+            """, fake, fake, finding.id()));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
+            UPDATE pos_internal_price_policy_integrity_findings
+            SET submitted_by=? WHERE id=?
+            """, UUID.randomUUID(), finding.id()));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
+            UPDATE pos_internal_price_policy_evidence_submissions
+            SET evidence_fingerprint=? WHERE id=?
+            """, fake, c.id()));
+        assertEquals(c.digest(), jdbc.queryForObject("""
+            SELECT claim_fingerprint
+            FROM pos_internal_price_policy_integrity_findings WHERE id=?
+            """, String.class, finding.id()));
+        assertEquals("SUBMITTED_UNVERIFIED", jdbc.queryForObject("""
+            SELECT status FROM pos_internal_price_policy_evidence_submissions
+            WHERE id=?
+            """, String.class, c.id()));
+    }
 }

@@ -254,4 +254,69 @@ class InternalEvidenceVaultIntegrationTest {
             SELECT count(*) FROM pos_internal_price_policy_evidence_vault WHERE claim_id=?
             """,Integer.class,c.id()));
     }
+
+    @Test
+    void v42VaultCannotForgeClaimVersionDigestOrAuthorEvenWithValidEnvelopeShape() {
+        var s=scope();var c=claim(s);
+        var original=BoundedEvidenceDigest.sha256(BYTES);
+        String fake=original.equals("0".repeat(64))
+            ? "1".repeat(64) : "0".repeat(64);
+        String insert="""
+            INSERT INTO pos_internal_price_policy_evidence_vault
+            (claim_id,merchant_id,store_id,claim_version,claim_fingerprint,
+             submitted_by,sealed_by,key_version,nonce,sealed_content,status,created_at)
+            VALUES (?,?,?,?,?,?,?,1,?,?,'STORED_UNVERIFIED',now())
+            """;
+        var nonce=new byte[12];
+        var sealed=new byte[17];
+        var version=c.draft().version();
+
+        // Every V41 CHECK and old scoped UUID FK passes. V42 must reject
+        // forged duplication of the V39 draft version, fingerprint, actor.
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update(insert,
+            c.id(),s.merchant(),s.store(),version+1,original,
+            s.manager().userId(),s.manager().userId(),nonce,sealed));
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update(insert,
+            c.id(),s.merchant(),s.store(),version,fake,
+            s.manager().userId(),s.manager().userId(),nonce,sealed));
+        var fakeUser=UUID.randomUUID();
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update(insert,
+            c.id(),s.merchant(),s.store(),version,original,
+            fakeUser,fakeUser,nonce,sealed));
+        assertEquals(0,jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_price_policy_evidence_vault WHERE claim_id=?
+            """,Integer.class,c.id()));
+
+        // The legitimate encrypted submission remains valid under V42.
+        assertEquals("STORED_UNVERIFIED",
+            vault.storeClaim(s.manager().identity(),s.merchant(),s.store(),
+                c.id(),BYTES).status());
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update("""
+            UPDATE pos_internal_price_policy_evidence_vault
+            SET claim_version=claim_version+1 WHERE claim_id=?
+            """,c.id()));
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update("""
+            UPDATE pos_internal_price_policy_evidence_vault
+            SET claim_fingerprint=? WHERE claim_id=?
+            """,fake,c.id()));
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update("""
+            UPDATE pos_internal_price_policy_evidence_vault
+            SET submitted_by=?, sealed_by=? WHERE claim_id=?
+            """,fakeUser,fakeUser,c.id()));
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update("""
+            UPDATE pos_internal_price_policy_evidence_submissions
+            SET draft_version=draft_version+1 WHERE id=?
+            """,c.id()));
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update("""
+            UPDATE pos_internal_price_policy_evidence_submissions
+            SET submitted_by=? WHERE id=?
+            """,fakeUser,c.id()));
+        assertEquals(1,jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_price_policy_evidence_vault WHERE claim_id=?
+              AND status='STORED_UNVERIFIED'
+            """,Integer.class,c.id()));
+        var diagnosis=readiness.assess(s.owner().identity(),s.merchant(),
+            s.store(),c.proposalId());
+        assertEquals(InternalPriceReviewReadinessService.Status.BLOCKED,diagnosis.status());
+    }
 }
