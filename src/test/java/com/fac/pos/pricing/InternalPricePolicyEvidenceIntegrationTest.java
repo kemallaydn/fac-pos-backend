@@ -218,4 +218,60 @@ class InternalPricePolicyEvidenceIntegrationTest {
             WHERE proposal_id=?
             """, Integer.class, rev.proposalId()));
     }
+
+    @Test
+    void v43ExactProposalVersionBlocksForgedClaimAndRetroactiveRewrites() {
+        Scope owner = scope(MerchantRole.OWNER);
+        var rev = review(owner);
+        long historicalVersion = rev.draft().version();
+
+        // Existing V39 tenant/store/proposal FK accepts a forged version.
+        // New V43 composite FK must deny it even when CHECKs are valid.
+        String insert = """
+            INSERT INTO pos_internal_price_policy_evidence_submissions
+              (id,merchant_id,store_id,proposal_id,draft_version,category,
+               evidence_fingerprint,submitted_by,status,submitted_at)
+              VALUES (?,?,?,?,?,?,?,?,?,now())
+            """;
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(insert,
+            UUID.randomUUID(), owner.merchant(), owner.store(), rev.proposalId(),
+            historicalVersion + 1, "TAX", "9".repeat(64), UUID.randomUUID(),
+            "SUBMITTED_UNVERIFIED"));
+        assertEquals(0, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_price_policy_evidence_submissions
+            WHERE proposal_id=?
+            """, Integer.class, rev.proposalId()));
+
+        // Authorized original submission still inserts and audits correctly.
+        var claim = evidence.submitClaim(owner.actor(), owner.merchant(), owner.store(),
+            rev.proposalId(), Category.TAX, "9".repeat(64));
+        assertEquals(historicalVersion, claim.draftVersion());
+        assertEquals(Status.SUBMITTED_UNVERIFIED, claim.status());
+
+        // The historical V38 proposal version and V39 claim version cannot
+        // be rewritten once this exact FK link exists.
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
+            UPDATE pos_internal_price_review_proposals
+            SET draft_version=draft_version+1 WHERE id=?
+            """, rev.proposalId()));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
+            UPDATE pos_internal_price_policy_evidence_submissions
+            SET draft_version=draft_version+1 WHERE id=?
+            """, claim.id()));
+
+        // V37 is intentionally mutable under CAS. Revision does not rewrite
+        // historical V38/V39 snapshots or create an approved sellable price.
+        assertDoesNotThrow(() -> drafts.reviseDraft(
+            owner.actor(), owner.merchant(), owner.store(),
+            rev.draft().id(), rev.draft().version(), 123456L));
+        assertEquals(historicalVersion, jdbc.queryForObject("""
+            SELECT draft_version FROM pos_internal_price_review_proposals WHERE id=?
+            """, Long.class, rev.proposalId()));
+        assertEquals(historicalVersion, jdbc.queryForObject("""
+            SELECT draft_version FROM pos_internal_price_policy_evidence_submissions WHERE id=?
+            """, Long.class, claim.id()));
+        assertEquals(InternalPriceReviewReadinessService.Status.BLOCKED,
+            readiness.assess(owner.actor(), owner.merchant(), owner.store(),
+                rev.proposalId()).status());
+    }
 }
