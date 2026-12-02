@@ -28,6 +28,84 @@ tags:
   - name: Financial Review
     description: Default-off read-only request previews, no approval authority.
 paths:
+  /api/v1/internal-price-drafts:
+    post:
+      tags: [Catalog]
+      operationId: createInternalUnapprovedPriceDraftV1
+      summary: Create an unapproved DRAFT amount (not sellable)
+      description: |
+        Default OFF. Signed JWT OWNER/MANAGER MANAGE_CATALOG only. Amount is
+        positive signed 64-bit minor units represented as canonical decimal
+        TEXT. Exact currency code and minorDigits are unapproved metadata,
+        not tax, price, stock, quantity or checkout authority.
+      x-fac-feature-flag: fac.pos.pricing.internal-draft-enabled
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InternalPriceDraftCreate' }
+      responses:
+        '201':
+          description: Created DRAFT only, Cache-Control no-store.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InternalPriceDraftView' }
+        '400': { description: Malformed/extra fields, numeric amount, invalid currency or version. }
+        '401': { description: Missing or unverified JWT. }
+        '403': { description: Role/tenant/store denied. }
+        '404': { description: Missing or inactive catalog product, or flag OFF. }
+        '409': { description: Duplicate merchant/store/product/currency DRAFT. }
+  /api/v1/internal-price-drafts/{draftId}:
+    get:
+      tags: [Catalog]
+      operationId: getInternalUnapprovedPriceDraftV1
+      summary: Read a versioned DRAFT, not a current sale price
+      description: Default OFF. Requires trusted OWNER/MANAGER current tenant and store.
+      x-fac-feature-flag: fac.pos.pricing.internal-draft-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: draftId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: DRAFT only, Cache-Control no-store.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InternalPriceDraftView' }
+        '400': { description: Invalid scope UUID. }
+        '401': { description: Missing verified bearer JWT. }
+        '403': { description: Active tenant/store or role denied. }
+        '404': { description: Draft unavailable, disabled product or flag OFF. }
+    patch:
+      tags: [Catalog]
+      operationId: reviseInternalUnapprovedPriceDraftV1
+      summary: Exact-version DRAFT amount revision, never publish
+      description: Default OFF. Explicit canonical expectedVersion, JPA CAS and transactional audit. No auto retry.
+      x-fac-feature-flag: fac.pos.pricing.internal-draft-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: draftId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InternalPriceDraftRevise' }
+      responses:
+        '200':
+          description: Updated DRAFT only, Cache-Control no-store.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InternalPriceDraftView' }
+        '400': { description: Wrong fields, unchanged or noncanonical exact amount/version. }
+        '401': { description: Missing verified bearer JWT. }
+        '403': { description: Active tenant/store or role denied. }
+        '404': { description: Draft unavailable or flag OFF. }
+        '409': { description: Stale version / concurrent draft revision. }
   /api/v1/internal-catalog/products:
     get:
       tags: [Catalog]
@@ -1015,6 +1093,44 @@ components:
       bearerFormat: JWT
       description: identity-login 1.0.0 access token; token and session are validated server-side.
   schemas:
+    PositivePriceDraftMinorString:
+      type: string
+      pattern: '^[1-9][0-9]{0,18}$'
+      description: Positive unsigned base-10 decimal exact integer, <= signed LONG_MAX checked by server. DRAFT not a current price.
+    InternalPriceDraftView:
+      type: object
+      additionalProperties: false
+      required: [id, merchantId, storeId, productId, currencyCode, minorDigits, unitPriceMinor, version, state]
+      properties:
+        id: { type: string, format: uuid }
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        productId: { type: string, format: uuid }
+        currencyCode: { type: string, pattern: '^[A-Z]{3}$' }
+        minorDigits: { type: integer, minimum: 0, maximum: 3 }
+        unitPriceMinor: { $ref: '#/components/schemas/PositivePriceDraftMinorString' }
+        version: { $ref: '#/components/schemas/NonnegativeLongString' }
+        state: { type: string, const: DRAFT }
+    InternalPriceDraftCreate:
+      type: object
+      additionalProperties: false
+      required: [merchantId, storeId, productId, currencyCode, minorDigits, unitPriceMinor]
+      properties:
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        productId: { type: string, format: uuid }
+        currencyCode: { type: string, pattern: '^[A-Z]{3}$' }
+        minorDigits: { type: integer, minimum: 0, maximum: 3 }
+        unitPriceMinor: { $ref: '#/components/schemas/PositivePriceDraftMinorString' }
+    InternalPriceDraftRevise:
+      type: object
+      additionalProperties: false
+      required: [merchantId, storeId, expectedVersion, unitPriceMinor]
+      properties:
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        expectedVersion: { $ref: '#/components/schemas/NonnegativeLongString' }
+        unitPriceMinor: { $ref: '#/components/schemas/PositivePriceDraftMinorString' }
     NonnegativeLongString:
       type: string
       pattern: '^(0|[1-9][0-9]{0,18})$'
