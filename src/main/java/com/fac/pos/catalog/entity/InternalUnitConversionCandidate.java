@@ -49,7 +49,7 @@ public class InternalUnitConversionCandidate {
         this.originStoreId = Objects.requireNonNull(originStoreId);
         this.lowerUnitId = Objects.requireNonNull(lowerUnitId);
         this.upperUnitId = Objects.requireNonNull(upperUnitId);
-        if (lowerUnitId.compareTo(upperUnitId) >= 0) {
+        if (comparePostgresUuid(lowerUnitId, upperUnitId) >= 0) {
             throw new IllegalArgumentException("Unit identities must be strictly ordered");
         }
         this.numerator = Objects.requireNonNull(ratio).numerator();
@@ -57,6 +57,12 @@ public class InternalUnitConversionCandidate {
         this.proposedBy = Objects.requireNonNull(proposedBy);
         this.createdAt = Objects.requireNonNull(createdAt);
         this.status = Status.PROPOSED_UNVERIFIED;
+    }
+
+    private static int comparePostgresUuid(UUID left, UUID right) {
+        int most = Long.compareUnsigned(left.getMostSignificantBits(), right.getMostSignificantBits());
+        return most != 0 ? most : Long.compareUnsigned(
+            left.getLeastSignificantBits(), right.getLeastSignificantBits());
     }
 
     public UUID getId() { return id; }
