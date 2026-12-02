@@ -52,8 +52,9 @@ class InternalPriceReviewReadinessControllerTest {
             () -> controller.get(auth, review, merchant, store));
         assertEquals(HttpStatus.NOT_FOUND, missing.getStatusCode());
         assertFalse(missing.getReason().contains("private"));
-        when(service.assess("owner", merchant, store, review))
-            .thenThrow(new IllegalArgumentException("private JWT"));
+        // Overwrite an existing throwing Mockito stub without invoking it.
+        doThrow(new IllegalArgumentException("private JWT")).when(service)
+            .assess("owner", merchant, store, review);
         var malformed = assertThrows(ResponseStatusException.class,
             () -> controller.get(auth, review, merchant, store));
         assertEquals(HttpStatus.BAD_REQUEST, malformed.getStatusCode());
