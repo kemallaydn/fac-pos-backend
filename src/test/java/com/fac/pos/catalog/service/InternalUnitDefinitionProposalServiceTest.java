@@ -1,0 +1,96 @@
+package com.fac.pos.catalog.service;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import com.fac.pos.audit.service.PosAuditService;
+import com.fac.pos.authorization.entity.MerchantRole;
+import com.fac.pos.authorization.service.PosAuthorizationService;
+import com.fac.pos.authorization.service.PosPermission;
+import com.fac.pos.catalog.entity.InternalUnitDefinitionProposal;
+import com.fac.pos.catalog.entity.InternalUnitDefinitionProposal.Dimension;
+import com.fac.pos.catalog.repository.InternalUnitDefinitionProposalRepository;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.security.access.AccessDeniedException;
+
+/** Authorize before any unit lookup; no financial authority. */
+class InternalUnitDefinitionProposalServiceTest {
+    private final PosAuthorizationService authorization = mock(PosAuthorizationService.class);
+    private final InternalUnitDefinitionProposalRepository repository =
+        mock(InternalUnitDefinitionProposalRepository.class);
+    private final PosAuditService audit = mock(PosAuditService.class);
+    private final InternalUnitDefinitionProposalService service =
+        new InternalUnitDefinitionProposalService(authorization, repository, audit);
+    private final UUID merchant = UUID.randomUUID();
+    private final UUID store = UUID.randomUUID();
+
+    @Test
+    void deniedRoleCannotReadOrWriteProposalData() {
+        when(authorization.requireStorePermission(
+            "cashier", merchant, store, PosPermission.MANAGE_CATALOG))
+            .thenThrow(new AccessDeniedException("No catalog management"));
+        assertThrows(AccessDeniedException.class,
+            () -> service.readProposal("cashier", merchant, store, UUID.randomUUID()));
+        assertThrows(AccessDeniedException.class,
+            () -> service.propose("cashier", merchant, store, "EA", Dimension.COUNT, 0));
+        assertThrows(AccessDeniedException.class,
+            () -> service.listProposals("cashier", merchant, store, 0, 10));
+        verifyNoInteractions(repository, audit);
+    }
+
+    @Test
+    void managerProposalIsUnverifiedAndAuditedSameTransaction() {
+        UUID actorId = UUID.randomUUID();
+        when(authorization.requireStorePermission(
+            "manager", merchant, store, PosPermission.MANAGE_CATALOG))
+            .thenReturn(new PosAuthorizationService.AuthorizedStore(
+                actorId, merchant, store, MerchantRole.MANAGER));
+        when(repository.saveAndFlush(any(InternalUnitDefinitionProposal.class)))
+            .thenAnswer(call -> call.getArgument(0));
+        var receipt = service.propose("manager", merchant, store, "KG", Dimension.MASS, 3);
+        assertEquals(InternalUnitDefinitionProposal.Status.PROPOSED_UNVERIFIED,
+            receipt.status());
+        assertEquals("KG", receipt.unitCode());
+        assertEquals(3, receipt.proposedFractionalDigits());
+        verify(audit).record(eq(merchant), eq(store), isNull(), eq(actorId),
+            eq("INTERNAL_UNIT_DEFINITION_PROPOSED"), eq(receipt.id()), isNull());
+    }
+
+    @Test
+    void invalidInputNeverCallsAuthorizationOrRepository() {
+        assertThrows(IllegalArgumentException.class,
+            () -> service.propose("manager", merchant, store, " kg", Dimension.MASS, 3));
+        assertThrows(IllegalArgumentException.class,
+            () -> service.propose("manager", merchant, store, "EA", Dimension.COUNT, 7));
+        assertThrows(IllegalArgumentException.class,
+            () -> service.listProposals("manager", merchant, store, 0, 0));
+        verifyNoInteractions(authorization, repository, audit);
+    }
+
+    @Test
+    void missingTenantScopedProposalRemainsUnavailable() {
+        when(authorization.requireStorePermission(
+            "manager", merchant, store, PosPermission.MANAGE_CATALOG))
+            .thenReturn(new PosAuthorizationService.AuthorizedStore(
+                UUID.randomUUID(), merchant, store, MerchantRole.MANAGER));
+        UUID id = UUID.randomUUID();
+        when(repository.findByIdAndMerchantIdAndStatus(
+            id, merchant, InternalUnitDefinitionProposal.Status.PROPOSED_UNVERIFIED))
+            .thenReturn(Optional.empty());
+        assertThrows(java.util.NoSuchElementException.class,
+            () -> service.readProposal("manager", merchant, store, id));
+    }
+
+    @Test
+    void entityRejectsForgedStatusDimensionsAndInvalidCodes() {
+        assertThrows(IllegalArgumentException.class,
+            () -> new InternalUnitDefinitionProposal(UUID.randomUUID(), merchant, store,
+                "kg", Dimension.MASS, 3, UUID.randomUUID(), Instant.now()));
+        assertThrows(IllegalArgumentException.class,
+            () -> new InternalUnitDefinitionProposal(UUID.randomUUID(), merchant, store,
+                "EA", Dimension.COUNT, 7, UUID.randomUUID(), Instant.now()));
+    }
+}
