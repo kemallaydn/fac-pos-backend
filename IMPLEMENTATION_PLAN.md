@@ -1,3 +1,8 @@
+## POS-ARCH-003 B1.5 | Versioned HTTP product edit and disable (2026-12-02)
+
+- [ ] [Scoped #187](https://github.com/kemallaydn/fac-pos-backend/issues/187): bearer JWT-only, default-OFF GET detail + PATCH description + POST disable, manager role, merchant/store scope, strict 6/4/3 fields, explicit version and 409 CAS, 404 inactive, no-store, OpenAPI and real Postgres/MockMvc negative tests; [contract](docs/POS_ARCH_003_B15_VERSIONED_PRODUCT_ADMIN_API.md). Exact-head full Java25/PostgreSQL CI + SHA-locked squash before close. Parent backend #178 remains open for price/stock/hybrid/provider.
+- [ ] Mobile M3 independent scoped issue after backend #187 green: versioned edit/disable with confirmation, stale response cancellation, uncertain outcome no retry, physical device acceptance separate. M1/M2 current create/list responses must not change.
+
 ## POS-ARCH-003 B1.4 | Versioned INTERNAL product metadata service (2026-12-02)
 
 - [ ] [Scoped #185](https://github.com/kemallaydn/fac-pos-backend/issues/185): owner/manager tenant-scoped description update and no-reactivation soft disable, expected JPA row_version CAS, auditing, reserved SKU/barkod after disable; Java unit and actual Postgres concurrency/rollback tests. [Design and gate](docs/POS_ARCH_003_B14_INTERNAL_PRODUCT_MUTATIONS.md). Exact PR HEAD Java25/Postgres CI then clean SHA-locked merge; #178 stays OPEN.

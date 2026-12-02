@@ -9,3 +9,10 @@
 - Next: implement minimal controller/security/OpenAPI/tests; PR; CI; fix source issues; merge only if green; parent epics OPEN.
 
 ## CHECKPOINTS
+
+## CHECKPOINT 2026-12-02T11:30:23.448Z | B1.5 SOURCE + TESTS AUTHORED, CI NOT RUN
+
+- Added conditional default-OFF `InternalCatalogMutationController`: exact GET detail, PATCH description and POST disable by ID; strict Map<String,Object> body fields to work with Boot4/Jackson3, UUID+expectedVersion guards, server JWT actor only, B1.4 CAS/transaction/audit, sanitized 400/404/409 and no-store 200. No new financial or provider authority.
+- SecurityConfiguration explicit GET/PATCH/POST-/disable auth and stateless bearer CSRF exemptions; new OpenAPI 3.1 operations, reflection route set and feature flag tests, default-OFF Spring context no bean or routes.
+- Direct Java unit `InternalCatalogMutationControllerTest` and signed JWT/MockMvc/PostgreSQL `InternalCatalogAdminControllerIntegrationTest` cover valid version/rename, stale/disable, inactive and preserved barcode, foreign tenant/role/no bearer, unknown financial fields, 201/GET list compatibility. `docs/POS_ARCH_003_B15_VERSIONED_PRODUCT_ADMIN_API.md`, plan/status updated.
+- Java/Maven locally NOT RUN. Full current PR HEAD Java25/PostgreSQL Testcontainers CI mandatory, repair failures and re-run; no merge/issue close until success. Backend epic #178/mobile #327 remain OPEN.
