@@ -1,3 +1,9 @@
+## POS-ARCH-003 B1.7 | Admin HTTP for unapproved DRAFT only (2026-12-02)
+
+- [ ] [Backend issue #191](https://github.com/kemallaydn/fac-pos-backend/issues/191): guarded default-OFF create/read/revise price draft, owner/manager trusted JWT, strict canonical decimal STRING 64-bit amount/version and CAS, safe 201/200 no-store, 400/401/403/404/409, OpenAPI and real JWT/Postgres/CSRF/default-off tests; [contract](docs/POS_ARCH_003_B17_PRICE_DRAFT_ADMIN_HTTP.md). Exact PR HEAD Java25/Postgres SUCCESS + SHA-locked merge needed before close.
+- [ ] Mobile M4 separate owner-manager draft form only after backend success (not cashier display).
+- [ ] B1.8+: approved currency/tax/rounding/units/current price versions and signed quote authority, store inventory ledger, EXTERNAL/HYBRID provider policy, hardware/staging. Epics backend #178/mobile #327 stay OPEN.
+
 ## POS-ARCH-003 B1.6 | Default-OFF store price DRAFT master (2026-12-02)
 
 - [ ] [Backend #189](https://github.com/kemallaydn/fac-pos-backend/issues/189): Flyway V37 tenant-scoped draft amount row, versioned CAS + audit, source-only authorized OWNER/MANAGER service, no HTTP/sale authority, PostgreSQL constraint/rollback tests. [Contract and gate](docs/POS_ARCH_003_B16_STORE_PRICE_DRAFTS.md). Exact PR HEAD full Java25/PostgreSQL workflow then SHA-locked merge; backend epic #178 stays OPEN.

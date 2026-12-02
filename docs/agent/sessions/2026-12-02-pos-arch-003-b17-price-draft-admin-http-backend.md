@@ -7,3 +7,9 @@
 - No public price lookup/quote issuer, VAT/rounding/approved currency/units, stock/EXTERNAL/HYBRID, PSP/fiscal, mobile client or production activation. No local Maven/Java execution; exact PR HEAD full Java25/PostgreSQL CI required before SHA-locked merge. Epic #178/#327 remain OPEN.
 
 ## CHECKPOINTS
+
+## CHECKPOINT 2026-12-02T11:57:37.776Z | HTTP, JWT INTEGRATION AND SOURCE CONTRACTS AUTHORED
+
+- Implemented conditional `InternalPriceDraftAdminController` for POST create/GET read/PATCH versioned revision using existing B1.6 `InternalPriceDraftService`. Exact six/four JSON fields, canonical signed-long-safe decimal strings for minor amount + version to prevent IEEE-754 truncation, 201/200 no-store, sanitized 400/401/403/404/409. No Kasa/stock/sale path and no new Flyway; V37 DRAFT-only still.
+- Spring Security added bearer-only CSRF/auth GET/POST/PATCH paths; production profile explicitly sets internal price draft enabled FALSE. Versioned OpenAPI schema and method-reflection tests, default-off bean + route 404 regression, direct `InternalPriceDraftAdminControllerTest`, real JWT/MockMvc/PostgreSQL `InternalPriceDraftAdminControllerIntegrationTest` added. [Contract](docs/POS_ARCH_003_B17_PRICE_DRAFT_ADMIN_HTTP.md), plan/status updated.
+- Local Maven NOT RUN; exact-head Java25/Postgres/Testcontainers workflow must SUCCESS before merge/issue #191 close. Parent #178/mobile #327 OPEN.
