@@ -899,6 +899,8 @@ class IdentityLoginStarterContextTest {
         // B1.6 unapproved INTERNAL store price DRAFTs have no runtime service by default.
         assertTrue(applicationContext.getBeansOfType(
             com.fac.pos.pricing.service.InternalPriceDraftService.class).isEmpty());
+        assertTrue(applicationContext.getBeansOfType(
+            com.fac.pos.pricing.controller.InternalPriceDraftAdminController.class).isEmpty());
         String jwt = activeToken("catalog-off-" + UUID.randomUUID());
         // The endpoint remains absent when OFF. Security authenticates the
         // allowlisted path, then MVC returns 404 because no handler exists.
@@ -915,6 +917,22 @@ class IdentityLoginStarterContextTest {
         UUID productId = UUID.randomUUID();
         UUID merchantId = UUID.randomUUID();
         UUID storeId = UUID.randomUUID();
+        UUID priceDraftId = UUID.randomUUID();
+        mvc.perform(post("/api/v1/internal-price-drafts")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+            .andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/internal-price-drafts/" + priceDraftId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt)
+                .param("merchantId", merchantId.toString())
+                .param("storeId", storeId.toString()))
+            .andExpect(status().isNotFound());
+        mvc.perform(patch("/api/v1/internal-price-drafts/" + priceDraftId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+            .andExpect(status().isNotFound());
         mvc.perform(get("/api/v1/internal-catalog/products/" + productId)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt)
                 .param("merchantId", merchantId.toString())
