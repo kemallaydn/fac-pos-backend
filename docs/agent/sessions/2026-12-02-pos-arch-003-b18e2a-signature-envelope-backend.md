@@ -9,5 +9,10 @@
 - This is only a **partial** #203. Full issuer trust registry, revocation, key distribution, attestation intake, digest binding with sealed V41 and legal source approvals remain OPEN. Exact PR HEAD Java25/PostgreSQL CI required before any merge.
 ## CHECKPOINT
 START committed before source changes.
+### SOURCE CHECKPOINT — 2026-12-02 (local Maven NOT RUN)
+- Added `SignedEvidenceEnvelope` / `DetachedEvidenceSignatureVerifier` and pure Java tests on this independent main-based branch, source commit `877809b51b0ba61e5a3c7792b3c0796664e3bc73`. No V41 reference, Flyway change, HTTP, mobile, trusted public-key deployment or issuer acceptance.
+- A mathematically correct Ed25519 detached signature is **only signature validity under caller-provisioned pre-vetted key**. Real trust anchors and official policy validation are not present; no possible price readiness advancement. Partial issue #203 stays OPEN.
+- Next: PR, full exact-head CI, merge gate if SUCCESS. #202 and #201 are independent and must not be altered.
+
 ## END / PAUSE
 PENDING CI and merge outcome.

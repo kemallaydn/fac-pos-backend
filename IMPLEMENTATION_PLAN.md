@@ -1,3 +1,8 @@
+## POS-ARCH-003 B1.8e.2a | Detached Ed25519 cryptographic envelope (2026-12-02)
+
+- [ ] Partial [backend #203](https://github.com/kemallaydn/fac-pos-backend/issues/203): pure Java25, **NO bean/route/DB**, canonical length-prefixed versioned Ed25519 evidence envelope binding tenant/store/V39 claim/version/category/SHA-256/issuerKeyId/time. Explicit pre-provisioned Ed25519 public key only; result `SIGNATURE_VALID_POLICY_UNVERIFIED` has **no policy, official issuer or legal authority**. Wrong signature, scope, key, expiry and unsupported algorithm fail closed; deterministic tests. [Contract](docs/POS_ARCH_003_B18E2A_DETACHED_SIGNATURE_BOUNDARY.md).
+- [ ] Actual vetted issuer trust anchor provisioning/revocation, signed source verification, V41 byte binding, independent official tax/legal authority and price publication remain OPEN within #203 and backend epic #178/mobile #327. Existing #202 encrypted vault PR remains separate. Exact PR-head Java25/PostgreSQL CI before merge.
+
 ## POS-ARCH-003 B1.8d | Independent OWNER-only SHA-256 integrity findings (2026-12-02)
 
 - [ ] [Backend #199](https://github.com/kemallaydn/fac-pos-backend/issues/199): V40 append-only `INTEGRITY_ONLY` byte-consistency findings over V39 `SUBMITTED_UNVERIFIED` claims; only separately authenticated active store OWNER different from submitter; fixed max 2 MiB transient bytes and server-computed SHA-256 (never stored), outcomes MATCHED_UNVERIFIED/MISMATCH with DB consistency, duplicate, composite scoped FK and audit. Separate default-OFF source-only service; explicit prod OFF and migrator/app DB role boundary. [Contract](docs/POS_ARCH_003_B18D_POLICY_INTEGRITY_FINDINGS.md). Unit + real PostgreSQL16 tests required, exact-head Java25 CI before SHA-locked merge.

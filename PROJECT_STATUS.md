@@ -1,3 +1,8 @@
+## POS-ARCH-003 B1.8e.2a | Pure Ed25519 cryptographic consistency primitive (2026-12-02)
+
+- Partial [#203](https://github.com/kemallaydn/fac-pos-backend/issues/203): immutable versioned length-prefixed `SignedEvidenceEnvelope` and `DetachedEvidenceSignatureVerifier` with explicit caller-provisioned Ed25519 key (no request key, production authority or Spring bean). Strict tenant/store/claim/version/category/digest/time/key binding. A mathematically correct signature yields only `SIGNATURE_VALID_POLICY_UNVERIFIED`; this is not issuer trust, official evidence, legal tax, currency, price or inventory approval. [Contract](docs/POS_ARCH_003_B18E2A_DETACHED_SIGNATURE_BOUNDARY.md).
+- Tests for valid signature, tampered tenant/store/claim/version/category/digest/date, missing/wrong key, non-Ed25519, not-yet-valid/expired. **Local Maven NOT RUN**; exact PR-head CI required. Concurrent #202 encrypted vault CI was in progress when this branch started; no shared source file edits. Backend #178/mobile #327 and scoped #203 stay OPEN.
+
 ## POS-ARCH-003 B1.8d | Independent OWNER-only digest integrity (2026-12-02)
 
 - Scope [backend #199](https://github.com/kemallaydn/fac-pos-backend/issues/199), partial backend epic #178/mobile epic #327. V40 `pos_internal_price_policy_integrity_findings` stores bounded, independent OWNER/server-computed SHA-256 comparison findings as `INTEGRITY_ONLY` with outcomes MATCHED_UNVERIFIED / MISMATCH; separate reviewer != claim submitter, strict scoped composite FK, unique review and transactional audit. No issuer authenticity or legal approval. Source-only, separately default-OFF and production hard OFF. [Contract](docs/POS_ARCH_003_B18D_POLICY_INTEGRITY_FINDINGS.md).
