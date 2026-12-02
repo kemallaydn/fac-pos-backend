@@ -108,7 +108,7 @@ class ProductionMigrationBoundaryIntegrationTest {
         // V35 review decisions, V36 catalog, V37 unapproved price DRAFTs
         // and V38 unapproved review proposals. Only migrator applies schema.
         // The separate migrator applies all versions, never app credentials.
-        assertEquals(44, jdbc.queryForObject("""
+        assertEquals(45, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
             """, Integer.class));
@@ -124,6 +124,18 @@ class ProductionMigrationBoundaryIntegrationTest {
             """, Integer.class));
         assertEquals(Boolean.FALSE, environment.getProperty(
             "fac.pos.catalog.internal-unit-proposal-enabled", Boolean.class));
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM information_schema.tables
+            WHERE table_schema = current_schema()
+              AND table_name = 'pos_internal_unit_conversion_candidates'
+            """, Integer.class));
+        assertEquals(Boolean.FALSE, environment.getProperty(
+            "fac.pos.catalog.internal-unit-conversion-proposal-enabled", Boolean.class));
+        assertTrue(context.getBeansOfType(
+            com.fac.pos.catalog.service.InternalUnitConversionCandidateService.class).isEmpty());
+        assertEquals(Boolean.FALSE, jdbc.queryForObject(
+            "SELECT has_table_privilege('pos_internal_unit_conversion_candidates', 'INSERT')",
+            Boolean.class));
         assertTrue(context.getBeansOfType(
             com.fac.pos.catalog.service.InternalUnitDefinitionProposalService.class).isEmpty());
         assertEquals(Boolean.FALSE, jdbc.queryForObject(

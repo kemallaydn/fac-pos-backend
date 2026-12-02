@@ -41,6 +41,8 @@ fac:
       internal-master-enabled: ${FAC_POS_INTERNAL_CATALOG_MASTER_ENABLED:false}
       # B1.9a merchant-wide candidate unit codes, NOT approved measurement or price.
       internal-unit-proposal-enabled: ${FAC_POS_INTERNAL_UNIT_PROPOSAL_ENABLED:false}
+      # B1.9b unverified rational candidates, never effective stock/price conversion.
+      internal-unit-conversion-proposal-enabled: ${FAC_POS_INTERNAL_UNIT_CONVERSION_PROPOSAL_ENABLED:false}
     pricing:
       # Administrative, store-scoped unapproved DRAFT amounts only. No HTTP, quote or payment.
       internal-draft-enabled: ${FAC_POS_INTERNAL_PRICE_DRAFT_ENABLED:false}

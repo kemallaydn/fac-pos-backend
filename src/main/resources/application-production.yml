@@ -19,6 +19,7 @@ fac:
     catalog:
       # Merchant unit proposals are NOT admitted into production.
       internal-unit-proposal-enabled: false
+      internal-unit-conversion-proposal-enabled: false
     pricing:
       # Unapproved DRAFT pricing administration cannot be enabled in production.
       internal-draft-enabled: false
