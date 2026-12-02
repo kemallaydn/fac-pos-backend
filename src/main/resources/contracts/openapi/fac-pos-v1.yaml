@@ -29,6 +29,29 @@ tags:
     description: Default-off read-only request previews, no approval authority.
 paths:
   /api/v1/internal-price-drafts:
+    get:
+      tags: [Catalog]
+      operationId: findInternalUnapprovedPriceDraftForProductV1
+      summary: Recover current DRAFT identity by exact merchant, store, product and currency
+      description: Default OFF. Identity-only administrative lookup, not a live price or published pricebook.
+      x-fac-feature-flag: fac.pos.pricing.internal-draft-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: productId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: currencyCode, in: query, required: true, schema: { type: string, pattern: '^[A-Z]{3}$' } }
+      responses:
+        '200':
+          description: Scoped unapproved DRAFT only. Cache-Control no-store.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InternalPriceDraftView' }
+        '400': { description: Invalid query UUID or explicit currency code. }
+        '401': { description: Missing verified bearer JWT. }
+        '403': { description: Role/tenant/store denied. }
+        '404': { description: No active product or draft for exact tuple, or flag OFF. }
     post:
       tags: [Catalog]
       operationId: createInternalUnapprovedPriceDraftV1

@@ -124,7 +124,11 @@ class OpenApiV1ContractTest {
         assertEquals("fac.pos.catalog.internal-master-enabled",
             adminDisable.get("x-fac-feature-flag"));
         assertTrue(map(adminDisable.get("responses")).containsKey("200"));
-        assertEquals(Set.of("post"), map(paths.get("/api/v1/internal-price-drafts")).keySet());
+        assertEquals(Set.of("get", "post"), map(paths.get("/api/v1/internal-price-drafts")).keySet());
+        var priceLookup = map(map(paths.get("/api/v1/internal-price-drafts")).get("get"));
+        assertEquals("fac.pos.pricing.internal-draft-enabled",
+            priceLookup.get("x-fac-feature-flag"));
+        assertEquals(4, ((java.util.List<?>) priceLookup.get("parameters")).size());
         var priceCreate = map(map(paths.get("/api/v1/internal-price-drafts")).get("post"));
         assertEquals("fac.pos.pricing.internal-draft-enabled", priceCreate.get("x-fac-feature-flag"));
         assertTrue(map(priceCreate.get("responses")).containsKey("201"));
@@ -230,6 +234,10 @@ class OpenApiV1ContractTest {
             .getAnnotation(PatchMapping.class);
         assertNotNull(priceDraftRoot);
         assertNotNull(priceDraftCreate);
+        GetMapping priceDraftLookup = InternalPriceDraftAdminController.class.getMethod(
+            "findForProduct", Authentication.class, UUID.class, UUID.class, UUID.class,
+            String.class).getAnnotation(GetMapping.class);
+        assertNotNull(priceDraftLookup);
         assertNotNull(priceDraftGet);
         assertNotNull(priceDraftPatch);
         assertEquals(priceDraftGet.value()[0], priceDraftPatch.value()[0]);

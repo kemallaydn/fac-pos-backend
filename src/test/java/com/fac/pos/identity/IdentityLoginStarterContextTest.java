@@ -918,6 +918,13 @@ class IdentityLoginStarterContextTest {
         UUID merchantId = UUID.randomUUID();
         UUID storeId = UUID.randomUUID();
         UUID priceDraftId = UUID.randomUUID();
+        mvc.perform(get("/api/v1/internal-price-drafts")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt)
+                .param("merchantId", merchantId.toString())
+                .param("storeId", storeId.toString())
+                .param("productId", productId.toString())
+                .param("currencyCode", "TRY"))
+            .andExpect(status().isNotFound());
         mvc.perform(post("/api/v1/internal-price-drafts")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt)
                 .contentType(MediaType.APPLICATION_JSON)
