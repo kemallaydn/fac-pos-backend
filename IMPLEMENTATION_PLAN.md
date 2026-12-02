@@ -1,3 +1,8 @@
+## POS-ARCH-003 B1.8e.2b | Deny-by-default issuer candidate key policy (2026-12-02)
+
+- [ ] [Scoped backend #205](https://github.com/kemallaydn/fac-pos-backend/issues/205), partial issuer trust #203: immutable source-only `IssuerKeyCandidatePolicy` using operator-installed Ed25519 public key candidates, exact merchant/category authorization, not-before/until + revocation checks and trusted V39/V41 snapshot matching of store/claim/version/digest before detached cryptographic verification. No request key, no service route, no Flyway; positive is `SIGNATURE_VALID_POLICY_UNVERIFIED` only. [Contract](docs/POS_ARCH_003_B18E2B_ISSUER_CANDIDATE_POLICY.md). Exact Java25/Postgres CI required before scoped PR merge.
+- [ ] Actual official source/issuer provenance, vetted key distribution/updates and signoff, active protected trust-anchor store, revocation event feed, legal approvals and price activation are NOT implemented. Main issue #203/backend #178/mobile #327 remain OPEN; B1.8b price readiness always BLOCKED.
+
 ## POS-ARCH-003 B1.8e.2a | Detached Ed25519 unverified signature envelope (2026-12-02)
 
 - [ ] Partial [backend #203](https://github.com/kemallaydn/fac-pos-backend/issues/203): pure Java25, immutable length-prefixed issuer signature message for merchant/store/claim/draft version/category/SHA-256/key ID/time, pinned-key Ed25519 mathematical check with explicit `SIGNATURE_VALID_POLICY_UNVERIFIED` result. Tests for domain replay, scope mismatch, tampered digest, key/algorithm/time mismatch. **No official issuer key registry, verified authority or pricing permission.** [Contract](docs/POS_ARCH_003_B18E2A_DETACHED_SIGNATURE_BOUNDARY.md); full exact PR-head CI and SHA-locked squash before scoped PR merge.

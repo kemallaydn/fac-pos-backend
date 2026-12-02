@@ -1,3 +1,8 @@
+## POS-ARCH-003 B1.8e.2b | Offline candidate key scope + revocation guard (2026-12-02)
+
+- Scoped [backend #205](https://github.com/kemallaydn/fac-pos-backend/issues/205) under parent #203/#178 and mobile #327. Pure Java immutable catalog denies unknown/duplicate/revoked/out-of-window/out-of-merchant-or-category Ed25519 key candidates; compares the signed envelope to a trusted V39/V41 claim snapshot before existing detached Ed25519 math verification. Still **NOT an official issuer trust source**; even a correct signature yields `SIGNATURE_VALID_POLICY_UNVERIFIED`. [Contract](docs/POS_ARCH_003_B18E2B_ISSUER_CANDIDATE_POLICY.md).
+- No API, Spring bean, migration, mobile, provider, Kasa, tax rule or price authority. Tests authored for scope/version/digest replay, forged candidate, revocation/expiry, wrong alg and mutable grants; local JVM NOT RUN, require same-head Java25/Postgres CI. Parent #203/#178/#327 OPEN; V41 source remains OFF in production, B1.8b BLOCKED.
+
 ## POS-ARCH-003 B1.8e.2a | Ed25519 detached signature format (2026-12-02)
 
 - After B1.8e.1 PR #202 merged with **650/650 PostgreSQL PASS** at `907831a2bb02e9330b35c6a0c5ee7af1d3c047ae`, partial [issue #203](https://github.com/kemallaydn/fac-pos-backend/issues/203) introduces pure source-only versioned canonical message + Ed25519 verifier, mathematically authenticates signature under a provisioned key but **not official issuer authenticity**, VAT/legal approval, price, quote, or stock. No new Flyway, Spring service, HTTP or mobile. [Contract](docs/POS_ARCH_003_B18E2A_DETACHED_SIGNATURE_BOUNDARY.md).
