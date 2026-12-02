@@ -48,6 +48,7 @@ import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import com.fac.pos.identity.adapter.CurrentPosIdentity;
 import com.fac.pos.authorization.service.OperatorProvisioningService;
 import org.springframework.context.ApplicationContext;
@@ -893,6 +894,8 @@ class IdentityLoginStarterContextTest {
             com.fac.pos.catalog.controller.InternalCatalogAdminController.class).isEmpty());
         assertTrue(applicationContext.getBeansOfType(
             com.fac.pos.catalog.service.InternalCatalogMasterService.class).isEmpty());
+        assertTrue(applicationContext.getBeansOfType(
+            com.fac.pos.catalog.controller.InternalCatalogMutationController.class).isEmpty());
         String jwt = activeToken("catalog-off-" + UUID.randomUUID());
         // The endpoint remains absent when OFF. Security authenticates the
         // allowlisted path, then MVC returns 404 because no handler exists.
@@ -905,6 +908,29 @@ class IdentityLoginStarterContextTest {
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt)
                 .param("merchantId", UUID.randomUUID().toString())
                 .param("storeId", UUID.randomUUID().toString()))
+            .andExpect(status().isNotFound());
+        UUID productId = UUID.randomUUID();
+        UUID merchantId = UUID.randomUUID();
+        UUID storeId = UUID.randomUUID();
+        mvc.perform(get("/api/v1/internal-catalog/products/" + productId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt)
+                .param("merchantId", merchantId.toString())
+                .param("storeId", storeId.toString()))
+            .andExpect(status().isNotFound());
+        mvc.perform(patch("/api/v1/internal-catalog/products/" + productId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"merchantId":"%s","storeId":"%s",
+                     "expectedVersion":0,"description":"OFF"}
+                    """.formatted(merchantId, storeId)))
+            .andExpect(status().isNotFound());
+        mvc.perform(post("/api/v1/internal-catalog/products/" + productId + "/disable")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"merchantId":"%s","storeId":"%s","expectedVersion":0}
+                    """.formatted(merchantId, storeId)))
             .andExpect(status().isNotFound());
     }
 
