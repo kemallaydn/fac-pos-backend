@@ -1,3 +1,9 @@
+## POS-ARCH-003 B1.9b | Unverified rational unit conversion candidates
+
+- [x] Source-only V45 candidate table and exact ratio model, default/production disabled.
+- [ ] Exact-head Java25/PostgreSQL16 CI + source integrity before merge.
+- [ ] Official legal/issuer, whole-graph consistency and external approval remain blocked and must not enable financial use.
+
 ## POS-ARCH-003 B1.9a | INTERNAL merchant-wide unverified unit definition ledger (2026-12-02)
 
 - [ ] [Backend scoped #212](https://github.com/kemallaydn/fac-pos-backend/issues/212): V44 `pos_internal_unit_definition_proposals` with merchant-scoped unique canonical unit code, explicit COUNT/MASS/VOLUME dimension, proposed 0..6 fractional precision, same-merchant origin store/member composite FKs, fixed PROPOSED_UNVERIFIED state and append-only audit. OWNER/MANAGER-only source-internal propose/read/list behind separate default-OFF and production forced-OFF flag; no HTTP/mobile, catalog product linkage, conversion or sale price. Unit/real PostgreSQL16 tests, production Flyway 44/runtime read-only gate; exact PR-head CI SUCCESS and SHA-locked squash. [Contract](docs/POS_ARCH_003_B19A_INTERNAL_UNIT_PROPOSALS.md).

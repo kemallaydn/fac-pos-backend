@@ -1,3 +1,8 @@
+## POS-ARCH-003 B1.9b | Explicit unverified rational unit conversion candidates (2026-12-02)
+
+- Backend scoped issue #214, partial backend epic #178. New V45 merchant-bound canonical unordered unit pair conversion candidate ledger, strict ratio limits/reduction, exact BigInteger arithmetic, same proposed dimension, MANAGE_CATALOG role, audit, no HTTP. Default and production OFF. Source tests added. See docs/POS_ARCH_003_B19B_UNIT_CONVERSION_CANDIDATES.md.
+- No approved conversion, graph consistency/authority, Kasa/stock/tax/price activation, legal source #207 or device acceptance. Full Java25/PostgreSQL16 exact PR head CI required. Current status: in development.
+
 ## POS-ARCH-003 B1.9a | Tenant-bound proposed unit identity, no conversion authority (2026-12-02)
 
 - Scoped [backend #212](https://github.com/kemallaydn/fac-pos-backend/issues/212): Flyway V44 immutable merchant-wide `unit_code`, COUNT/MASS/VOLUME and fractional digits proposal metadata, unique canonical unit per merchant, true merchant/store+membership FK, only PROPOSED_UNVERIFIED. Source-only `InternalUnitDefinitionProposalService` requires active MANAGE_CATALOG actor, default OFF and production hard OFF; tenant-filtered bounded read/list, audited transaction, no HTTP/mobile. Unit tests and PostgreSQL16 scenarios for duplicate/tenant/auth/SQL checks/audit rollback and production migration 44/no INSERT. [Contract](docs/POS_ARCH_003_B19A_INTERNAL_UNIT_PROPOSALS.md).

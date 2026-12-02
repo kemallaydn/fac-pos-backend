@@ -34,7 +34,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
     "identity.login.jwt.secret=integration-test-secret-longer-than-32-characters",
     "identity.login.web.enabled=false",
     "identity.login.security.filter-enabled=false",
-    "fac.pos.catalog.internal-unit-proposal-enabled=true"
+    "fac.pos.catalog.internal-unit-proposal-enabled=true",
+    "fac.pos.catalog.internal-unit-conversion-proposal-enabled=true"
 })
 class InternalUnitDefinitionProposalIntegrationTest {
     @Container
@@ -48,6 +49,7 @@ class InternalUnitDefinitionProposalIntegrationTest {
     }
 
     @Autowired InternalUnitDefinitionProposalService units;
+    @Autowired com.fac.pos.catalog.service.InternalUnitConversionCandidateService conversions;
     @Autowired MerchantRepository merchants;
     @Autowired StoreRepository stores;
     @Autowired PosUserRepository users;
@@ -272,4 +274,117 @@ class InternalUnitDefinitionProposalIntegrationTest {
             WHERE merchant_id=?
             """, Integer.class, s.merchant()));
     }
+
+    private static int pgUuidCompare(UUID left, UUID right) {
+        int most = Long.compareUnsigned(left.getMostSignificantBits(), right.getMostSignificantBits());
+        return most != 0 ? most : Long.compareUnsigned(
+            left.getLeastSignificantBits(), right.getLeastSignificantBits());
+    }
+
+    @Test
+    void v45AcceptsExplicitRatioButRejectsReverseDuplicateAndForeignTenant() {
+        var s = scope(MerchantRole.OWNER);
+        var other = scope(MerchantRole.OWNER);
+        var a = units.propose(s.actor().verifiedIdentity(), s.merchant(), s.store(),
+            "KG", Dimension.MASS, 3);
+        var b = units.propose(s.actor().verifiedIdentity(), s.merchant(), s.store(),
+            "G", Dimension.MASS, 0);
+        var foreign = units.propose(other.actor().verifiedIdentity(), other.merchant(),
+            other.store(), "G", Dimension.MASS, 0);
+        var converted = conversions.propose(s.actor().verifiedIdentity(),
+            s.merchant(), s.store(), a.id(), b.id(), 1000, 1);
+        assertEquals(com.fac.pos.catalog.entity.InternalUnitConversionCandidate.Status.PROPOSED_UNVERIFIED,
+            converted.status());
+        assertEquals(converted, conversions.read(s.actor().verifiedIdentity(),
+            s.merchant(), s.store(), converted.id()));
+        assertEquals(1, conversions.list(s.actor().verifiedIdentity(),
+            s.merchant(), s.store(), 0, 10).candidates().size());
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_audit_events
+            WHERE merchant_id=? AND subject_id=? AND action='INTERNAL_UNIT_CONVERSION_PROPOSED'
+            """, Integer.class, s.merchant(), converted.id()));
+        assertThrows(IllegalArgumentException.class, () ->
+            conversions.propose(s.actor().verifiedIdentity(), s.merchant(), s.store(),
+                b.id(), a.id(), 1, 1000));
+        assertThrows(java.util.NoSuchElementException.class, () ->
+            conversions.propose(s.actor().verifiedIdentity(), s.merchant(), s.store(),
+                a.id(), foreign.id(), 1000, 1));
+        assertThrows(java.util.NoSuchElementException.class, () ->
+            conversions.read(other.actor().verifiedIdentity(), other.merchant(),
+                other.store(), converted.id()));
+    }
+
+    @Test
+    void v45RejectsMismatchedDimensionAndInvalidSqlReferences() {
+        var s = scope(MerchantRole.OWNER);
+        var other = scope(MerchantRole.OWNER);
+        var kg = units.propose(s.actor().verifiedIdentity(), s.merchant(), s.store(),
+            "KG", Dimension.MASS, 3);
+        var ea = units.propose(s.actor().verifiedIdentity(), s.merchant(), s.store(),
+            "EA", Dimension.COUNT, 0);
+        var foreign = units.propose(other.actor().verifiedIdentity(), other.merchant(),
+            other.store(), "KG", Dimension.MASS, 3);
+        assertThrows(IllegalArgumentException.class, () ->
+            conversions.propose(s.actor().verifiedIdentity(), s.merchant(), s.store(),
+                kg.id(), ea.id(), 1, 1));
+        assertThrows(IllegalArgumentException.class, () ->
+            conversions.propose(s.actor().verifiedIdentity(), s.merchant(), s.store(),
+                kg.id(), kg.id(), 1, 1));
+        assertThrows(IllegalArgumentException.class, () ->
+            conversions.propose(s.actor().verifiedIdentity(), s.merchant(), s.store(),
+                kg.id(), ea.id(), 2, 4));
+        UUID lower = pgUuidCompare(kg.id(), foreign.id()) < 0 ? kg.id() : foreign.id();
+        UUID upper = lower.equals(kg.id()) ? foreign.id() : kg.id();
+        String insert = """
+            INSERT INTO pos_internal_unit_conversion_candidates
+            (id,merchant_id,origin_store_id,lower_unit_id,upper_unit_id,
+             numerator,denominator,proposed_by,status,created_at)
+            VALUES (?,?,?,?,?,?,?,?,?,now())
+            """;
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(insert,
+            UUID.randomUUID(), s.merchant(), s.store(), lower, upper, 1, 1,
+            s.actor().userId(), "PROPOSED_UNVERIFIED"));
+        UUID pairLower = pgUuidCompare(kg.id(), ea.id()) < 0 ? kg.id() : ea.id();
+        UUID pairUpper = pairLower.equals(kg.id()) ? ea.id() : kg.id();
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(insert,
+            UUID.randomUUID(), s.merchant(), s.store(), pairLower, pairUpper, 0, 1,
+            s.actor().userId(), "PROPOSED_UNVERIFIED"));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(insert,
+            UUID.randomUUID(), s.merchant(), s.store(), pairLower, pairUpper, 1, 1,
+            s.actor().userId(), "APPROVED"));
+    }
+
+    @Test
+    void v45AccessDeniedForCashierAndAuditFailureRollsBack() {
+        var owner = scope(MerchantRole.OWNER);
+        var cashier = scope(MerchantRole.CASHIER);
+        var a = units.propose(owner.actor().verifiedIdentity(), owner.merchant(), owner.store(),
+            "A", Dimension.COUNT, 0);
+        var b = units.propose(owner.actor().verifiedIdentity(), owner.merchant(), owner.store(),
+            "B", Dimension.COUNT, 0);
+        assertThrows(AccessDeniedException.class, () ->
+            conversions.propose(cashier.actor().verifiedIdentity(), owner.merchant(),
+                owner.store(), a.id(), b.id(), 1, 1));
+        assertThrows(AccessDeniedException.class, () ->
+            conversions.list(cashier.actor().verifiedIdentity(), cashier.merchant(),
+                cashier.store(), 0, 10));
+        jdbc.execute("""
+            ALTER TABLE pos_audit_events ADD CONSTRAINT ck_unit_conversion_audit_fail
+            CHECK (action <> 'INTERNAL_UNIT_CONVERSION_PROPOSED'
+                   OR store_id <> '%s'::uuid)
+            """.formatted(owner.store()));
+        try {
+            assertThrows(RuntimeException.class, () ->
+                conversions.propose(owner.actor().verifiedIdentity(), owner.merchant(),
+                    owner.store(), a.id(), b.id(), 1, 1));
+        } finally {
+            jdbc.execute("""
+                ALTER TABLE pos_audit_events DROP CONSTRAINT ck_unit_conversion_audit_fail
+                """);
+        }
+        assertEquals(0, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_unit_conversion_candidates WHERE merchant_id=?
+            """, Integer.class, owner.merchant()));
+    }
+
 }
