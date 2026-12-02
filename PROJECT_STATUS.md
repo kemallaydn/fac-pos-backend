@@ -1,3 +1,8 @@
+## POS-ARCH-003 B1.9c | PostgreSQL reduced-ratio constraint V46 (2026-12-03)
+
+- Scoped [backend issue #218](https://github.com/kemallaydn/fac-pos-backend/issues/218), follow-up to completed #214: V45 misleading positivity-only `ck_unit_conversion_reduced` fixed by additive Flyway V46 using PostgreSQL 16 bigint `gcd(numerator, denominator)=1`; migration checks historical rows and does not repair anything. Direct SQL tests reject 2/4 and accept exact 2/3, assert failed update and high-range 1e12/1; production role remains unable to INSERT and Flyway max 46. No new HTTP, price, inventory, fiscal, or approval authority.
+- At PR authoring: local Java/PostgreSQL NOT RUN; full exact-head CI mandatory before merge. External legal issuer/metrology #207 and parent #178 remain OPEN.
+
 ## POS-ARCH-003 B1.9b | Graph cycle guard follow-up (2026-12-02)
 - Under scoped #214: conservative no-cycle forest validator + merchant row serialization on candidate insert. Same merchant full graph bounded to 2000 edges, >2000 fail closed. Separate source tests and PostgreSQL integration cycle test. No legal/unit approval, no price/stock/checkout, production OFF. Exact-head CI must pass before merge.
 

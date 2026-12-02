@@ -479,4 +479,65 @@ class InternalUnitDefinitionProposalIntegrationTest {
         }
     }
 
+
+    @Test
+    void v46DatabaseRejectsNonReducedRawSqlAndPreservesCanonicalRatio() {
+        var s = scope(MerchantRole.OWNER);
+        var a = units.propose(s.actor().verifiedIdentity(), s.merchant(), s.store(),
+            "GCD_A", Dimension.COUNT, 0);
+        var b = units.propose(s.actor().verifiedIdentity(), s.merchant(), s.store(),
+            "GCD_B", Dimension.COUNT, 0);
+        var c = units.propose(s.actor().verifiedIdentity(), s.merchant(), s.store(),
+            "GCD_C", Dimension.COUNT, 0);
+
+        UUID firstLow = pgUuidCompare(a.id(), b.id()) < 0 ? a.id() : b.id();
+        UUID firstHigh = firstLow.equals(a.id()) ? b.id() : a.id();
+        String insert = """
+            INSERT INTO pos_internal_unit_conversion_candidates
+            (id,merchant_id,origin_store_id,lower_unit_id,upper_unit_id,
+             numerator,denominator,proposed_by,status,created_at)
+            VALUES (?,?,?,?,?,?,?,?,?,now())
+            """;
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(insert,
+            UUID.randomUUID(), s.merchant(), s.store(), firstLow, firstHigh,
+            2L, 4L, s.actor().userId(), "PROPOSED_UNVERIFIED"));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(insert,
+            UUID.randomUUID(), s.merchant(), s.store(), firstLow, firstHigh,
+            999999999999L, 999999999999L, s.actor().userId(), "PROPOSED_UNVERIFIED"));
+
+        UUID acceptedId = UUID.randomUUID();
+        assertEquals(1, jdbc.update(insert,
+            acceptedId, s.merchant(), s.store(), firstLow, firstHigh,
+            2L, 3L, s.actor().userId(), "PROPOSED_UNVERIFIED"));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
+            UPDATE pos_internal_unit_conversion_candidates
+            SET numerator=4, denominator=6 WHERE id=? AND merchant_id=?
+            """, acceptedId, s.merchant()));
+        assertEquals(2L, jdbc.queryForObject("""
+            SELECT numerator FROM pos_internal_unit_conversion_candidates WHERE id=?
+            """, Long.class, acceptedId));
+        assertEquals(3L, jdbc.queryForObject("""
+            SELECT denominator FROM pos_internal_unit_conversion_candidates WHERE id=?
+            """, Long.class, acceptedId));
+
+        UUID secondLow = pgUuidCompare(a.id(), c.id()) < 0 ? a.id() : c.id();
+        UUID secondHigh = secondLow.equals(a.id()) ? c.id() : a.id();
+        assertEquals(1, jdbc.update(insert,
+            UUID.randomUUID(), s.merchant(), s.store(), secondLow, secondHigh,
+            1_000_000_000_000L, 1L, s.actor().userId(), "PROPOSED_UNVERIFIED"));
+
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pg_constraint
+            WHERE conname='ck_unit_conversion_reduced'
+              AND contype='c' AND convalidated
+              AND pg_get_constraintdef(oid) LIKE '%gcd(%'
+            """, Integer.class));
+        assertEquals(2, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_unit_conversion_candidates
+            WHERE merchant_id=? AND status='PROPOSED_UNVERIFIED'
+            """, Integer.class, s.merchant()));
+        // This schema-only test does not grant graph/approval authority
+        // to callers that bypass the default-OFF application service.
+    }
+
 }

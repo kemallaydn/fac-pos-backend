@@ -1,3 +1,10 @@
+## POS-ARCH-003 B1.9c | V46 ratio canonicality at SQL boundary
+
+- [x] Add immutable PostgreSQL16 bigint GCD CHECK by new Flyway V46; do not rewrite historical V45.
+- [x] PostgreSQL integration tests for failed non-reduced direct inserts/updates and successful boundary inserts; production migrated-schema/no-insert checks.
+- [ ] Exact PR-head Java25/PostgreSQL16 CI SUCCESS and SHA-locked merge.
+- [ ] Real official unit authority, metrology evidence, legal approval #207 (external blocker): no price/stock/checkout activation.
+
 ## POS-ARCH-003 B1.9b | Unverified rational unit conversion candidates
 
 - [x] Source-only V45 candidate table and exact ratio model, default/production disabled.
