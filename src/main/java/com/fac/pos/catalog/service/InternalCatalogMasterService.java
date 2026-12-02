@@ -13,7 +13,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Objects;
+import org.springframework.dao.OptimisticLockingFailureException;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
@@ -131,6 +133,85 @@ public class InternalCatalogMasterService {
 
     public record ListedProducts(UUID merchantId, UUID storeId, int page,
             int limit, boolean hasNext, List<ListedProduct> products) {}
+
+    /** Privileged identity/version read for future explicit edit admissions. */
+    @Transactional(readOnly = true)
+    public AdminProduct readAdminProduct(String verifiedActor, UUID merchantId,
+            UUID storeId, UUID productId) {
+        if (productId == null) throw new IllegalArgumentException("Invalid product ID");
+        authorization.requireStorePermission(
+            verifiedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
+        return toAdminProduct(requireActiveProduct(merchantId, productId));
+    }
+
+    /**
+     * Exact expected row version and Hibernate @Version prevent lost updates.
+     * Business mutation + audit share this transaction; no SKU/barcode edit.
+     */
+    @Transactional
+    public AdminProduct renameDescription(String verifiedActor, UUID merchantId,
+            UUID storeId, UUID productId, Long expectedVersion, String description) {
+        validateProductMutation(productId, expectedVersion);
+        validateDescription(description);
+        var scope = authorization.requireStorePermission(
+            verifiedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
+        var product = requireActiveProduct(merchantId, productId);
+        requireExpectedVersion(product, expectedVersion);
+        if (product.getDescription().equals(description)) {
+            throw new IllegalArgumentException("Unchanged product description");
+        }
+        product.renameDescription(description, clock.instant());
+        var saved = products.saveAndFlush(product);
+        audit.record(merchantId, storeId, null, scope.userId(),
+            "INTERNAL_CATALOG_PRODUCT_UPDATED", productId, null);
+        return toAdminProduct(saved);
+    }
+
+    /** Soft-disable retains merchant SKU and every exact barcode reservation. */
+    @Transactional
+    public AdminProduct disableProduct(String verifiedActor, UUID merchantId,
+            UUID storeId, UUID productId, Long expectedVersion) {
+        validateProductMutation(productId, expectedVersion);
+        var scope = authorization.requireStorePermission(
+            verifiedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
+        var product = requireActiveProduct(merchantId, productId);
+        requireExpectedVersion(product, expectedVersion);
+        product.disable(clock.instant());
+        var saved = products.saveAndFlush(product);
+        audit.record(merchantId, storeId, null, scope.userId(),
+            "INTERNAL_CATALOG_PRODUCT_DISABLED", productId, null);
+        return toAdminProduct(saved);
+    }
+
+    private InternalCatalogProduct requireActiveProduct(UUID merchantId, UUID productId) {
+        return products.findByIdAndMerchantIdAndActiveTrue(productId, merchantId)
+            .orElseThrow(() -> new NoSuchElementException("Internal product not found"));
+    }
+
+    private static void validateProductMutation(UUID id, Long expectedVersion) {
+        if (id == null || expectedVersion == null || expectedVersion < 0) {
+            throw new IllegalArgumentException("Invalid product mutation");
+        }
+    }
+
+    private static void requireExpectedVersion(InternalCatalogProduct product,
+            Long expectedVersion) {
+        if (!expectedVersion.equals(product.getRowVersion())) {
+            throw new OptimisticLockingFailureException("Stale internal product version");
+        }
+    }
+
+    private static AdminProduct toAdminProduct(InternalCatalogProduct product) {
+        if (product.getRowVersion() == null) {
+            throw new IllegalStateException("Missing product row version");
+        }
+        return new AdminProduct(product.getId(), product.getMerchantId(),
+            product.getSku(), product.getDescription(),
+            product.isActive(), product.getRowVersion());
+    }
+
+    public record AdminProduct(UUID id, UUID merchantId, String sku,
+            String description, boolean active, long version) {}
 
     private static void validateCode(String value) {
         if (value == null || !value.matches("[A-Za-z0-9._-]{1,64}")) {
