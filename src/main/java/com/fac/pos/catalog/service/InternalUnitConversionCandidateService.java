@@ -9,6 +9,7 @@ import com.fac.pos.catalog.entity.InternalUnitDefinitionProposal;
 import com.fac.pos.catalog.repository.InternalUnitConversionCandidateRepository;
 import com.fac.pos.catalog.repository.InternalUnitDefinitionProposalRepository;
 import java.time.Clock;
+import org.springframework.jdbc.core.JdbcTemplate;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.UUID;
@@ -28,14 +29,17 @@ public class InternalUnitConversionCandidateService {
     private final InternalUnitConversionCandidateRepository candidates;
     private final PosAuditService audit;
     private final Clock clock;
+    private final JdbcTemplate jdbc;
 
     public InternalUnitConversionCandidateService(PosAuthorizationService authorization,
             InternalUnitDefinitionProposalRepository units,
-            InternalUnitConversionCandidateRepository candidates, PosAuditService audit) {
+            InternalUnitConversionCandidateRepository candidates, PosAuditService audit,
+            JdbcTemplate jdbc) {
         this.authorization = authorization;
         this.units = units;
         this.candidates = candidates;
         this.audit = audit;
+        this.jdbc = jdbc;
         this.clock = Clock.systemUTC();
     }
 
@@ -61,6 +65,14 @@ public class InternalUnitConversionCandidateService {
         UUID lower = forward ? fromId : toId;
         UUID upper = forward ? toId : fromId;
         UnverifiedUnitRatio canonical = forward ? raw : raw.inverted();
+        // One merchant-wide PostgreSQL row lock serializes competing graph inserts.
+        // The lock is held through the entity and audit transaction commit.
+        java.util.List<UUID> locked = jdbc.queryForList(
+            "SELECT id FROM pos_merchants WHERE id = ? FOR UPDATE", UUID.class, merchantId);
+        if (locked.size() != 1) throw new NoSuchElementException("Merchant unavailable");
+        var edges = candidates.findTop2001ByMerchantIdAndStatusOrderByIdAsc(
+            merchantId, Status.PROPOSED_UNVERIFIED);
+        UnitConversionForestGuard.requireNoCycle(lower, upper, edges);
         if (candidates.existsByMerchantIdAndLowerUnitIdAndUpperUnitId(
                 merchantId, lower, upper)) {
             throw new IllegalArgumentException("Unit conversion pair already proposed");

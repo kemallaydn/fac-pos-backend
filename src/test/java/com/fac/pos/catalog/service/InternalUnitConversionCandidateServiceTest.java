@@ -15,6 +15,8 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import java.util.List;
 import org.springframework.security.access.AccessDeniedException;
 
 class InternalUnitConversionCandidateServiceTest {
@@ -22,12 +24,15 @@ class InternalUnitConversionCandidateServiceTest {
     private final InternalUnitDefinitionProposalRepository units = mock(InternalUnitDefinitionProposalRepository.class);
     private final InternalUnitConversionCandidateRepository repo = mock(InternalUnitConversionCandidateRepository.class);
     private final PosAuditService audit = mock(PosAuditService.class);
+    private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
     private final InternalUnitConversionCandidateService service =
-        new InternalUnitConversionCandidateService(auth, units, repo, audit);
+        new InternalUnitConversionCandidateService(auth, units, repo, audit, jdbc);
     private final UUID merchant = UUID.randomUUID(), store = UUID.randomUUID();
     private final UUID a = UUID.randomUUID(), b = UUID.randomUUID();
 
     private void authorized() {
+        when(jdbc.queryForList(anyString(), eq(UUID.class), eq(merchant)))
+            .thenReturn(List.of(merchant));
         UUID actor = UUID.randomUUID();
         when(auth.requireStorePermission("owner", merchant, store, PosPermission.MANAGE_CATALOG))
             .thenReturn(new PosAuthorizationService.AuthorizedStore(actor, merchant, store, MerchantRole.OWNER));
@@ -53,7 +58,7 @@ class InternalUnitConversionCandidateServiceTest {
             () -> service.read("cashier", merchant, store, UUID.randomUUID()));
         assertThrows(AccessDeniedException.class,
             () -> service.list("cashier", merchant, store, 0, 10));
-        verifyNoInteractions(units, repo, audit);
+        verifyNoInteractions(units, repo, audit, jdbc);
     }
 
     @Test void canonicalInverseAndDuplicatePairFailClosed() {
@@ -97,6 +102,6 @@ class InternalUnitConversionCandidateServiceTest {
             () -> service.propose("owner", merchant, store, a, b, 2, 4));
         assertThrows(IllegalArgumentException.class,
             () -> service.propose("owner", merchant, store, a, b, 0, 1));
-        verifyNoInteractions(auth, units, repo, audit);
+        verifyNoInteractions(auth, units, repo, audit, jdbc);
     }
 }

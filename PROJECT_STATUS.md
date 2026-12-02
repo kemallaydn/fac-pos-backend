@@ -1,3 +1,6 @@
+## POS-ARCH-003 B1.9b | Graph cycle guard follow-up (2026-12-02)
+- Under scoped #214: conservative no-cycle forest validator + merchant row serialization on candidate insert. Same merchant full graph bounded to 2000 edges, >2000 fail closed. Separate source tests and PostgreSQL integration cycle test. No legal/unit approval, no price/stock/checkout, production OFF. Exact-head CI must pass before merge.
+
 ## POS-ARCH-003 B1.9b | Explicit unverified rational unit conversion candidates (2026-12-02)
 
 - Backend scoped issue #214, partial backend epic #178. New V45 merchant-bound canonical unordered unit pair conversion candidate ledger, strict ratio limits/reduction, exact BigInteger arithmetic, same proposed dimension, MANAGE_CATALOG role, audit, no HTTP. Default and production OFF. Source tests added. See docs/POS_ARCH_003_B19B_UNIT_CONVERSION_CANDIDATES.md.
