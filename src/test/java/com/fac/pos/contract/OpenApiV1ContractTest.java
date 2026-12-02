@@ -382,6 +382,7 @@ class OpenApiV1ContractTest {
             adminCatalogRoot.value()[0],
             priceDraftRoot.value()[0],
             priceDraftRoot.value()[0] + priceDraftGet.value()[0],
+            readinessRoot.value()[0] + readinessGet.value()[0],
             mutationRoot.value()[0] + mutationGet.value()[0],
             mutationRoot.value()[0] + mutationDisable.value()[0],
             terminalRoot.value()[0] + terminalList.value()[0],
