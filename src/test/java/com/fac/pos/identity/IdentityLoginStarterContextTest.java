@@ -901,6 +901,9 @@ class IdentityLoginStarterContextTest {
             com.fac.pos.pricing.service.InternalPriceDraftService.class).isEmpty());
         assertTrue(applicationContext.getBeansOfType(
             com.fac.pos.pricing.controller.InternalPriceDraftAdminController.class).isEmpty());
+        // B1.8a proposed pricing review has NO active bean or HTTP route by default.
+        assertTrue(applicationContext.getBeansOfType(
+            com.fac.pos.pricing.service.InternalPriceReviewProposalService.class).isEmpty());
         String jwt = activeToken("catalog-off-" + UUID.randomUUID());
         // The endpoint remains absent when OFF. Security authenticates the
         // allowlisted path, then MVC returns 404 because no handler exists.

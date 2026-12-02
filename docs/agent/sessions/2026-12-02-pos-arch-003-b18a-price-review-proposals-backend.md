@@ -10,5 +10,10 @@
 ## CHECKPOINTS
 - START: branch created; no previous uncommitted checkout in GitHub-only editor; current PR-head CI not yet applicable. First next action: author V38, entity/repository/service and tests.
 
+### 2026-12-02 | SOURCE CHECKPOINT (CI NOT RUN)
+- Commit `67fcce52ab6db94497e310479ded02b2289110ad` added Flyway V38, immutable PROPOSED entity, scoped repository and separate default-OFF transactional service; no public routes.
+- Added direct service and PostgreSQL16 Testcontainers checks, production migrator V38/INSERT fence, disabled-by-default context, documentation/plan/status.
+- No Maven/JUnit run locally. Next: open scoped PR #193, verify exact-head full Java25/PostgreSQL CI, repair failures before any main merge.
+
 ## END / PAUSE
 - TBD: replace after exact-head CI and PR decision.

@@ -19,6 +19,8 @@ fac:
     pricing:
       # Unapproved DRAFT pricing administration cannot be enabled in production.
       internal-draft-enabled: false
+      # B1.8a proposal service has no production admission.
+      internal-review-proposal-enabled: false
     sales:
       recovery-status-enabled: false
       reconciliation-request-enabled: false

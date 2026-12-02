@@ -1,3 +1,8 @@
+## POS-ARCH-003 B1.8a | Unapproved versioned price review proposal (2026-12-02)
+
+- Scoped [backend #193](https://github.com/kemallaydn/fac-pos-backend/issues/193) after merged B1.7 #192. V38 proposed-only immutable tax/rounding/unit/validity review snapshot stores exact V37 draft-version and amount, composite scoped FK, append-only audit and separately default-OFF server-internal `InternalPriceReviewProposalService`. **No approved/effective price, tax, stock, public API or checkout**. [Contract](docs/POS_ARCH_003_B18A_PRICE_REVIEW_PROPOSALS.md).
+- Unit and PostgreSQL16 Testcontainers source tests authored; local Maven NOT RUN. Full exact PR-head Java25/Postgres CI required before merge. Production app role denied INSERT and service OFF; backend #178 and mobile #327 remain OPEN.
+
 ## POS-ARCH-003 B1.7 | Store price DRAFT admin HTTP (2026-12-02)
 
 - [Scoped backend #191](https://github.com/kemallaydn/fac-pos-backend/issues/191), under epic [#178](https://github.com/kemallaydn/fac-pos-backend/issues/178), after B1.6 #190 full 576/576 green and merge. Default-OFF JWT authenticated OWNER/MANAGER create/read/versioned-PATCH of unapproved price DRAFT; strict request allowed fields, canonical **decimal string** long amount and version, no-store 201/200, 400/401/403/404/409, service CAS+audit. Existing M1–M3 mobile contracts untouched. [Detailed route and safety contract](docs/POS_ARCH_003_B17_PRICE_DRAFT_ADMIN_HTTP.md).
