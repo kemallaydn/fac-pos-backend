@@ -48,6 +48,8 @@ fac:
       internal-review-readiness-enabled: ${FAC_POS_INTERNAL_PRICE_REVIEW_READINESS_ENABLED:false}
       # B1.8c unverified policy fingerprint CLAIM submissions; never approvals.
       internal-policy-evidence-enabled: ${FAC_POS_INTERNAL_PRICE_POLICY_EVIDENCE_ENABLED:false}
+      # B1.8d ephemeral SHA-256 bytes consistency, OWNER and different submitter, not an approval.
+      internal-policy-integrity-enabled: ${FAC_POS_INTERNAL_PRICE_POLICY_INTEGRITY_ENABLED:false}
     provisioning:
       # No HTTP/CLI entrypoint; internal verified-OWNER operator provisioning only.
       operator-provisioning-enabled: ${FAC_POS_OPERATOR_PROVISIONING_ENABLED:false}
