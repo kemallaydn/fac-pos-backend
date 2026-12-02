@@ -57,7 +57,7 @@ public class InternalUnitConversionCandidateService {
         if (from.getDimension() != to.getDimension()) {
             throw new IllegalArgumentException("Proposed dimensions differ");
         }
-        boolean forward = fromId.compareTo(toId) < 0;
+        boolean forward = comparePostgresUuid(fromId, toId) < 0;
         UUID lower = forward ? fromId : toId;
         UUID upper = forward ? toId : fromId;
         UnverifiedUnitRatio canonical = forward ? raw : raw.inverted();
@@ -96,6 +96,17 @@ public class InternalUnitConversionCandidateService {
         return new Page(merchantId, storeId, page, limit, slice.hasNext(),
             List.copyOf(slice.getContent().stream().map(
                 InternalUnitConversionCandidateService::receipt).toList()));
+    }
+
+    /**
+     * PostgreSQL's UUID btree compares UUID bytes in unsigned order.
+     * UUID.compareTo uses signed longs and disagrees for high-bit UUIDs.
+     */
+    static int comparePostgresUuid(UUID left, UUID right) {
+        int most = Long.compareUnsigned(
+            left.getMostSignificantBits(), right.getMostSignificantBits());
+        return most != 0 ? most : Long.compareUnsigned(
+            left.getLeastSignificantBits(), right.getLeastSignificantBits());
     }
 
     private static Receipt receipt(InternalUnitConversionCandidate c) {
