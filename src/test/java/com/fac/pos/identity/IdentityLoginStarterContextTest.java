@@ -896,6 +896,9 @@ class IdentityLoginStarterContextTest {
             com.fac.pos.catalog.service.InternalCatalogMasterService.class).isEmpty());
         assertTrue(applicationContext.getBeansOfType(
             com.fac.pos.catalog.controller.InternalCatalogMutationController.class).isEmpty());
+        // B1.6 unapproved INTERNAL store price DRAFTs have no runtime service by default.
+        assertTrue(applicationContext.getBeansOfType(
+            com.fac.pos.pricing.service.InternalPriceDraftService.class).isEmpty());
         String jwt = activeToken("catalog-off-" + UUID.randomUUID());
         // The endpoint remains absent when OFF. Security authenticates the
         // allowlisted path, then MVC returns 404 because no handler exists.

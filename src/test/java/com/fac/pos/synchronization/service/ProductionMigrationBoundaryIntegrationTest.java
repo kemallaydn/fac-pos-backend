@@ -105,11 +105,10 @@ class ProductionMigrationBoundaryIntegrationTest {
 
     @Test
     void productionProfileStartsOnlyAgainstAlreadyMigratedSchema() {
-        // V35 adds dormant immutable reconciliation review decisions; V36
-        // adds merchant-owned INTERNAL identity-only product/barcode tables.
-        // Production must run all versions using a separate migrator identity,
-        // never through the restricted runtime application account.
-        assertEquals(36, jdbc.queryForObject("""
+        // V35 review decisions, V36 identity-only catalog and V37
+        // unapproved, default-OFF store-scoped DRAFT price records.
+        // The separate migrator applies all versions, never app credentials.
+        assertEquals(37, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
             """, Integer.class));
@@ -118,6 +117,16 @@ class ProductionMigrationBoundaryIntegrationTest {
             WHERE table_schema = current_schema()
               AND table_name = 'pos_internal_catalog_products'
             """, Integer.class));
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM information_schema.tables
+            WHERE table_schema = current_schema()
+              AND table_name = 'pos_internal_price_drafts'
+            """, Integer.class));
+        assertEquals(Boolean.FALSE, environment.getProperty(
+            "fac.pos.pricing.internal-draft-enabled", Boolean.class));
+        assertEquals(Boolean.FALSE, jdbc.queryForObject(
+            "SELECT has_table_privilege('pos_internal_price_drafts', 'INSERT')",
+            Boolean.class));
         assertEquals(1, jdbc.queryForObject("""
             SELECT count(*) FROM pg_indexes
             WHERE schemaname = current_schema()
