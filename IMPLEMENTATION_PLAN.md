@@ -1,3 +1,8 @@
+## POS-ARCH-003 B1.8a | Immutable UNAPPROVED price review proposal (2026-12-02)
+
+- [ ] [Backend #193](https://github.com/kemallaydn/fac-pos-backend/issues/193): Flyway V38 scoped immutable `PROPOSED` review snapshot linked to V37 draft and version, separately default-OFF source-only service, explicit **proposed** unit/tax/rounding/validity metadata, active OWNER/MANAGER authorization, audit rollback, unit + real PostgreSQL integration and production migrator role test; [contract](docs/POS_ARCH_003_B18A_PRICE_REVIEW_PROPOSALS.md). Exact-head Java25/Postgres CI before SHA-locked merge.
+- [ ] B1.8b+ requires separately approved merchant currency, product/unit mapping, legal tax/rounding and price policy before creating any published/current effective price, checkout price read, quote or stock reservation. Backend #178/mobile #327 remain OPEN; no mobile API changes or production flag.
+
 ## POS-ARCH-003 B1.7 | Admin HTTP for unapproved DRAFT only (2026-12-02)
 
 - [ ] [Backend issue #191](https://github.com/kemallaydn/fac-pos-backend/issues/191): guarded default-OFF create/read/revise price draft, owner/manager trusted JWT, strict canonical decimal STRING 64-bit amount/version and CAS, safe 201/200 no-store, 400/401/403/404/409, OpenAPI and real JWT/Postgres/CSRF/default-off tests; [contract](docs/POS_ARCH_003_B17_PRICE_DRAFT_ADMIN_HTTP.md). Exact PR HEAD Java25/Postgres SUCCESS + SHA-locked merge needed before close.
