@@ -410,4 +410,73 @@ class InternalUnitDefinitionProposalIntegrationTest {
             """, Integer.class, owner.merchant()));
     }
 
+
+    @Test
+    void v45ConcurrentGraphWritesCannotCreateTriangle() throws Exception {
+        var s = scope(MerchantRole.OWNER);
+        var secondManager = actor(s.merchant(), MerchantRole.MANAGER);
+        var a = units.propose(s.actor().verifiedIdentity(), s.merchant(), s.store(),
+            "CONCA", Dimension.COUNT, 0);
+        var b = units.propose(s.actor().verifiedIdentity(), s.merchant(), s.store(),
+            "CONCB", Dimension.COUNT, 0);
+        var c = units.propose(s.actor().verifiedIdentity(), s.merchant(), s.store(),
+            "CONCC", Dimension.COUNT, 0);
+        conversions.propose(s.actor().verifiedIdentity(), s.merchant(), s.store(),
+            a.id(), b.id(), 2, 1);
+        // With only A-B recorded, both A-C and B-C are individually valid.
+        // They must not BOTH commit; the second would create a 3-edge cycle.
+        var ready = new java.util.concurrent.CountDownLatch(2);
+        var go = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.ExecutorService pool =
+            java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Callable<Boolean> left = () -> {
+                ready.countDown();
+                if (!go.await(20, java.util.concurrent.TimeUnit.SECONDS))
+                    throw new AssertionError("Concurrent test start timeout");
+                try {
+                    conversions.propose(s.actor().verifiedIdentity(),
+                        s.merchant(), s.store(), a.id(), c.id(), 3, 1);
+                    return true;
+                } catch (IllegalArgumentException expectedCycle) {
+                    return false;
+                }
+            };
+            java.util.concurrent.Callable<Boolean> right = () -> {
+                ready.countDown();
+                if (!go.await(20, java.util.concurrent.TimeUnit.SECONDS))
+                    throw new AssertionError("Concurrent test start timeout");
+                try {
+                    conversions.propose(secondManager.verifiedIdentity(),
+                        s.merchant(), s.store(), b.id(), c.id(), 5, 1);
+                    return true;
+                } catch (IllegalArgumentException expectedCycle) {
+                    return false;
+                }
+            };
+            var first = pool.submit(left);
+            var second = pool.submit(right);
+            assertTrue(ready.await(20, java.util.concurrent.TimeUnit.SECONDS));
+            go.countDown();
+            boolean firstAccepted = first.get(30, java.util.concurrent.TimeUnit.SECONDS);
+            boolean secondAccepted = second.get(30, java.util.concurrent.TimeUnit.SECONDS);
+            assertNotEquals(firstAccepted, secondAccepted,
+                "Exactly one concurrent graph insertion may commit");
+            assertEquals(2, conversions.list(s.actor().verifiedIdentity(),
+                s.merchant(), s.store(), 0, 50).candidates().size());
+            assertEquals(2, jdbc.queryForObject("""
+                SELECT count(*) FROM pos_audit_events
+                WHERE merchant_id=? AND action='INTERNAL_UNIT_CONVERSION_PROPOSED'
+                """, Integer.class, s.merchant()));
+            assertEquals(2, jdbc.queryForObject("""
+                SELECT count(*) FROM pos_internal_unit_conversion_candidates
+                WHERE merchant_id=? AND status='PROPOSED_UNVERIFIED'
+                """, Integer.class, s.merchant()));
+        } finally {
+            go.countDown();
+            pool.shutdownNow();
+            assertTrue(pool.awaitTermination(20, java.util.concurrent.TimeUnit.SECONDS));
+        }
+    }
+
 }
