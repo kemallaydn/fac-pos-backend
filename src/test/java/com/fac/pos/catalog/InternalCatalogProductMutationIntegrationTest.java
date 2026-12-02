@@ -174,8 +174,9 @@ class InternalCatalogProductMutationIntegrationTest {
         jdbc.execute("""
             ALTER TABLE pos_audit_events ADD CONSTRAINT
             ck_catalog_mutation_test_audit_failure
-            CHECK (action <> 'INTERNAL_CATALOG_PRODUCT_UPDATED')
-            """);
+            CHECK (action <> 'INTERNAL_CATALOG_PRODUCT_UPDATED'
+                OR subject_id <> '%s'::uuid)
+            """.formatted(id));
         try {
             assertThrows(RuntimeException.class,
                 () -> catalog.renameDescription(owner.verifiedActor(),
