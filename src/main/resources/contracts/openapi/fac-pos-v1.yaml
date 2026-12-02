@@ -28,6 +28,35 @@ tags:
   - name: Financial Review
     description: Default-off read-only request previews, no approval authority.
 paths:
+  /api/v1/internal-price-reviews/{proposalId}/readiness:
+    get:
+      tags: [Catalog]
+      operationId: getInternalPriceReviewBlockedReadinessV1
+      summary: Read-only diagnostic of unapproved price review blockers
+      description: |
+        Default OFF. JWT OWNER/MANAGER with MANAGE_CATALOG in an active store.
+        Always BLOCKED because currency, unit, tax, rounding and effective-date
+        approval registries have NOT been admitted. Stale draft or a proposed
+        time window outside server time adds diagnostic blockers. Neither this
+        response nor the proposal is a price, tax approval, quote or sale permission.
+        No provider, amount, tax calculations or approval override fields.
+      x-fac-feature-flag: fac.pos.pricing.internal-review-readiness-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: proposalId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: BLOCKED review diagnostic only. Cache-Control no-store.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InternalPriceReviewReadinessView' }
+        '400': { description: Malformed UUID or scope. }
+        '401': { description: Missing verified bearer JWT. }
+        '403': { description: Active merchant/store or role denied. }
+        '404': { description: Review/draft/product unavailable or feature flag OFF. }
   /api/v1/internal-price-drafts:
     get:
       tags: [Catalog]
@@ -1116,6 +1145,29 @@ components:
       bearerFormat: JWT
       description: identity-login 1.0.0 access token; token and session are validated server-side.
   schemas:
+    InternalPriceReviewReadinessView:
+      type: object
+      additionalProperties: false
+      required: [proposalId, status, snapshotMatchesCurrentDraft, blockers]
+      description: BLOCKED administrative checklist, never a price or approval.
+      properties:
+        proposalId: { type: string, format: uuid }
+        status: { type: string, const: BLOCKED }
+        snapshotMatchesCurrentDraft: { type: boolean }
+        blockers:
+          type: array
+          uniqueItems: true
+          minItems: 5
+          items:
+            type: string
+            enum:
+              - DRAFT_SNAPSHOT_STALE
+              - PROPOSED_WINDOW_NOT_CURRENT
+              - CURRENCY_POLICY_UNVERIFIED
+              - UNIT_DEFINITION_UNVERIFIED
+              - TAX_POLICY_UNVERIFIED
+              - ROUNDING_POLICY_UNVERIFIED
+              - VALIDITY_POLICY_UNVERIFIED
     PositivePriceDraftMinorString:
       type: string
       pattern: '^[1-9][0-9]{0,18}$'

@@ -12,6 +12,7 @@ import com.fac.pos.sales.controller.FinancialActionReviewController;
 import com.fac.pos.synchronization.controller.ReconciliationReviewController;
 import com.fac.pos.catalog.controller.CatalogLookupController;
 import com.fac.pos.catalog.controller.InternalCatalogAdminController;
+import com.fac.pos.pricing.controller.InternalPriceReviewReadinessController;
 import com.fac.pos.catalog.controller.InternalCatalogMutationController;
 import com.fac.pos.pricing.controller.InternalPriceDraftAdminController;
 import com.fac.pos.drafts.controller.IdentityDraftController;
@@ -79,6 +80,7 @@ class OpenApiV1ContractTest {
             "/api/v1/internal-catalog/products/{productId}/disable",
             "/api/v1/internal-price-drafts",
             "/api/v1/internal-price-drafts/{draftId}",
+            "/api/v1/internal-price-reviews/{proposalId}/readiness",
             "/api/v1/terminals/eligible",
             "/api/v1/merchants/{merchantId}/operators",
             "/api/v1/merchants/{merchantId}/audit-events",
@@ -149,6 +151,21 @@ class OpenApiV1ContractTest {
             map(draftProps.get("unitPriceMinor")).get("$ref"));
         assertEquals("#/components/schemas/NonnegativeLongString",
             map(draftProps.get("version")).get("$ref"));
+        assertEquals(Set.of("get"),
+            map(paths.get("/api/v1/internal-price-reviews/{proposalId}/readiness")).keySet());
+        var readiness = map(map(paths.get(
+            "/api/v1/internal-price-reviews/{proposalId}/readiness")).get("get"));
+        assertEquals("fac.pos.pricing.internal-review-readiness-enabled",
+            readiness.get("x-fac-feature-flag"));
+        assertEquals(3, ((java.util.List<?>) readiness.get("parameters")).size());
+        assertTrue(map(readiness.get("responses")).containsKey("200"));
+        var readinessSchema = map(map(map(contract().get("components")).get("schemas"))
+            .get("InternalPriceReviewReadinessView"));
+        var readinessProps = map(readinessSchema.get("properties"));
+        assertEquals(Set.of("proposalId", "status", "snapshotMatchesCurrentDraft",
+            "blockers"), readinessProps.keySet());
+        assertEquals("BLOCKED", map(readinessProps.get("status")).get("const"));
+        assertFalse(readinessProps.containsKey("price"));
         assertEquals(Set.of("get", "post"), map(paths.get("/api/v1/identity-drafts")).keySet());
         assertEquals(Set.of("get", "put", "delete"), map(paths.get("/api/v1/identity-drafts/{id}")).keySet());
         assertTrue(map(map(map(paths.get("/api/v1/identity-drafts/{id}")).get("delete"))
@@ -241,6 +258,15 @@ class OpenApiV1ContractTest {
         assertNotNull(priceDraftGet);
         assertNotNull(priceDraftPatch);
         assertEquals(priceDraftGet.value()[0], priceDraftPatch.value()[0]);
+        RequestMapping readinessRoot = InternalPriceReviewReadinessController.class
+            .getAnnotation(RequestMapping.class);
+        GetMapping readinessGet = InternalPriceReviewReadinessController.class.getMethod(
+            "get", Authentication.class, UUID.class, UUID.class, UUID.class)
+            .getAnnotation(GetMapping.class);
+        assertNotNull(readinessRoot);
+        assertNotNull(readinessGet);
+        assertEquals("/api/v1/internal-price-reviews", readinessRoot.value()[0]);
+        assertEquals("/{proposalId}/readiness", readinessGet.value()[0]);
         RequestMapping catalogRoot = CatalogLookupController.class.getAnnotation(RequestMapping.class);
         GetMapping catalogLookup = CatalogLookupController.class.getMethod(
             "lookup", Authentication.class, UUID.class, UUID.class, UUID.class, String.class)

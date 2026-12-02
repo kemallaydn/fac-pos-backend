@@ -12,5 +12,10 @@
 ## CHECKPOINTS
 - START only. Add source commit/checkpoint and final CI evidence before completion.
 
+### 2026-12-02 | SOURCE CHECKPOINT (CI NOT RUN)
+- Added `pricing/service/InternalPriceReviewReadinessService` and `pricing/controller/InternalPriceReviewReadinessController`: current auth before scoped reads, `BLOCKED` only, five unavoidable missing approval reasons + stale snapshot and proposed validity window diagnostics.
+- Added unit mock, real signed JWT/MockMvc/PostgreSQL16 integration, OpenAPI v1 route/schema/reflection, default-off Spring context and production profile disabled-gate tests. No table migration and no permission to publish or calculate price.
+- Source-only without local JVM execution. Next: open scoped PR for #195, check same-head full Java25/PostgreSQL CI, repair any failures before merge.
+
 ## END / PAUSE
 - PENDING (must update if stopped).

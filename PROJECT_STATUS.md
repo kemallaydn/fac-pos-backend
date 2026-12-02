@@ -1,3 +1,8 @@
+## POS-ARCH-003 B1.8b | BLOCKED admin review readiness diagnostics (2026-12-02)
+
+- Scoped [backend #195](https://github.com/kemallaydn/fac-pos-backend/issues/195), after B1.8a #194 merged. GET-only separately default-OFF owner/manager diagnostic comparing active V37 price DRAFT and V38 immutable PROPOSED snapshot. Always returns `BLOCKED` and missing five independent approvals, plus draft staleness/proposed window mismatches. Never exposes price, VAT, stock, quote or approval writes. [Contract](docs/POS_ARCH_003_B18B_REVIEW_READINESS.md). Strict JWT/tenant/store, OpenAPI and real PostgreSQL16 tests written; local Maven NOT RUN before CI.
+- Production gate remains OFF, no DB migration or mobile changes. Genuine policy approval, price publication, actual quote/stock/provider/fiscal/staging/device gates still missing. Backend #178/mobile #327 OPEN.
+
 ## POS-ARCH-003 B1.8a | Unapproved versioned price review proposal (2026-12-02)
 
 - Scoped [backend #193](https://github.com/kemallaydn/fac-pos-backend/issues/193) after merged B1.7 #192. V38 proposed-only immutable tax/rounding/unit/validity review snapshot stores exact V37 draft-version and amount, composite scoped FK, append-only audit and separately default-OFF server-internal `InternalPriceReviewProposalService`. **No approved/effective price, tax, stock, public API or checkout**. [Contract](docs/POS_ARCH_003_B18A_PRICE_REVIEW_PROPOSALS.md).

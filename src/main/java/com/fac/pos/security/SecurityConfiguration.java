@@ -40,6 +40,7 @@ public class SecurityConfiguration {
                     "/api/v1/catalog/items/lookup", "/api/v1/internal-catalog/products",
                     "/api/v1/internal-catalog/products/*", "/api/v1/internal-price-drafts",
                     "/api/v1/internal-price-drafts/*",
+                    "/api/v1/internal-price-reviews/*/readiness",
                     "/api/v1/terminals/eligible",
                     "/api/v1/identity-drafts", "/api/v1/identity-drafts/*").authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/v1/identity-drafts",
