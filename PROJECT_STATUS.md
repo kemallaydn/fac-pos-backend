@@ -1,3 +1,9 @@
+## POS-ARCH-003 B1.7 | Store price DRAFT admin HTTP (2026-12-02)
+
+- [Scoped backend #191](https://github.com/kemallaydn/fac-pos-backend/issues/191), under epic [#178](https://github.com/kemallaydn/fac-pos-backend/issues/178), after B1.6 #190 full 576/576 green and merge. Default-OFF JWT authenticated OWNER/MANAGER create/read/versioned-PATCH of unapproved price DRAFT; strict request allowed fields, canonical **decimal string** long amount and version, no-store 201/200, 400/401/403/404/409, service CAS+audit. Existing M1–M3 mobile contracts untouched. [Detailed route and safety contract](docs/POS_ARCH_003_B17_PRICE_DRAFT_ADMIN_HTTP.md).
+- Unit + real JWT/MockMvc/PostgreSQL16 integration, versioned OpenAPI/reflection and default-OFF/production profile tests authored; local Maven NOT RUN, exact PR HEAD CI mandatory.
+- No published price, approved currency/tax/rounding/unit validity, stock ledger, quote/sale/PSP/TMS/fiscal, EXTERNAL/HYBRID source policy or production activation. Backend #178/mobile #327 OPEN.
+
 ## POS-ARCH-003 B1.6 | Store-scoped INTERNAL price DRAFT source (2026-12-02)
 
 - Scoped [issue #189](https://github.com/kemallaydn/fac-pos-backend/issues/189), partial [backend epic #178](https://github.com/kemallaydn/fac-pos-backend/issues/178): new Flyway V37 draft-only integer minor-unit records with merchant+store+product composite FKs and uniqueness, explicit unapproved uppercase currencyCode and 0–3 minorDigits, @Version CAS, admin-only default-OFF `InternalPriceDraftService` create/read/revise and transactional audit. [Contract](docs/POS_ARCH_003_B16_STORE_PRICE_DRAFTS.md).

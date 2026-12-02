@@ -13,6 +13,7 @@ import com.fac.pos.synchronization.controller.ReconciliationReviewController;
 import com.fac.pos.catalog.controller.CatalogLookupController;
 import com.fac.pos.catalog.controller.InternalCatalogAdminController;
 import com.fac.pos.catalog.controller.InternalCatalogMutationController;
+import com.fac.pos.pricing.controller.InternalPriceDraftAdminController;
 import com.fac.pos.drafts.controller.IdentityDraftController;
 import com.fac.pos.authorization.controller.OperatorRosterController;
 import com.fac.pos.audit.controller.OwnerAuditHistoryController;
@@ -76,6 +77,8 @@ class OpenApiV1ContractTest {
             "/api/v1/catalog/items/lookup", "/api/v1/internal-catalog/products",
             "/api/v1/internal-catalog/products/{productId}",
             "/api/v1/internal-catalog/products/{productId}/disable",
+            "/api/v1/internal-price-drafts",
+            "/api/v1/internal-price-drafts/{draftId}",
             "/api/v1/terminals/eligible",
             "/api/v1/merchants/{merchantId}/operators",
             "/api/v1/merchants/{merchantId}/audit-events",
@@ -121,6 +124,31 @@ class OpenApiV1ContractTest {
         assertEquals("fac.pos.catalog.internal-master-enabled",
             adminDisable.get("x-fac-feature-flag"));
         assertTrue(map(adminDisable.get("responses")).containsKey("200"));
+        assertEquals(Set.of("get", "post"), map(paths.get("/api/v1/internal-price-drafts")).keySet());
+        var priceLookup = map(map(paths.get("/api/v1/internal-price-drafts")).get("get"));
+        assertEquals("fac.pos.pricing.internal-draft-enabled",
+            priceLookup.get("x-fac-feature-flag"));
+        assertEquals(4, ((java.util.List<?>) priceLookup.get("parameters")).size());
+        var priceCreate = map(map(paths.get("/api/v1/internal-price-drafts")).get("post"));
+        assertEquals("fac.pos.pricing.internal-draft-enabled", priceCreate.get("x-fac-feature-flag"));
+        assertTrue(map(priceCreate.get("responses")).containsKey("201"));
+        assertEquals(Set.of("get", "patch"),
+            map(paths.get("/api/v1/internal-price-drafts/{draftId}")).keySet());
+        var priceGet = map(map(paths.get("/api/v1/internal-price-drafts/{draftId}")).get("get"));
+        var pricePatch = map(map(paths.get("/api/v1/internal-price-drafts/{draftId}")).get("patch"));
+        assertEquals("fac.pos.pricing.internal-draft-enabled", priceGet.get("x-fac-feature-flag"));
+        assertEquals("fac.pos.pricing.internal-draft-enabled", pricePatch.get("x-fac-feature-flag"));
+        assertTrue(map(pricePatch.get("responses")).containsKey("409"));
+        var draftView = map(map(map(contract().get("components")).get("schemas"))
+            .get("InternalPriceDraftView"));
+        var draftProps = map(draftView.get("properties"));
+        assertEquals(Set.of("id", "merchantId", "storeId", "productId",
+                "currencyCode", "minorDigits", "unitPriceMinor", "version", "state"),
+            draftProps.keySet());
+        assertEquals("#/components/schemas/PositivePriceDraftMinorString",
+            map(draftProps.get("unitPriceMinor")).get("$ref"));
+        assertEquals("#/components/schemas/NonnegativeLongString",
+            map(draftProps.get("version")).get("$ref"));
         assertEquals(Set.of("get", "post"), map(paths.get("/api/v1/identity-drafts")).keySet());
         assertEquals(Set.of("get", "put", "delete"), map(paths.get("/api/v1/identity-drafts/{id}")).keySet());
         assertTrue(map(map(map(paths.get("/api/v1/identity-drafts/{id}")).get("delete"))
@@ -194,6 +222,25 @@ class OpenApiV1ContractTest {
         assertNotNull(mutationPatch);
         assertNotNull(mutationDisable);
         assertEquals(mutationGet.value()[0], mutationPatch.value()[0]);
+        RequestMapping priceDraftRoot = InternalPriceDraftAdminController.class
+            .getAnnotation(RequestMapping.class);
+        PostMapping priceDraftCreate = InternalPriceDraftAdminController.class.getMethod(
+            "create", Authentication.class, Map.class).getAnnotation(PostMapping.class);
+        GetMapping priceDraftGet = InternalPriceDraftAdminController.class.getMethod(
+            "get", Authentication.class, UUID.class, UUID.class, UUID.class)
+            .getAnnotation(GetMapping.class);
+        PatchMapping priceDraftPatch = InternalPriceDraftAdminController.class.getMethod(
+            "revise", Authentication.class, UUID.class, Map.class)
+            .getAnnotation(PatchMapping.class);
+        assertNotNull(priceDraftRoot);
+        assertNotNull(priceDraftCreate);
+        GetMapping priceDraftLookup = InternalPriceDraftAdminController.class.getMethod(
+            "findForProduct", Authentication.class, UUID.class, UUID.class, UUID.class,
+            String.class).getAnnotation(GetMapping.class);
+        assertNotNull(priceDraftLookup);
+        assertNotNull(priceDraftGet);
+        assertNotNull(priceDraftPatch);
+        assertEquals(priceDraftGet.value()[0], priceDraftPatch.value()[0]);
         RequestMapping catalogRoot = CatalogLookupController.class.getAnnotation(RequestMapping.class);
         GetMapping catalogLookup = CatalogLookupController.class.getMethod(
             "lookup", Authentication.class, UUID.class, UUID.class, UUID.class, String.class)
@@ -307,6 +354,8 @@ class OpenApiV1ContractTest {
             sessionRoot.value()[0] + logout.value()[0],
             catalogRoot.value()[0] + catalogLookup.value()[0],
             adminCatalogRoot.value()[0],
+            priceDraftRoot.value()[0],
+            priceDraftRoot.value()[0] + priceDraftGet.value()[0],
             mutationRoot.value()[0] + mutationGet.value()[0],
             mutationRoot.value()[0] + mutationDisable.value()[0],
             terminalRoot.value()[0] + terminalList.value()[0],
