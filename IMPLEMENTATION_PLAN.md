@@ -1,3 +1,8 @@
+## POS-ARCH-003 B1.8e.2a | Detached Ed25519 unverified signature envelope (2026-12-02)
+
+- [ ] Partial [backend #203](https://github.com/kemallaydn/fac-pos-backend/issues/203): pure Java25, immutable length-prefixed issuer signature message for merchant/store/claim/draft version/category/SHA-256/key ID/time, pinned-key Ed25519 mathematical check with explicit `SIGNATURE_VALID_POLICY_UNVERIFIED` result. Tests for domain replay, scope mismatch, tampered digest, key/algorithm/time mismatch. **No official issuer key registry, verified authority or pricing permission.** [Contract](docs/POS_ARCH_003_B18E2A_DETACHED_SIGNATURE_BOUNDARY.md); full exact PR-head CI and SHA-locked squash before scoped PR merge.
+- [ ] Source key provenance/attestation, revocation, V41 bytes and real issuer key binding, independent legal/merchant policy review remain open as B1.8e.2b+ under #203. B1.8b BLOCKED and backend epic #178/mobile epic #327 remain OPEN.
+
 ## POS-ARCH-003 B1.8e.1 | Internal encrypted evidence vault (2026-12-02)
 
 - [ ] [Backend #201](https://github.com/kemallaydn/fac-pos-backend/issues/201): Flyway V41 one-per-claim append-only AES-256-GCM ciphertext with scoped tenant/store claim FK, random nonce, max 2MiB, versioned independent base64 key, AAD scope binding and claim hash verification, submitter-only store and different OWNER-only server-side V40 integrity review. Default/production OFF, no HTTP/mobile. Tests: JVM cryptography/permissions and real PostgreSQL16, production migrator only, exact PR-head CI before merge. [Contract](docs/POS_ARCH_003_B18E1_ENCRYPTED_EVIDENCE_VAULT.md).

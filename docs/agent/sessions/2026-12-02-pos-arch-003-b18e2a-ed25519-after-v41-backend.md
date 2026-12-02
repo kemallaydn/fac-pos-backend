@@ -9,5 +9,10 @@
 - Local Maven NOT RUN in connected GitHub editor. Exact-head Java25/PostgreSQL16 CI and SHA-locked squash required.
 ## CHECKPOINT
 START commit before copying isolated signature source onto fresh main.
+### SOURCE CHECKPOINT (CI NOT RUN)
+- Baseline main `907831a2bb02e9330b35c6a0c5ee7af1d3c047ae` already includes B1.8e.1 V41 ciphertext and 650/650 passing CI, no production activation.
+- Source commit `58bcf9a52202dbe81c9d81357c3d81f7bf8f9c73`: pure `SignedEvidenceEnvelope`, `DetachedEvidenceSignatureVerifier`, unit tests and detached-signature boundary contract imported from an unpublished scratch branch, without changing V41. All API, issuer trust, official approvals and B1.8b readiness unchanged.
+- Added plan/status & current checkpoint. No local Maven. Next exact PR-head Java25/PostgreSQL CI; scoped issue #203 remains OPEN even if this first cryptographic helper merges.
+
 ## END / PAUSE
 PENDING CI and merge.
