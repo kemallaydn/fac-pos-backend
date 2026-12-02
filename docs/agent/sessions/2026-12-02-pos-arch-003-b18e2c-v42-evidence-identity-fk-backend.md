@@ -11,5 +11,10 @@
 ## CHECKPOINT
 - START committed before V42 and PostgreSQL integration tests.
 
+### SOURCE CHECKPOINT 2026-12-02 | CI NOT RUN
+- Commit `2c257833da294bc36f3c63819c65fe1646f9f521`: V42 adds two parent V39 UNIQUE constraints and validated V40/V41 scoped composite FKs. Historical bad child rows cause migration failure, no silent corrections.
+- Commit `2098494072a5ceb5637574a7427f64360139a2cf`: two PostgreSQL16 integration tests for forged child SHA/actor/version inserts and V39/child metadata updates; production migration gate version 42 and both convalidated foreign keys. Existing success/owner audit/BLOCKED tests remain in suite. No local Java/Postgres execution via GitHub-only editor.
+- Docs/plan/status updated. Next open scoped PR and require exact current PR-head full Java25/PostgreSQL16 CI SUCCESS, then expected-head squash, close #208 only; #207/#178/#327 remain OPEN.
+
 ## END / PAUSE
 PENDING source/CI outcome.
