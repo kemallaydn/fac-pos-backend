@@ -1,3 +1,8 @@
+## POS-ARCH-003 B1.9a | Tenant-bound proposed unit identity, no conversion authority (2026-12-02)
+
+- Scoped [backend #212](https://github.com/kemallaydn/fac-pos-backend/issues/212): Flyway V44 immutable merchant-wide `unit_code`, COUNT/MASS/VOLUME and fractional digits proposal metadata, unique canonical unit per merchant, true merchant/store+membership FK, only PROPOSED_UNVERIFIED. Source-only `InternalUnitDefinitionProposalService` requires active MANAGE_CATALOG actor, default OFF and production hard OFF; tenant-filtered bounded read/list, audited transaction, no HTTP/mobile. Unit tests and PostgreSQL16 scenarios for duplicate/tenant/auth/SQL checks/audit rollback and production migration 44/no INSERT. [Contract](docs/POS_ARCH_003_B19A_INTERNAL_UNIT_PROPOSALS.md).
+- Local Maven NOT RUN; exact PR-head Java25/PostgreSQL16 CI required before merge. No official verified unit, conversion ratio, product unit mapping, price/tax, stock, weighted barcode, real quote, Kasa or provider/fiscal activation. Backend #178/mobile #327 and external #207 OPEN.
+
 ## POS-ARCH-003 B1.8e.2d | Historical review/evidence version DB tie (2026-12-02)
 
 - Scoped [backend #210](https://github.com/kemallaydn/fac-pos-backend/issues/210) under backend epic #178/mobile epic #327. Flyway V43 validates that V39 unverified claim `draft_version` matches exactly its V38 historical PROPOSED review snapshot, in addition to scoped merchant/store/proposal ID. A direct SQL forged child or historical parent version rewrite is denied; current V37 DRAFT still legitimately changes under CAS. [Contract](docs/POS_ARCH_003_B18E2D_V43_PROPOSAL_EVIDENCE_VERSION.md).
