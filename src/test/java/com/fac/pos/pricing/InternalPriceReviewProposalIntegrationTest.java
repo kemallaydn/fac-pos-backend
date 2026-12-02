@@ -201,10 +201,13 @@ class InternalPriceReviewProposalIntegrationTest {
     void auditFailureRollsBackFlushedReviewProposalTransaction() {
         Scope owner = scope(MerchantRole.OWNER);
         var draft = draft(owner, "REVIEW-D", 200L);
+        // Other test cases may already have valid review audit rows.
+        // Reject ONLY this freshly allocated store's new audit, not history.
         jdbc.execute("""
             ALTER TABLE pos_audit_events ADD CONSTRAINT ck_review_proposal_audit_fail
-            CHECK (action <> 'INTERNAL_PRICE_REVIEW_PROPOSED')
-            """);
+            CHECK (action <> 'INTERNAL_PRICE_REVIEW_PROPOSED'
+                   OR store_id <> '%s'::uuid)
+            """.formatted(owner.storeId()));
         try {
             assertThrows(RuntimeException.class,
                 () -> reviews.propose(owner.actor(), owner.merchantId(),
