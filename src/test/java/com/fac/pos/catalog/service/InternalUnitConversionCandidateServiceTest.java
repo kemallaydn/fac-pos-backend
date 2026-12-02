@@ -59,7 +59,9 @@ class InternalUnitConversionCandidateServiceTest {
     @Test void canonicalInverseAndDuplicatePairFailClosed() {
         authorized();
         var receipt = service.propose("owner", merchant, store, b, a, 1, 1000);
-        boolean forward = b.compareTo(a) < 0;
+        boolean forward = Long.compareUnsigned(b.getMostSignificantBits(), a.getMostSignificantBits()) < 0
+            || (b.getMostSignificantBits() == a.getMostSignificantBits()
+                && Long.compareUnsigned(b.getLeastSignificantBits(), a.getLeastSignificantBits()) < 0);
         assertEquals(forward ? 1 : 1000, receipt.numerator());
         assertEquals(forward ? 1000 : 1, receipt.denominator());
         assertEquals(InternalUnitConversionCandidate.Status.PROPOSED_UNVERIFIED, receipt.status());
@@ -79,6 +81,13 @@ class InternalUnitConversionCandidateServiceTest {
             () -> service.propose("owner", merchant, store, a, b, 1000, 1));
         verify(repo, never()).saveAndFlush(any());
         verifyNoInteractions(audit);
+    }
+
+    @Test void unsignedUuidOrderingAgreesWithPostgres() {
+        UUID high = UUID.fromString("80000000-0000-0000-0000-000000000000");
+        UUID low = UUID.fromString("7fffffff-ffff-ffff-ffff-ffffffffffff");
+        assertTrue(high.compareTo(low) < 0);
+        assertTrue(InternalUnitConversionCandidateService.comparePostgresUuid(high, low) > 0);
     }
 
     @Test void invalidRatioOrSameUnitNeverReadsOrWrites() {
