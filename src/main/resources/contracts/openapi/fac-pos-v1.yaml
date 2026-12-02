@@ -127,6 +127,128 @@ paths:
         '401': { description: Missing verified JWT. }
         '403': { description: Untrusted actor, merchant or store, or insufficient role. }
         '409': { description: Duplicate SKU or barcode within merchant. }
+  /api/v1/internal-catalog/products/{productId}:
+    get:
+      tags: [Catalog]
+      operationId: getInternalCatalogProductForAdminV1
+      summary: Read active INTERNAL product identity and version
+      description: Default OFF. OWNER/MANAGER MANAGE_CATALOG, unpriced read only.
+      x-fac-feature-flag: fac.pos.catalog.internal-master-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Identity metadata only, Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, merchantId, sku, description, active, version]
+                properties:
+                  id: { type: string, format: uuid }
+                  merchantId: { type: string, format: uuid }
+                  sku: { type: string }
+                  description: { type: string }
+                  active: { type: boolean }
+                  version: { type: integer, format: int64, minimum: 0 }
+        '400': { description: Malformed or extra request fields. }
+        '401': { description: No verified bearer JWT. }
+        '403': { description: Denied active merchant/store or role. }
+        '404': { description: Product not active, unknown or feature disabled. }
+        '409': { description: Stale optimistic expectedVersion conflict. }
+    patch:
+      tags: [Catalog]
+      operationId: renameInternalCatalogProductV1
+      summary: Versioned description edit, SKU and barcodes immutable
+      description: Default OFF. Owner/manager only, explicit expectedVersion required, audit.
+      x-fac-feature-flag: fac.pos.catalog.internal-master-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [merchantId, storeId, expectedVersion, description]
+              properties:
+                merchantId: { type: string, format: uuid }
+                storeId: { type: string, format: uuid }
+                expectedVersion: { type: integer, format: int64, minimum: 0 }
+                description: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '200':
+          description: Identity metadata only, Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, merchantId, sku, description, active, version]
+                properties:
+                  id: { type: string, format: uuid }
+                  merchantId: { type: string, format: uuid }
+                  sku: { type: string }
+                  description: { type: string }
+                  active: { type: boolean }
+                  version: { type: integer, format: int64, minimum: 0 }
+        '400': { description: Malformed or extra request fields. }
+        '401': { description: No verified bearer JWT. }
+        '403': { description: Denied active merchant/store or role. }
+        '404': { description: Product not active, unknown or feature disabled. }
+        '409': { description: Stale optimistic expectedVersion conflict. }
+  /api/v1/internal-catalog/products/{productId}/disable:
+    post:
+      tags: [Catalog]
+      operationId: disableInternalCatalogProductV1
+      summary: Versioned irreversible soft-disable, barcode identities reserved
+      description: Default OFF. Administrative write, no auto-retry after uncertain outcome.
+      x-fac-feature-flag: fac.pos.catalog.internal-master-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [merchantId, storeId, expectedVersion]
+              properties:
+                merchantId: { type: string, format: uuid }
+                storeId: { type: string, format: uuid }
+                expectedVersion: { type: integer, format: int64, minimum: 0 }
+      responses:
+        '200':
+          description: Identity metadata only, Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, merchantId, sku, description, active, version]
+                properties:
+                  id: { type: string, format: uuid }
+                  merchantId: { type: string, format: uuid }
+                  sku: { type: string }
+                  description: { type: string }
+                  active: { type: boolean }
+                  version: { type: integer, format: int64, minimum: 0 }
+        '400': { description: Malformed or extra request fields. }
+        '401': { description: No verified bearer JWT. }
+        '403': { description: Denied active merchant/store or role. }
+        '404': { description: Product not active, unknown or feature disabled. }
+        '409': { description: Stale optimistic expectedVersion conflict. }
   /api/v1/sale-recovery/review-requests/{requestId}/submit:
     post:
       tags: [Financial Review]
