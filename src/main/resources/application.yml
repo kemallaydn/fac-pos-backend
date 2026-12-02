@@ -39,6 +39,9 @@ fac:
     catalog:
       # No HTTP endpoint: backend-internal identity CRUD, default OFF.
       internal-master-enabled: ${FAC_POS_INTERNAL_CATALOG_MASTER_ENABLED:false}
+    pricing:
+      # Administrative, store-scoped unapproved DRAFT amounts only. No HTTP, quote or payment.
+      internal-draft-enabled: ${FAC_POS_INTERNAL_PRICE_DRAFT_ENABLED:false}
     provisioning:
       # No HTTP/CLI entrypoint; internal verified-OWNER operator provisioning only.
       operator-provisioning-enabled: ${FAC_POS_OPERATOR_PROVISIONING_ENABLED:false}
