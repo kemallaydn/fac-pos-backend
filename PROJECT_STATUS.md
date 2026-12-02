@@ -1,3 +1,8 @@
+## POS-ARCH-003 B1.8d | Independent OWNER-only digest integrity (2026-12-02)
+
+- Scope [backend #199](https://github.com/kemallaydn/fac-pos-backend/issues/199), partial backend epic #178/mobile epic #327. V40 `pos_internal_price_policy_integrity_findings` stores bounded, independent OWNER/server-computed SHA-256 comparison findings as `INTEGRITY_ONLY` with outcomes MATCHED_UNVERIFIED / MISMATCH; separate reviewer != claim submitter, strict scoped composite FK, unique review and transactional audit. No issuer authenticity or legal approval. Source-only, separately default-OFF and production hard OFF. [Contract](docs/POS_ARCH_003_B18D_POLICY_INTEGRITY_FINDINGS.md).
+- Mock/real PostgreSQL16 tests authored; local Maven NOT RUN through GitHub editor. Exact PR-head Java25/Postgres CI SUCCESS required before merge. Existing B1.8b BLOCKED remains unchanged; live price, current quote, inventory and fiscal/payment behavior untouched.
+
 ## POS-ARCH-003 B1.8c | Unverified policy fingerprint claim ledger (2026-12-02)
 
 - Scoped [backend #197](https://github.com/kemallaydn/fac-pos-backend/issues/197), partial backend epic #178/mobile epic #327. Flyway V39 stores five category-specific, tenant/store/proposal-linked immutable **SUBMITTED_UNVERIFIED** SHA-256 fingerprint claims with actor/UTC audit. No raw documents, signatures, provider keys or legal approval. Separately default-OFF internal service checks current OWNER/MANAGER permission, active product and exact existing V38/V37 review/draft match, audit transaction and duplicate scope rejection. [Contract](docs/POS_ARCH_003_B18C_POLICY_EVIDENCE_CLAIMS.md).

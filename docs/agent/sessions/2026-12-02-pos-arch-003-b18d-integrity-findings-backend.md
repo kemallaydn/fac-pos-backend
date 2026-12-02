@@ -11,5 +11,11 @@
 ## CHECKPOINTS
 - START checkpoint committed before substantial code.
 
+### 2026-12-02 | SOURCE CHECKPOINT — CI NOT RUN
+- Commit `3f2b7ba9883790de26b5264a04041dc9735086de`: V40 immutable scoped FK/DB checks, bounded ephemeral byte SHA-256 model, owner-separated source-only integrity service, no HTTP.
+- Commit `e64798e4a89d9e735c5fd944d30759b7d755dcc3`: unit/Mockito tests for digest cap, owner separation, stale and audit failure.
+- Commit `0f2df47702e4f402be2809702214481aa6a5967d`: Testcontainers PostgreSQL16 full integration for digest match/mismatch, owner+submitter separation, FK/state/outcome/unique DB fences, audit rollback and B1.8b `BLOCKED` preservation.
+- Production/default OFF config + migration V40 boundary, code docs, plan and status added. Local Maven NOT RUN. Next: open PR #199, CI on exact head; repair failures before squash and close.
+
 ## END / PAUSE
 - TBD, record actual CI and merge outcome when available.

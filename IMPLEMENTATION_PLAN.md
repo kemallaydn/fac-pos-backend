@@ -1,3 +1,8 @@
+## POS-ARCH-003 B1.8d | Independent OWNER-only SHA-256 integrity findings (2026-12-02)
+
+- [ ] [Backend #199](https://github.com/kemallaydn/fac-pos-backend/issues/199): V40 append-only `INTEGRITY_ONLY` byte-consistency findings over V39 `SUBMITTED_UNVERIFIED` claims; only separately authenticated active store OWNER different from submitter; fixed max 2 MiB transient bytes and server-computed SHA-256 (never stored), outcomes MATCHED_UNVERIFIED/MISMATCH with DB consistency, duplicate, composite scoped FK and audit. Separate default-OFF source-only service; explicit prod OFF and migrator/app DB role boundary. [Contract](docs/POS_ARCH_003_B18D_POLICY_INTEGRITY_FINDINGS.md). Unit + real PostgreSQL16 tests required, exact-head Java25 CI before SHA-locked merge.
+- [ ] A digest match proves **bytes match only**, not original document issuer, trust, legal/tax correctness, verified policy, approved unit/currency or effective sellable price. No change to B1.8b BLOCKED, mobile, checkout, stock or payment. Backend epic #178/mobile #327 OPEN; secure intake/issuer validation and independent policy approval remain B1.8e+.
+
 ## POS-ARCH-003 B1.8c | Append-only unverified policy fingerprint submissions (2026-12-02)
 
 - [ ] [Backend #197](https://github.com/kemallaydn/fac-pos-backend/issues/197): Flyway V39 composite scoped immutable `SUBMITTED_UNVERIFIED` policy claim ledger for CURRENCY/UNIT/TAX/ROUNDING/VALIDITY, source-only separately default OFF service and production OFF, OWNER/MANAGER MANAGE_CATALOG, exact V38 review/V37 draft match, trusted user audit and PostgreSQL transaction rollback, no raw evidence or automatically trusted sources. [Contract](docs/POS_ARCH_003_B18C_POLICY_EVIDENCE_CLAIMS.md); unit and PostgreSQL16 CI before SHA-locked merge.

@@ -909,6 +909,8 @@ class IdentityLoginStarterContextTest {
         assertTrue(applicationContext.getBeansOfType(
             com.fac.pos.pricing.service.InternalPricePolicyEvidenceService.class).isEmpty());
         assertTrue(applicationContext.getBeansOfType(
+            com.fac.pos.pricing.service.InternalPricePolicyIntegrityService.class).isEmpty());
+        assertTrue(applicationContext.getBeansOfType(
             com.fac.pos.pricing.controller.InternalPriceReviewReadinessController.class).isEmpty());
         String jwt = activeToken("catalog-off-" + UUID.randomUUID());
         // The endpoint remains absent when OFF. Security authenticates the

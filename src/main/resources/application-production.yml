@@ -25,6 +25,8 @@ fac:
       internal-review-readiness-enabled: false
       # Unverified evidence submission service is never admitted in production.
       internal-policy-evidence-enabled: false
+      # No integrity findings service admitted in production.
+      internal-policy-integrity-enabled: false
     sales:
       recovery-status-enabled: false
       reconciliation-request-enabled: false
