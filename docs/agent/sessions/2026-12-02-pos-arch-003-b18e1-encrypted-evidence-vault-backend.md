@@ -12,5 +12,11 @@
 ## CHECKPOINT
 START file committed before source changes.
 
+### SOURCE CHECKPOINT — 2026-12-02, CI NOT RUN
+- Code commit `47cb1f01cdb9bfafc91b19811ffd27165344fbc1`: V41, cryptography, scoped JDBC encrypted repository and default-OFF service.
+- Unit commit `e507adf36d2c36da9d7a14c850373d6380a95c41`: keys, nonce, AAD, tamper, buffers, permissions.
+- Integration commit `75a19485e5c10acf66988bfb4dd826fb9dd5144c`: PostgreSQL V41, owner reviewer, stored bytes, tamper, duplicate, audit rollback and BLOCKED.
+- Config/docs/production role gates follow in next commit. Open PR and verify exact-head Java25/Postgres CI before any merge.
+
 ## END / PAUSE
 PENDING exact-head CI and PR result.

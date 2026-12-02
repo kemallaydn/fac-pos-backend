@@ -108,7 +108,7 @@ class ProductionMigrationBoundaryIntegrationTest {
         // V35 review decisions, V36 catalog, V37 unapproved price DRAFTs
         // and V38 unapproved review proposals. Only migrator applies schema.
         // The separate migrator applies all versions, never app credentials.
-        assertEquals(40, jdbc.queryForObject("""
+        assertEquals(41, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
             """, Integer.class));
@@ -135,6 +135,18 @@ class ProductionMigrationBoundaryIntegrationTest {
             "fac.pos.pricing.internal-policy-evidence-enabled", Boolean.class));
         assertEquals(Boolean.FALSE, environment.getProperty(
             "fac.pos.pricing.internal-policy-integrity-enabled", Boolean.class));
+        assertEquals(Boolean.FALSE, environment.getProperty(
+            "fac.pos.pricing.internal-evidence-vault-enabled", Boolean.class));
+        assertTrue(context.getBeansOfType(
+            com.fac.pos.pricing.service.InternalEvidenceVaultService.class).isEmpty());
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM information_schema.tables
+            WHERE table_schema = current_schema()
+              AND table_name = 'pos_internal_price_policy_evidence_vault'
+            """, Integer.class));
+        assertEquals(Boolean.FALSE, jdbc.queryForObject(
+            "SELECT has_table_privilege('pos_internal_price_policy_evidence_vault', 'INSERT')",
+            Boolean.class));
         assertTrue(context.getBeansOfType(
             com.fac.pos.pricing.service.InternalPricePolicyIntegrityService.class).isEmpty());
         assertEquals(1, jdbc.queryForObject("""

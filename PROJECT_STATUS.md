@@ -1,3 +1,8 @@
+## POS-ARCH-003 B1.8e.1 | Source-only encrypted evidence vault (2026-12-02)
+
+- Scoped [backend #201](https://github.com/kemallaydn/fac-pos-backend/issues/201) under backend epic #178 and mobile epic #327. V41 scoped AES-256-GCM bytea with 12-byte random nonce, 16-byte tag, 2MiB max and server-held independent key; original claimant attaches matching bytes, independent OWNER checks via V40 integrity. Append-only audit and Postgres FK/duplicate constraints; prod/runtime restricted, default/production OFF. [Contract](docs/POS_ARCH_003_B18E1_ENCRYPTED_EVIDENCE_VAULT.md). JVM/PostgreSQL tests authored; local Maven NOT RUN, require CI exact PR-head before merge.
+- No public intake, signed issuer or legal approval; B1.8b readiness remains BLOCKED, Kasa/quote/stock/payments untouched.
+
 ## POS-ARCH-003 B1.8d | Independent OWNER-only digest integrity (2026-12-02)
 
 - Scope [backend #199](https://github.com/kemallaydn/fac-pos-backend/issues/199), partial backend epic #178/mobile epic #327. V40 `pos_internal_price_policy_integrity_findings` stores bounded, independent OWNER/server-computed SHA-256 comparison findings as `INTEGRITY_ONLY` with outcomes MATCHED_UNVERIFIED / MISMATCH; separate reviewer != claim submitter, strict scoped composite FK, unique review and transactional audit. No issuer authenticity or legal approval. Source-only, separately default-OFF and production hard OFF. [Contract](docs/POS_ARCH_003_B18D_POLICY_INTEGRITY_FINDINGS.md).
