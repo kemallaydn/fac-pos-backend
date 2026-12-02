@@ -146,6 +146,7 @@ class InternalUnitDefinitionProposalIntegrationTest {
         var manager = scope(MerchantRole.MANAGER);
         var cashier = scope(MerchantRole.CASHIER);
         var auditor = scope(MerchantRole.AUDITOR);
+        var foreignManager = scope(MerchantRole.MANAGER);
         var p = units.propose(manager.actor().verifiedIdentity(), manager.merchant(),
             manager.store(), "EA", Dimension.COUNT, 0);
         assertThrows(AccessDeniedException.class,
@@ -158,8 +159,8 @@ class InternalUnitDefinitionProposalIntegrationTest {
             () -> units.readProposal(cashier.actor().verifiedIdentity(),
                 manager.merchant(), manager.store(), p.id()));
         assertThrows(java.util.NoSuchElementException.class,
-            () -> units.readProposal(auditor.actor().verifiedIdentity(),
-                auditor.merchant(), auditor.store(), p.id()));
+            () -> units.readProposal(foreignManager.actor().verifiedIdentity(),
+                foreignManager.merchant(), foreignManager.store(), p.id()));
         assertEquals(0, jdbc.queryForObject("""
             SELECT count(*) FROM pos_internal_unit_definition_proposals
             WHERE merchant_id=?

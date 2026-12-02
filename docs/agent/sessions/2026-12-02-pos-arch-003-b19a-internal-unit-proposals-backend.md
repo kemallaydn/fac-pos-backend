@@ -13,5 +13,11 @@
 ## CHECKPOINT
 START committed before implementation.
 
+### SOURCE CHECKPOINT — 2026-12-02 (local tests NOT RUN)
+- `c38bb782d7d53e06752b331aec82564907cc57f5`: V44 exact tenant/store/actor DB constraints, fixed proposed status, Java JPA entity, scoped repository and default-OFF source service.
+- `4a15326d0a5e2d0969fe53feaf356b9a55184aa3`: pure unit/Mockito and PostgreSQL16 Testcontainers coverage of proposed EA/KG/L, roles, scoped read/list, precision, unique/tenant FK and audit rollback.
+- Final source patch separated a foreign MANAGER read from the auditor denied-role check; added production OFF flag, Flyway V44 migration/no runtime INSERT and Spring default-off context test. Contract/plan/status updated.
+- No local Maven; require exact current PR HEAD Java25 + full PostgreSQL16 workflow SUCCESS before SHA-locked squash. #212 only closes after acceptance. Parent backend #178/mobile #327 and external #207 OPEN.
+
 ## END / PAUSE
 PENDING CI/PR merge evidence.

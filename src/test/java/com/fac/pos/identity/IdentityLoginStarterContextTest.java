@@ -895,6 +895,8 @@ class IdentityLoginStarterContextTest {
         assertTrue(applicationContext.getBeansOfType(
             com.fac.pos.catalog.service.InternalCatalogMasterService.class).isEmpty());
         assertTrue(applicationContext.getBeansOfType(
+            com.fac.pos.catalog.service.InternalUnitDefinitionProposalService.class).isEmpty());
+        assertTrue(applicationContext.getBeansOfType(
             com.fac.pos.catalog.controller.InternalCatalogMutationController.class).isEmpty());
         // B1.6 unapproved INTERNAL store price DRAFTs have no runtime service by default.
         assertTrue(applicationContext.getBeansOfType(
