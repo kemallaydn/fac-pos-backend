@@ -1,3 +1,8 @@
+## POS-ARCH-003 B1.8b | Administrative BLOCKED review readiness (2026-12-02)
+
+- [ ] [Backend #195](https://github.com/kemallaydn/fac-pos-backend/issues/195): default-OFF GET-only OWNER/MANAGER review diagnostic, signed JWT and strict scope, current V38 PROPOSED snapshot vs V37 active DRAFT version/amount/currency/scale, proposed window check; always BLOCKED with independently missing currency/unit/tax/rounding/validity approvals. No amount, tax, quote, publish or source inference. [Contract](docs/POS_ARCH_003_B18B_REVIEW_READINESS.md), real JWT/PostgreSQL16 tests, OpenAPI and default-OFF/production gates. Same PR-head Java25/PostgreSQL CI and SHA-locked merge before closing.
+- [ ] Real merchant-approved price publication, legal tax policy, verified unit master and sale quote authority remain separate B1.8c+ work; backend epic #178/mobile #327 OPEN.
+
 ## POS-ARCH-003 B1.8a | Immutable UNAPPROVED price review proposal (2026-12-02)
 
 - [ ] [Backend #193](https://github.com/kemallaydn/fac-pos-backend/issues/193): Flyway V38 scoped immutable `PROPOSED` review snapshot linked to V37 draft and version, separately default-OFF source-only service, explicit **proposed** unit/tax/rounding/validity metadata, active OWNER/MANAGER authorization, audit rollback, unit + real PostgreSQL integration and production migrator role test; [contract](docs/POS_ARCH_003_B18A_PRICE_REVIEW_PROPOSALS.md). Exact-head Java25/Postgres CI before SHA-locked merge.

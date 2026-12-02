@@ -129,6 +129,10 @@ class ProductionMigrationBoundaryIntegrationTest {
             """, Integer.class));
         assertEquals(Boolean.FALSE, environment.getProperty(
             "fac.pos.pricing.internal-review-proposal-enabled", Boolean.class));
+        assertEquals(Boolean.FALSE, environment.getProperty(
+            "fac.pos.pricing.internal-review-readiness-enabled", Boolean.class));
+        assertTrue(context.getBeansOfType(
+            com.fac.pos.pricing.controller.InternalPriceReviewReadinessController.class).isEmpty());
         assertEquals(Boolean.FALSE, jdbc.queryForObject(
             "SELECT has_table_privilege('pos_internal_price_review_proposals', 'INSERT')",
             Boolean.class));

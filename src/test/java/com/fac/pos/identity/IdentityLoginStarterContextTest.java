@@ -904,6 +904,10 @@ class IdentityLoginStarterContextTest {
         // B1.8a proposed pricing review has NO active bean or HTTP route by default.
         assertTrue(applicationContext.getBeansOfType(
             com.fac.pos.pricing.service.InternalPriceReviewProposalService.class).isEmpty());
+        assertTrue(applicationContext.getBeansOfType(
+            com.fac.pos.pricing.service.InternalPriceReviewReadinessService.class).isEmpty());
+        assertTrue(applicationContext.getBeansOfType(
+            com.fac.pos.pricing.controller.InternalPriceReviewReadinessController.class).isEmpty());
         String jwt = activeToken("catalog-off-" + UUID.randomUUID());
         // The endpoint remains absent when OFF. Security authenticates the
         // allowlisted path, then MVC returns 404 because no handler exists.
@@ -921,6 +925,11 @@ class IdentityLoginStarterContextTest {
         UUID merchantId = UUID.randomUUID();
         UUID storeId = UUID.randomUUID();
         UUID priceDraftId = UUID.randomUUID();
+        mvc.perform(get("/api/v1/internal-price-reviews/" + UUID.randomUUID() + "/readiness")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt)
+                .param("merchantId", merchantId.toString())
+                .param("storeId", storeId.toString()))
+            .andExpect(status().isNotFound());
         mvc.perform(get("/api/v1/internal-price-drafts")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt)
                 .param("merchantId", merchantId.toString())
