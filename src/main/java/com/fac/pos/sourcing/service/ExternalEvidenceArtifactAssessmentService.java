@@ -14,6 +14,7 @@ import com.fac.pos.sourcing.port.ExternalEvidenceArtifactPort.ArtifactKey;
 import com.fac.pos.sourcing.repository.ExternalProviderEvidenceSubmissionRepository;
 import com.fac.pos.sourcing.repository.SourcePolicyProposalRepository;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.NoSuchElementException;
@@ -146,7 +147,7 @@ public class ExternalEvidenceArtifactAssessmentService {
                 case SIZE_LIMIT_EXCEEDED -> OutcomeKind.SIZE_LIMIT_EXCEEDED;
                 case READ_FAILED -> OutcomeKind.ARTIFACT_READ_FAILED;
             });
-        } catch (IOException storageError) {
+        } catch (IOException | UncheckedIOException storageError) {
             return receipt(submission, OutcomeKind.ARTIFACT_READ_FAILED);
         }
     }
