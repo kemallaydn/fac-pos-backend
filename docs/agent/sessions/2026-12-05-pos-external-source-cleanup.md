@@ -1,5 +1,5 @@
 # FAC POS | Remove earlier external ERP/source B3 code
-Date: 2026-12-05 UTC | State: STARTED | GitHub connector
+Date: 2026-12-05 UTC | State: PAUSED_CI | GitHub connector
 Backend baseline main: 2925cef9ffad0020d8519e0bdc887686df406580
 Mobile main: d39ecaa2237d8aa92550a54e3e55f35bd533886f
 Branch: revert/pos-external-source-b3-20261205
@@ -15,4 +15,7 @@ PR #235 merged, restoring pre-#230 source. Remaining external source experimenta
 - Exact-head Java25/PostgreSQL16 tests required before merge; no force push.
 
 ## START
-No cleanup commits yet. Real source/payment/provider feature admission remains off.
+- Removed B3 sourcing Java entities/repositories/services/ports/models, integration/unit tests and six source flags. Preserved historical V49–V51 Flyway migrations and their read-only/trigger protections in production migration test.
+- Removed retired B3 bean/flag expectations from safety and migration tests. Withdrew external ERP/HYBRID source architecture in ADR/AGENTS/AI_HANDOFF/ARCHITECTURE and documented surviving optional legacy PMS read-only identity connection.
+- All work on isolated branch. No local Maven/PostgreSQL run. Exact PR HEAD CI mandatory; do not merge without completed SUCCESS.
+- State PAUSED_CI. Next inspect CI, repair failures, squash merge if passing, then audit companion mobile historical source plan separately.
