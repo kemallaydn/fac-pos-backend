@@ -23,3 +23,9 @@ Introduce durable, append-only, **PROPOSED_UNVERIFIED** store+capability policy 
 - Added Mockito unit and PostgreSQL Testcontainers integration tests for invalid providers/version/times, same-store duplicate revision, cross-tenant/store DML and reads, role denials and audit.
 - Added production OFF override, runtime no INSERT/UPDATE assertions and V49 Flyway boundary check. Updated project status and ADR.
 - Local tests NOT RUN, external credentials/price/stock/device acceptance NOT RUN. Require exact PR-head Java25/PostgreSQL CI before any squash. Remain partial backend #178/mobile #327.
+
+## CI repair checkpoint (2026-12-05)
+
+- First exact-head CI #47522516911 at `10f2f24bbf15f5f385d59c1deae0ffdd2ebc4d6b`: Java 25 compile and pure unit tests PASS; full Maven/PostgreSQL suite **FAILED** (728 tests, 1 failure, 0 errors). The sole error was test-only: `SourcePolicyProposalIntegrationTest.v49DirectSqlRejectsForeignStoreUnsafeSourceVersionAndStatus` used `Instant` directly in `JdbcTemplate.update`; PostgreSQL JDBC required a typed temporal argument. All five `SourcePolicyProposalServiceTest` and other integration cases passed.
+- Replaced direct SQL test parameters with `java.sql.Timestamp.from(...)` in commit `a10279eed62ff4dbc8ee5f764870591428b5d0f7`. No business migration, entity, policy or production logic changed.
+- State PAUSED_CI: require successful exact **new PR HEAD** Java25 + all PostgreSQL16 Testcontainers tests, then conflict-free squash. No financial/provider enablement.
