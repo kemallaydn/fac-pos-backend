@@ -1,0 +1,198 @@
+package com.fac.pos.inventory.service;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import com.fac.pos.audit.service.PosAuditService;
+import com.fac.pos.authorization.entity.MerchantRole;
+import com.fac.pos.authorization.service.PosAuthorizationService;
+import com.fac.pos.authorization.service.PosPermission;
+import com.fac.pos.catalog.entity.InternalCatalogProduct;
+import com.fac.pos.catalog.entity.InternalUnitDefinitionProposal;
+import com.fac.pos.catalog.entity.InternalUnitDefinitionProposal.Dimension;
+import com.fac.pos.catalog.repository.InternalCatalogProductRepository;
+import com.fac.pos.catalog.repository.InternalUnitDefinitionProposalRepository;
+import com.fac.pos.inventory.entity.InternalStockCountProposal;
+import com.fac.pos.inventory.entity.InternalStockCountProposal.Status;
+import com.fac.pos.inventory.repository.InternalStockCountProposalRepository;
+import java.time.Instant;
+import java.util.List;
+import java.util.NoSuchElementException;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.SliceImpl;
+import org.springframework.security.access.AccessDeniedException;
+
+class InternalStockCountProposalServiceTest {
+    private final PosAuthorizationService auth = mock(PosAuthorizationService.class);
+    private final InternalCatalogProductRepository products = mock(InternalCatalogProductRepository.class);
+    private final InternalUnitDefinitionProposalRepository units =
+        mock(InternalUnitDefinitionProposalRepository.class);
+    private final InternalStockCountProposalRepository repo =
+        mock(InternalStockCountProposalRepository.class);
+    private final PosAuditService audit = mock(PosAuditService.class);
+    private final InternalStockCountProposalService service =
+        new InternalStockCountProposalService(auth, products, units, repo, audit);
+
+    private final UUID merchant = UUID.randomUUID();
+    private final UUID store = UUID.randomUUID();
+    private final UUID actor = UUID.randomUUID();
+    private final UUID productId = UUID.randomUUID();
+    private final UUID unitId = UUID.randomUUID();
+
+    private void allow() {
+        when(auth.requireStorePermission("owner", merchant, store, PosPermission.MANAGE_CATALOG))
+            .thenReturn(new PosAuthorizationService.AuthorizedStore(
+                actor, merchant, store, MerchantRole.OWNER));
+    }
+
+    private void validSources() {
+        allow();
+        when(products.findByIdAndMerchantIdAndActiveTrue(productId, merchant))
+            .thenReturn(Optional.of(new InternalCatalogProduct(
+                productId, merchant, "SKU-001", "Example", Instant.now())));
+        when(units.findByIdAndMerchantIdAndStatus(unitId, merchant,
+            InternalUnitDefinitionProposal.Status.PROPOSED_UNVERIFIED))
+            .thenReturn(Optional.of(new InternalUnitDefinitionProposal(
+                unitId, merchant, store, "EA", Dimension.COUNT, 0,
+                actor, Instant.now())));
+        when(repo.saveAndFlush(any(InternalStockCountProposal.class)))
+            .thenAnswer(invocation -> invocation.getArgument(0));
+    }
+
+    @Test void ownerMayRecordZeroAndExactBoundedHistoryWithoutAnyStockMutation() {
+        validSources();
+        var zero = service.propose("owner", merchant, store, productId, unitId, 0);
+        var high = service.propose("owner", merchant, store, productId, unitId,
+            InternalStockCountProposal.MAX_QUANTITY_ATOMS);
+        assertNotEquals(zero.id(), high.id());
+        assertEquals(0, zero.quantityAtoms());
+        assertEquals(InternalStockCountProposal.MAX_QUANTITY_ATOMS,
+            high.quantityAtoms());
+        assertEquals(Status.PROPOSED_UNVERIFIED, zero.status());
+        assertEquals(merchant, high.merchantId());
+        assertEquals(store, high.storeId());
+        assertEquals(productId, high.productId());
+        assertEquals(unitId, high.unitProposalId());
+        verify(repo, times(2)).saveAndFlush(any(InternalStockCountProposal.class));
+        verify(audit).record(eq(merchant), eq(store), isNull(), eq(actor),
+            eq("INTERNAL_STOCK_COUNT_PROPOSED"), eq(zero.id()), isNull());
+        verify(audit).record(eq(merchant), eq(store), isNull(), eq(actor),
+            eq("INTERNAL_STOCK_COUNT_PROPOSED"), eq(high.id()), isNull());
+    }
+
+    @Test void cashierCannotReadOrWriteAnyUnderlyingStoreData() {
+        when(auth.requireStorePermission("cashier", merchant, store, PosPermission.MANAGE_CATALOG))
+            .thenThrow(new AccessDeniedException("Denied"));
+        assertThrows(AccessDeniedException.class,
+            () -> service.propose("cashier", merchant, store, productId, unitId, 5));
+        assertThrows(AccessDeniedException.class,
+            () -> service.read("cashier", merchant, store, UUID.randomUUID()));
+        assertThrows(AccessDeniedException.class,
+            () -> service.list("cashier", merchant, store, 0, 20));
+        verifyNoInteractions(products, units, repo, audit);
+    }
+
+    @Test void inactiveOrCrossMerchantProductAndUnitFailWithoutAudit() {
+        validSources();
+        when(products.findByIdAndMerchantIdAndActiveTrue(productId, merchant))
+            .thenReturn(Optional.empty());
+        assertThrows(NoSuchElementException.class,
+            () -> service.propose("owner", merchant, store, productId, unitId, 1));
+        when(products.findByIdAndMerchantIdAndActiveTrue(productId, merchant))
+            .thenReturn(Optional.of(new InternalCatalogProduct(
+                productId, UUID.randomUUID(), "SKU-002", "Wrong merchant", Instant.now())));
+        assertThrows(IllegalStateException.class,
+            () -> service.propose("owner", merchant, store, productId, unitId, 1));
+        when(products.findByIdAndMerchantIdAndActiveTrue(productId, merchant))
+            .thenReturn(Optional.of(new InternalCatalogProduct(
+                productId, merchant, "SKU-003", "Right merchant", Instant.now())));
+        when(units.findByIdAndMerchantIdAndStatus(unitId, merchant,
+            InternalUnitDefinitionProposal.Status.PROPOSED_UNVERIFIED))
+            .thenReturn(Optional.of(new InternalUnitDefinitionProposal(
+                unitId, UUID.randomUUID(), store, "KG", Dimension.MASS,
+                3, actor, Instant.now())));
+        assertThrows(IllegalStateException.class,
+            () -> service.propose("owner", merchant, store, productId, unitId, 1));
+        verify(repo, never()).saveAndFlush(any());
+        verifyNoInteractions(audit);
+    }
+
+    @Test void invalidAtomsAndIdentifiersAreRejectedBeforeAuthorization() {
+        for (long quantity : new long[]{-1, Long.MIN_VALUE,
+                InternalStockCountProposal.MAX_QUANTITY_ATOMS + 1, Long.MAX_VALUE}) {
+            assertThrows(IllegalArgumentException.class,
+                () -> service.propose("owner", merchant, store, productId, unitId, quantity));
+        }
+        assertThrows(IllegalArgumentException.class,
+            () -> service.propose("owner", merchant, store, null, unitId, 1));
+        assertThrows(IllegalArgumentException.class,
+            () -> service.propose("owner", merchant, store, productId, null, 1));
+        assertThrows(IllegalArgumentException.class,
+            () -> service.read("owner", merchant, store, null));
+        assertThrows(IllegalArgumentException.class,
+            () -> service.list("owner", merchant, store, -1, 10));
+        assertThrows(IllegalArgumentException.class,
+            () -> service.list("owner", merchant, store, 0, 51));
+        verifyNoInteractions(auth, products, units, repo, audit);
+    }
+
+    @Test void readAndListMustFilterByExactStoreAndMerchant() {
+        allow();
+        UUID id = UUID.randomUUID();
+        var candidate = new InternalStockCountProposal(id, merchant, store,
+            productId, unitId, 20, actor, Instant.now());
+        when(repo.findByIdAndMerchantIdAndStoreIdAndStatus(
+                id, merchant, store, Status.PROPOSED_UNVERIFIED))
+            .thenReturn(Optional.of(candidate));
+        assertEquals(id, service.read("owner", merchant, store, id).id());
+
+        when(repo.findByMerchantIdAndStoreIdAndStatus(
+            eq(merchant), eq(store), eq(Status.PROPOSED_UNVERIFIED), any()))
+            .thenReturn(new SliceImpl<>(List.of(candidate), PageRequest.of(0, 20), false));
+        var result = service.list("owner", merchant, store, 0, 20);
+        assertFalse(result.hasNext());
+        assertEquals(1, result.observations().size());
+        assertEquals(id, result.observations().getFirst().id());
+
+        UUID foreignStore = UUID.randomUUID();
+        when(auth.requireStorePermission("owner", merchant, foreignStore, PosPermission.MANAGE_CATALOG))
+            .thenReturn(new PosAuthorizationService.AuthorizedStore(
+                actor, merchant, foreignStore, MerchantRole.OWNER));
+        assertThrows(NoSuchElementException.class,
+            () -> service.read("owner", merchant, foreignStore, id));
+        verify(repo).findByIdAndMerchantIdAndStoreIdAndStatus(
+            id, merchant, foreignStore, Status.PROPOSED_UNVERIFIED);
+    }
+
+    @Test void corruptedRepositoryRowsCannotEscapeTenantOrStoreScope() {
+        allow();
+        UUID id = UUID.randomUUID();
+        var foreignStoreEntry = new InternalStockCountProposal(id, merchant,
+            UUID.randomUUID(), productId, unitId, 10, actor, Instant.now());
+        when(repo.findByIdAndMerchantIdAndStoreIdAndStatus(
+            id, merchant, store, Status.PROPOSED_UNVERIFIED))
+            .thenReturn(Optional.of(foreignStoreEntry));
+        assertThrows(IllegalStateException.class,
+            () -> service.read("owner", merchant, store, id));
+
+        when(repo.findByMerchantIdAndStoreIdAndStatus(
+            eq(merchant), eq(store), eq(Status.PROPOSED_UNVERIFIED), any()))
+            .thenReturn(new SliceImpl<>(List.of(foreignStoreEntry),
+                PageRequest.of(0, 20), false));
+        assertThrows(IllegalStateException.class,
+            () -> service.list("owner", merchant, store, 0, 20));
+    }
+
+    @Test void persistedEntityCannotRepresentNegativeUnverifiedCount() {
+        assertThrows(IllegalArgumentException.class, () ->
+            new InternalStockCountProposal(UUID.randomUUID(), merchant, store,
+                productId, unitId, -1, actor, Instant.now()));
+        assertThrows(IllegalArgumentException.class, () ->
+            new InternalStockCountProposal(UUID.randomUUID(), merchant, store,
+                productId, unitId, Long.MAX_VALUE, actor, Instant.now()));
+    }
+}

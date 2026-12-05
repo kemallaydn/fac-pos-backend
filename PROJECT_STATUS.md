@@ -1,3 +1,8 @@
+## POS-ARCH-003 B1.10 | Unverified store stock count proposals (2026-12-05)
+
+- Partial [backend epic #178](https://github.com/kemallaydn/fac-pos-backend/issues/178), [PR #222](https://github.com/kemallaydn/fac-pos-backend/pull/222): additive Flyway V47, merchant/store-scoped product + proposed-unit FKs, bounded nonnegative exact count atoms, append-only service observations, MANAGE_CATALOG permissions, audit and exact store isolation. Unit and PostgreSQL integration regressions are included.
+- Service is default OFF (`fac.pos.inventory.stock-count-proposal-enabled`); no HTTP endpoint, authoritative stock balance, inventory adjustment/reservation, certified units, price/quote, PSP/TMS/fiscal or provider fallback. Local tests NOT RUN; **exact PR HEAD Java25/PostgreSQL Testcontainers CI SUCCESS required**. Parent #178 and mobile #327 remain OPEN.
+
 ## LEG-143 | Safe HTTP request correlation (2026-12-03)
 
 - Partial scoped [backend issue #146](https://github.com/kemallaydn/fac-pos-backend/issues/146): server-generated per-servlet-request UUIDv4 `X-Request-Id` + scoped SLF4J MDC, ignored untrusted caller ID, strict finally cleanup; 200/401 integration and unit regressions. No financial/provider/TMS correlation or HTTP status change. Docs: `docs/LEG_143_HTTP_REQUEST_CORRELATION.md`. Source-only partial, external acceptance OPEN.

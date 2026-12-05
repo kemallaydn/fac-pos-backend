@@ -108,7 +108,7 @@ class ProductionMigrationBoundaryIntegrationTest {
         // V35 review decisions, V36 catalog, V37 unapproved price DRAFTs
         // and V38 unapproved review proposals. Only migrator applies schema.
         // The separate migrator applies all versions, never app credentials.
-        assertEquals(46, jdbc.queryForObject("""
+        assertEquals(47, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
             """, Integer.class));
@@ -135,6 +135,19 @@ class ProductionMigrationBoundaryIntegrationTest {
             com.fac.pos.catalog.service.InternalUnitConversionCandidateService.class).isEmpty());
         assertEquals(Boolean.FALSE, jdbc.queryForObject(
             "SELECT has_table_privilege('pos_internal_unit_conversion_candidates', 'INSERT')",
+            Boolean.class));
+        // V47 is proposal history, not current stock or production authority.
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM information_schema.tables
+            WHERE table_schema = current_schema()
+              AND table_name = 'pos_internal_stock_count_proposals'
+            """, Integer.class));
+        assertEquals(Boolean.FALSE, environment.getProperty(
+            "fac.pos.inventory.stock-count-proposal-enabled", Boolean.class));
+        assertTrue(context.getBeansOfType(
+            com.fac.pos.inventory.service.InternalStockCountProposalService.class).isEmpty());
+        assertEquals(Boolean.FALSE, jdbc.queryForObject(
+            "SELECT has_table_privilege('pos_internal_stock_count_proposals', 'INSERT')",
             Boolean.class));
         // V46 closes direct-SQL non-reduced-ratio insertion; existing rows validated.
         assertEquals(1, jdbc.queryForObject("""

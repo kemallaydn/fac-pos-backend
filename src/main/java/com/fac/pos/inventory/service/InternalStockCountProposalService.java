@@ -1,0 +1,135 @@
+package com.fac.pos.inventory.service;
+
+import com.fac.pos.audit.service.PosAuditService;
+import com.fac.pos.authorization.service.PosAuthorizationService;
+import com.fac.pos.authorization.service.PosPermission;
+import com.fac.pos.catalog.entity.InternalUnitDefinitionProposal;
+import com.fac.pos.catalog.repository.InternalCatalogProductRepository;
+import com.fac.pos.catalog.repository.InternalUnitDefinitionProposalRepository;
+import com.fac.pos.inventory.entity.InternalStockCountProposal;
+import com.fac.pos.inventory.entity.InternalStockCountProposal.Status;
+import com.fac.pos.inventory.repository.InternalStockCountProposalRepository;
+import java.time.Clock;
+import java.util.List;
+import java.util.NoSuchElementException;
+import java.util.UUID;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Historical store stock-count proposals ONLY. Default OFF, no HTTP endpoint.
+ * This does not calculate available stock, issue an adjustment, reserve goods,
+ * authorize units, or participate in sale, quote, payment or fiscal flows.
+ */
+@Service
+@ConditionalOnProperty(prefix = "fac.pos.inventory",
+    name = "stock-count-proposal-enabled", havingValue = "true")
+public class InternalStockCountProposalService {
+    private final PosAuthorizationService authorization;
+    private final InternalCatalogProductRepository products;
+    private final InternalUnitDefinitionProposalRepository units;
+    private final InternalStockCountProposalRepository observations;
+    private final PosAuditService audit;
+    private final Clock clock;
+
+    public InternalStockCountProposalService(PosAuthorizationService authorization,
+            InternalCatalogProductRepository products,
+            InternalUnitDefinitionProposalRepository units,
+            InternalStockCountProposalRepository observations, PosAuditService audit) {
+        this.authorization = authorization;
+        this.products = products;
+        this.units = units;
+        this.observations = observations;
+        this.audit = audit;
+        this.clock = Clock.systemUTC();
+    }
+
+    /**
+     * Quantity atoms mean integer subunits at the explicitly proposed unit's
+     * fractional-digit scale. The unit proposal is NOT certified measurement.
+     * Repeated observations are separate history, never replacements/balances.
+     */
+    @Transactional
+    public Receipt propose(String verifiedActor, UUID merchantId, UUID storeId,
+            UUID productId, UUID unitProposalId, long quantityAtoms) {
+        if (merchantId == null || storeId == null || productId == null
+                || unitProposalId == null || quantityAtoms < 0
+                || quantityAtoms > InternalStockCountProposal.MAX_QUANTITY_ATOMS) {
+            throw new IllegalArgumentException("Invalid unverified stock count proposal");
+        }
+        var scope = authorization.requireStorePermission(
+            verifiedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
+        var product = products.findByIdAndMerchantIdAndActiveTrue(productId, merchantId)
+            .orElseThrow(() -> new NoSuchElementException("Internal product unavailable"));
+        if (!merchantId.equals(product.getMerchantId()) || !product.isActive()) {
+            throw new IllegalStateException("Inconsistent internal product scope");
+        }
+        var unit = units.findByIdAndMerchantIdAndStatus(unitProposalId, merchantId,
+            InternalUnitDefinitionProposal.Status.PROPOSED_UNVERIFIED)
+            .orElseThrow(() -> new NoSuchElementException("Unit proposal unavailable"));
+        if (!merchantId.equals(unit.getMerchantId())
+                || unit.getStatus() != InternalUnitDefinitionProposal.Status.PROPOSED_UNVERIFIED) {
+            throw new IllegalStateException("Inconsistent unit proposal scope");
+        }
+        var candidate = new InternalStockCountProposal(UUID.randomUUID(),
+            merchantId, storeId, productId, unitProposalId,
+            quantityAtoms, scope.userId(), clock.instant());
+        var saved = observations.saveAndFlush(candidate);
+        audit.record(merchantId, storeId, null, scope.userId(),
+            "INTERNAL_STOCK_COUNT_PROPOSED", saved.getId(), null);
+        return receiptScoped(saved, merchantId, storeId);
+    }
+
+    /** A different store must not read this store's count history. */
+    @Transactional(readOnly = true)
+    public Receipt read(String verifiedActor, UUID merchantId, UUID storeId, UUID id) {
+        if (id == null) throw new IllegalArgumentException("Missing count proposal ID");
+        authorization.requireStorePermission(
+            verifiedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
+        return receiptScoped(observations.findByIdAndMerchantIdAndStoreIdAndStatus(
+            id, merchantId, storeId, Status.PROPOSED_UNVERIFIED)
+            .orElseThrow(() -> new NoSuchElementException("Count proposal unavailable")),
+            merchantId, storeId);
+    }
+
+    /** Bounded store-only historical reads; no aggregation into current stock. */
+    @Transactional(readOnly = true)
+    public Page list(String verifiedActor, UUID merchantId, UUID storeId,
+            int page, int limit) {
+        if (merchantId == null || storeId == null || page < 0
+                || page > 1000 || limit < 1 || limit > 50) {
+            throw new IllegalArgumentException("Invalid count proposal page");
+        }
+        authorization.requireStorePermission(
+            verifiedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
+        var slice = observations.findByMerchantIdAndStoreIdAndStatus(
+            merchantId, storeId, Status.PROPOSED_UNVERIFIED,
+            PageRequest.of(page, limit, Sort.by(Sort.Direction.DESC, "createdAt", "id")));
+        var rows = slice.getContent().stream()
+            .map(row -> receiptScoped(row, merchantId, storeId)).toList();
+        return new Page(merchantId, storeId, page, limit, slice.hasNext(), List.copyOf(rows));
+    }
+
+    private static Receipt receiptScoped(InternalStockCountProposal proposal,
+            UUID merchantId, UUID storeId) {
+        if (!merchantId.equals(proposal.getMerchantId())
+                || !storeId.equals(proposal.getStoreId())
+                || proposal.getStatus() != Status.PROPOSED_UNVERIFIED) {
+            throw new IllegalStateException("Inconsistent unverified count scope");
+        }
+        return new Receipt(proposal.getId(), proposal.getMerchantId(),
+            proposal.getStoreId(), proposal.getProductId(),
+            proposal.getUnitProposalId(), proposal.getQuantityAtoms(),
+            proposal.getStatus());
+    }
+
+    /** Explicitly no sellable quantity, balance, availability or approver. */
+    public record Receipt(UUID id, UUID merchantId, UUID storeId,
+        UUID productId, UUID unitProposalId, long quantityAtoms, Status status) {}
+
+    public record Page(UUID merchantId, UUID storeId, int page, int limit,
+        boolean hasNext, List<Receipt> observations) {}
+}

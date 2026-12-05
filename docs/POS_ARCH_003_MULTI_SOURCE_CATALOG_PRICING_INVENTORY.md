@@ -127,3 +127,13 @@ Do not turn on payment or production-priced sale based on B0-B3 alone. Source po
 **Deferred dependencies:** backend [#159](https://github.com/kemallaydn/fac-pos-backend/issues/159), [#161](https://github.com/kemallaydn/fac-pos-backend/issues/161) and mobile LEG device/checkout issues remain open for external provider, product/unit, money and hardware acceptance.
 
 **Current release status:** INTERNAL price and inventory CRUD/transactions not implemented; PMS external adapter identity-only and default-off; HYBRID resolver not implemented; price/stock/PSP/fiscal/device acceptance NOT RUN. This ADR **does not alter runtime behavior or create approval**.
+
+
+## B1.10 partial source checkpoint (2026-12-05): proposed store stock counts
+
+This is a **non-authoritative infrastructure slice**, not B1 inventory completion:
+
+- A new V47 additive PostgreSQL table stores explicit integer count atoms for a store, an active internal product, and an explicitly operator-proposed unit definition. Each count is a distinct historical `PROPOSED_UNVERIFIED` observation, with tenant/store/product/unit/member FKs and quantity bounds.
+- `InternalStockCountProposalService` is separately **default OFF** behind `fac.pos.inventory.stock-count-proposal-enabled=true`. Even when enabled in tests, it exposes no HTTP API, sale quantity, aggregate balance, adjustment, stock reservation or inventory source policy. `MANAGE_CATALOG` authorization, exact store-scoped read/list and same-transaction audit apply.
+- JUnit and PostgreSQL Testcontainers cover forbidden roles, cross-tenant/store access, invalid quantities, foreign product/unit FK rejection and append-only service behavior. Check the implementing PR's **exact-head CI** before treating tests as green.
+- No unit is approved by referencing a `PROPOSED_UNVERIFIED` unit candidate. Physical count reconciliation, verified measurement, approved inventory balances, reservations and real source routing remain entirely **OPEN** under backend #178 and mobile #327.
