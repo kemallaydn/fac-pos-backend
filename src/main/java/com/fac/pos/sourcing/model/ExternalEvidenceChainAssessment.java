@@ -24,6 +24,7 @@ public final class ExternalEvidenceChainAssessment {
         ARTIFACT_ORIGIN_REJECTED,
         ARTIFACT_UNREADABLE,
         DIGEST_REJECTED,
+        ARTIFACT_LENGTH_REJECTED,
         SIGNATURE_REJECTED,
         CONSISTENT_BUT_PROVIDER_UNVERIFIED
     }
@@ -73,10 +74,13 @@ public final class ExternalEvidenceChainAssessment {
                 }
                 return denied(Outcome.ARTIFACT_ORIGIN_REJECTED);
             }
-            var digest = ExternalEvidenceDigestAssessment.compare(
-                artifact.bytes(), submission.getDeclaredSha256());
+            var digest = ExternalEvidenceDigestAssessment.compareExactLength(
+                artifact.bytes(), submission.getDeclaredSha256(), manifest.contentLength());
             if (digest == ExternalEvidenceDigestAssessment.Outcome.READ_FAILED) {
                 return denied(Outcome.ARTIFACT_UNREADABLE);
+            }
+            if (digest == ExternalEvidenceDigestAssessment.Outcome.LENGTH_MISMATCH) {
+                return denied(Outcome.ARTIFACT_LENGTH_REJECTED);
             }
             if (digest != ExternalEvidenceDigestAssessment.Outcome.CONTENT_HASH_MATCHED_UNATTESTED) {
                 return denied(Outcome.DIGEST_REJECTED);
