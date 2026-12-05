@@ -6,7 +6,6 @@ import com.fac.pos.sourcing.entity.SourcePolicyProposal.SourceType;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.EnumSet;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -88,33 +87,37 @@ public final class ExternalStagingFixtureReadiness {
         }
 
         Set<Scenario> required = EnumSet.allOf(Scenario.class);
-        Set<Scenario> seen = EnumSet.noneOf(Scenario.class);
+        Set<Scenario> observed = EnumSet.noneOf(Scenario.class);
+        Set<Scenario> covered = EnumSet.noneOf(Scenario.class);
         Set<Finding> findings = EnumSet.noneOf(Finding.class);
         Instant now = clock.instant();
 
         for (FixtureClaim claim : claims) {
             if (claim == null) throw new IllegalArgumentException("Null fixture claim");
-            if (!seen.add(claim.scenario())) findings.add(Finding.DUPLICATE_SCENARIO);
-            if (!claim.merchantId().equals(proposal.getMerchantId())
-                    || !claim.storeId().equals(proposal.getStoreId())
-                    || !claim.proposalId().equals(proposal.getId())
-                    || claim.proposalVersion() != proposal.getProposedVersion()
-                    || claim.capability() != proposal.getCapability()
-                    || !Objects.equals(claim.providerKey(), proposal.getProviderKey())) {
-                findings.add(Finding.FOREIGN_SCOPE);
-            }
-            if (!requiredContractVersion.equals(claim.contractVersion())) {
-                findings.add(Finding.INVALID_CONTRACT_VERSION);
-            }
-            if (claim.observedAt().isAfter(now) || !claim.expiresAt().isAfter(now)
-                    || !claim.expiresAt().isAfter(claim.observedAt())) {
-                findings.add(Finding.EXPIRED_OR_FUTURE_OBSERVATION);
-            }
-            if (claim.claim() != Claim.SUBMITTED_UNVERIFIED) {
-                findings.add(Finding.UNVERIFIED_OR_FAILED_RESULT);
+            if (!observed.add(claim.scenario())) findings.add(Finding.DUPLICATE_SCENARIO);
+            boolean validScope = claim.merchantId().equals(proposal.getMerchantId())
+                    && claim.storeId().equals(proposal.getStoreId())
+                    && claim.proposalId().equals(proposal.getId())
+                    && claim.proposalVersion() == proposal.getProposedVersion()
+                    && claim.capability() == proposal.getCapability()
+                    && Objects.equals(claim.providerKey(), proposal.getProviderKey());
+            boolean validContract = requiredContractVersion.equals(claim.contractVersion());
+            boolean validWindow = !claim.observedAt().isAfter(now)
+                    && claim.expiresAt().isAfter(now)
+                    && claim.expiresAt().isAfter(claim.observedAt());
+            boolean proposedOnly = claim.claim() == Claim.SUBMITTED_UNVERIFIED;
+            if (!validScope) findings.add(Finding.FOREIGN_SCOPE);
+            if (!validContract) findings.add(Finding.INVALID_CONTRACT_VERSION);
+            if (!validWindow) findings.add(Finding.EXPIRED_OR_FUTURE_OBSERVATION);
+            if (!proposedOnly) findings.add(Finding.UNVERIFIED_OR_FAILED_RESULT);
+            // Only a strictly scoped, fresh, syntactically valid submitted
+            // claim contributes to PROVISIONAL checklist coverage.
+            // It is still not an authenticated ERP response or acceptance.
+            if (validScope && validContract && validWindow && proposedOnly) {
+                covered.add(claim.scenario());
             }
         }
-        required.removeAll(seen);
+        required.removeAll(covered);
         if (!required.isEmpty()) findings.add(Finding.MISSING_REQUIRED_SCENARIOS);
         // Even all submitted claims, without an independently authenticated
         // staging provider and signer, do NOT produce an admissible verdict.
