@@ -17,3 +17,11 @@ V50 immutable **UNVERIFIED_REVIEW_CLAIM** records with exact merchant/store/capa
 - Unit and real PostgreSQL16 tests for dual control, revision race/replay/staleness, tenant store, candidate mismatch, reference validation and audit.
 - Update production max Flyway version to V50 and check default-OFF service and no runtime INSERT/UPDATE on new tables.
 - CI: local NOT RUN; exact-head Java25 and PostgreSQL16 Testcontainers SUCCESS before merge. Provider/device staging NOT RUN. If blocked, leave PR OPEN and documented.
+
+## IMPLEMENTATION CHECKPOINT | PAUSED_CI
+
+- V50 migration adds composite V49 candidate+revision FK, isolated review-only CAS heads and append-only review claims; raw-SQL self-review and UPDATE/DELETE blocked by trigger.
+- Added immutable JPA claim, exact-scope repository, JDBC atomic review-only CAS repository, separate default-OFF owner-only service with independent actor check, same-tx audit and **always NOT_APPROVED** receipt.
+- Added unit and PostgreSQL16 Testcontainers integration regressions for stale CAS, dual control, FK/version/scope, SQL mutation rejection and audit.
+- Production flag hard OFF, runtime no new INSERT/UPDATE, migration boundary V50 assertions; architecture and project status checkpoint updated.
+- Local tests NOT RUN; exact PR HEAD Java25/PostgreSQL16 CI gate pending. No live source approvals, quote, stock, PSP/TMS, fiscal or provider/device acceptance. #178/#327 OPEN.
