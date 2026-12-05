@@ -100,7 +100,11 @@ class OpenApiV1ContractTest {
         assertEquals("fac.pos.catalog.internal-master-enabled",
             listing.get("x-fac-feature-flag"));
         assertTrue(map(listing.get("responses")).containsKey("200"));
-        assertEquals(4, ((java.util.List<?>) listing.get("parameters")).size());
+        assertEquals(5, ((java.util.List<?>) listing.get("parameters")).size());
+        assertTrue(((java.util.List<?>) listing.get("parameters")).stream()
+            .map(OpenApiV1ContractTest::map)
+            .anyMatch(parameter -> "query".equals(parameter.get("name"))
+                && Boolean.FALSE.equals(parameter.get("required"))));
         var registration = map(map(paths.get("/api/v1/internal-catalog/products")).get("post"));
         assertEquals("fac.pos.catalog.internal-master-enabled",
             registration.get("x-fac-feature-flag"));
