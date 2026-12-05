@@ -88,6 +88,40 @@ class InternalCatalogMasterIntegrationTest {
                 UUID.randomUUID(), m2, product.getId(), "00000456", Instant.now())));
     }
 
+
+    @Test
+    void literalSearchNeverLeaksCrossMerchantOrDisabledProducts() {
+        UUID m1 = merchant();
+        UUID m2 = merchant();
+        var matching = products.saveAndFlush(new InternalCatalogProduct(
+            UUID.randomUUID(), m1, "SKU-ALPHA", "Fresh apple", Instant.now()));
+        var otherMerchant = products.saveAndFlush(new InternalCatalogProduct(
+            UUID.randomUUID(), m2, "SKU-ALPHA", "Fresh apple", Instant.now()));
+        var disabled = products.saveAndFlush(new InternalCatalogProduct(
+            UUID.randomUUID(), m1, "SKU-DISABLED", "Fresh apple", Instant.now()));
+        disabled.disable(Instant.now());
+        products.saveAndFlush(disabled);
+        barcodes.saveAndFlush(new InternalCatalogBarcode(
+            UUID.randomUUID(), m1, matching.getId(), "00000123", Instant.now()));
+        barcodes.saveAndFlush(new InternalCatalogBarcode(
+            UUID.randomUUID(), m2, otherMerchant.getId(), "00000999", Instant.now()));
+        var paging = org.springframework.data.domain.PageRequest.of(0, 20,
+            org.springframework.data.domain.Sort.by("createdAt", "id"));
+        var byDescription = products.searchActiveMerchantIdentity(m1, "apple", paging);
+        assertEquals(1, byDescription.getContent().size());
+        assertEquals(matching.getId(), byDescription.getContent().get(0).getId());
+        var bySku = products.searchActiveMerchantIdentity(m1, "alpha", paging);
+        assertEquals(1, bySku.getContent().size());
+        assertEquals(matching.getId(), bySku.getContent().get(0).getId());
+        var byExactBarcode = products.searchActiveMerchantIdentity(m1, "00000123", paging);
+        assertEquals(1, byExactBarcode.getContent().size());
+        assertEquals(matching.getId(), byExactBarcode.getContent().get(0).getId());
+        assertTrue(products.searchActiveMerchantIdentity(m1, "123", paging)
+            .getContent().isEmpty());
+        assertTrue(products.searchActiveMerchantIdentity(m1, "00000999", paging)
+            .getContent().isEmpty());
+    }
+
     @Test
     void databaseRejectsInvalidBarcodeCharacters() {
         UUID m = merchant();
