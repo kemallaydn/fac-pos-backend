@@ -16,6 +16,9 @@ spring:
 
 fac:
   pos:
+    inventory:
+      # Never activate unverified physical-count drafts in production.
+      stock-count-proposal-enabled: false
     catalog:
       # Merchant unit proposals are NOT admitted into production.
       internal-unit-proposal-enabled: false
