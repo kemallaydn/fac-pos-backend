@@ -25,6 +25,8 @@ fac:
       policy-review-claim-enabled: false
       # Never admit unverified source observations as provider readiness.
       outage-assessment-enabled: false
+      # No unverified external evidence intake admitted in production.
+      external-evidence-intake-enabled: false
     inventory:
       # Never activate unverified physical-count drafts in production.
       stock-count-proposal-enabled: false

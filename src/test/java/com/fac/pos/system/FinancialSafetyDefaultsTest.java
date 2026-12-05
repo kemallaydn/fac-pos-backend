@@ -23,6 +23,7 @@ class FinancialSafetyDefaultsTest {
         "fac.pos.sources.policy-readiness-enabled",
         "fac.pos.sources.policy-review-claim-enabled",
         "fac.pos.sources.outage-assessment-enabled",
+        "fac.pos.sources.external-evidence-intake-enabled",
         "fac.pos.security.evidence-db-role-preflight-enabled",
         "fac.pos.sales.reservation-enabled",
         "fac.pos.sales.reconciliation-enabled",
