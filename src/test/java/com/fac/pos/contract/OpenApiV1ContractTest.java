@@ -220,7 +220,8 @@ class OpenApiV1ContractTest {
         assertNotNull(adminCatalogRoot);
         assertNotNull(adminCatalogCreate);
         GetMapping adminCatalogList = InternalCatalogAdminController.class.getMethod(
-            "list", Authentication.class, UUID.class, UUID.class, int.class, int.class)
+            "list", Authentication.class, UUID.class, UUID.class, int.class, int.class,
+            String.class)
             .getAnnotation(GetMapping.class);
         assertNotNull(adminCatalogList);
         RequestMapping mutationRoot = InternalCatalogMutationController.class
