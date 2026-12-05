@@ -16,3 +16,12 @@ A default-OFF, store-scoped **PROPOSED_UNVERIFIED** physical-count observation l
 - Files planned: V47 migration, JPA entity and repository, service and unit/integration tests; this session record.
 - CI: local tests NOT RUN; require exact PR head Java25/PostgreSQL Testcontainers SUCCESS before squash. Physical device, legal units and provider/staging gates NOT RUN.
 - Next: implement entity/service and tests, inspect PR diff, verify exact-head CI before merge.
+
+## IN_PROGRESS | Source checkpoint
+
+- V47 PostgreSQL migration and store-scoped FK/index constraints committed.
+- New immutable JPA proposal entity and store-filtered repository added.
+- Default-OFF admin-only proposal/read/list application service, with per-row scope validation and audit.
+- Mockito unit tests and PostgreSQL Testcontainers integration tests for tenant/store, FK, quantity bounds and audit.
+- Canonical POS-ARCH-003 architecture note updated; no provider SDK, HTTP endpoint or sale/stock authority.
+- Local Maven/PostgreSQL tests NOT RUN. PR exact-head CI still required before squash. Backend epic #178 OPEN.
