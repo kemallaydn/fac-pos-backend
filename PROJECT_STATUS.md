@@ -1,3 +1,9 @@
+## POS-ARCH-003 B3.4a | Unverified candidate outage/HOLD diagnostic (2026-12-05)
+
+- Partial backend #178/mobile #327: pure `SourceCandidateFailureAssessment` contract encodes provider-not-configured, TLS/auth rejection, timeout, rate limiting, transport UNKNOWN, invalid/stale/cross-scope data and unverified response for all V49 candidate capabilities. Explicit UNKNOWN, HOLD and SOURCE_UNAVAILABLE; no fallback, payable quote, stock reservation/commit, payment or automatic command replay can ever be authorized.
+- Separate default-OFF and production hard-OFF `SourceCandidateOutageAssessmentService` accepts only an OWNER with `MANAGE_CATALOG`, reads one exact merchant/store V49 `PROPOSED_UNVERIFIED` candidate and maps an *untrusted* observation into a fail-closed diagnostic. No runtime resolver, provider HTTP/SDK, price/stock integration, approval, certified evidence or endpoint. Existing V49/V50 migrations unchanged.
+- Added exhaustive 80-state pure-matrix checks, Mockito scope/role tests and PostgreSQL16 Testcontainers tenant/store/audit-no-write regressions, YAML default-off and production bean-absence tests. Local tests NOT RUN; require exact-head Java25 and complete PostgreSQL16 CI green. B3/B4 and hardware/PSP/TMS/fiscal acceptance gates remain OPEN.
+
 ## POS-ARCH-003 B3.3 | Review-only claim CAS, NOT source approval (2026-12-05)
 
 - Partial backend #178/mobile #327. V50 records immutable store/capability/source-proposal **UNVERIFIED_REVIEW_CLAIM** records tied by composite tenant/store/capability/proposal/version FK to V49; a separate PostgreSQL review-revision head provides atomic expected-version compare-and-swap and replay rejection. Claims have a strictly formatted external case *tracking ID* only, not independently verified evidence.

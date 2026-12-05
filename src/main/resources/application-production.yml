@@ -23,6 +23,8 @@ fac:
       policy-readiness-enabled: false
       # Never admit unverified source review claims in production.
       policy-review-claim-enabled: false
+      # Never admit unverified source observations as provider readiness.
+      outage-assessment-enabled: false
     inventory:
       # Never activate unverified physical-count drafts in production.
       stock-count-proposal-enabled: false

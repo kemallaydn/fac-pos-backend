@@ -203,6 +203,10 @@ class ProductionMigrationBoundaryIntegrationTest {
             """, Integer.class));
         assertEquals(Boolean.FALSE, environment.getProperty(
             "fac.pos.sources.policy-review-claim-enabled", Boolean.class));
+        assertEquals(Boolean.FALSE, environment.getProperty(
+            "fac.pos.sources.outage-assessment-enabled", Boolean.class));
+        assertTrue(context.getBeansOfType(
+            com.fac.pos.sourcing.service.SourceCandidateOutageAssessmentService.class).isEmpty());
         assertTrue(context.getBeansOfType(
             com.fac.pos.sourcing.service.SourcePolicyReviewClaimService.class).isEmpty());
         assertEquals(Boolean.FALSE, jdbc.queryForObject(
