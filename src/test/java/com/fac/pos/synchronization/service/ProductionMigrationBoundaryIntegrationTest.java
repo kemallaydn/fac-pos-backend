@@ -205,13 +205,18 @@ class ProductionMigrationBoundaryIntegrationTest {
             "fac.pos.sources.policy-review-claim-enabled", Boolean.class));
         assertTrue(context.getBeansOfType(
             com.fac.pos.sourcing.service.SourcePolicyReviewClaimService.class).isEmpty());
-        for (String table : new String[]{
-                "pos_source_policy_review_revisions", "pos_source_policy_review_claims"}) {
-            assertEquals(Boolean.FALSE, jdbc.queryForObject(
-                "SELECT has_table_privilege(?, 'INSERT')", Boolean.class, table));
-            assertEquals(Boolean.FALSE, jdbc.queryForObject(
-                "SELECT has_table_privilege(?, 'UPDATE')", Boolean.class, table));
-        }
+        assertEquals(Boolean.FALSE, jdbc.queryForObject(
+            "SELECT has_table_privilege('pos_source_policy_review_revisions', 'INSERT')",
+            Boolean.class));
+        assertEquals(Boolean.FALSE, jdbc.queryForObject(
+            "SELECT has_table_privilege('pos_source_policy_review_revisions', 'UPDATE')",
+            Boolean.class));
+        assertEquals(Boolean.FALSE, jdbc.queryForObject(
+            "SELECT has_table_privilege('pos_source_policy_review_claims', 'INSERT')",
+            Boolean.class));
+        assertEquals(Boolean.FALSE, jdbc.queryForObject(
+            "SELECT has_table_privilege('pos_source_policy_review_claims', 'UPDATE')",
+            Boolean.class));
         assertEquals(2, jdbc.queryForObject("""
             SELECT count(*) FROM pg_trigger
             WHERE tgrelid='pos_source_policy_review_claims'::regclass
