@@ -1,3 +1,9 @@
+## POS-ARCH-003 B3.2 | Fail-closed source policy proposal diagnostics (2026-12-05)
+
+- Backend epic #178 / mobile #327 partial: separate default-OFF `SourcePolicyReadinessService` evaluates one **unverified** V49 proposal via verified OWNER/MANAGE_CATALOG and exact merchant/store/capability bounded 250-row repeatable-read snapshot. Half-open time-window overlap, newer/duplicate proposal revision, future/expired window, external provider readiness unverified and incomplete snapshot are explicitly diagnosed.
+- Verdict is **always NOT_APPROVED_NOT_ACTIVATABLE**. Readiness diagnostics are never approved source policy, provider certification, money/stock authority, route selection, automatic fallback or release gate. No HTTP endpoint or Flyway migration; V49 schema unchanged.
+- Added unit + PostgreSQL16 integration tests and production hard-OFF/service-bean absence assertion. Local tests NOT RUN. Require exact PR-head Java25 and full PostgreSQL CI SUCCESS before squash. B3 policy admission, CAS, approved provider readiness, inventory, quote, PSP/TMS/fiscal remain OPEN.
+
 ## POS-ARCH-003 B3.1 | Store capability source policy proposals (2026-12-05)
 
 - Partial [backend epic #178](https://github.com/kemallaydn/fac-pos-backend/issues/178), mobile #327. V49 records **immutable PROPOSED_UNVERIFIED** source candidates with exact merchant/store/capability/revision, effective interval, operator identity and INTERNAL or EXTERNAL provider-key syntax. PostgreSQL enforces tenant/store/member FKs, unique revision, date/source/version constraints. HYBRID is per-capability ownership, not a third source writer.
