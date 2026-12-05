@@ -1,0 +1,18 @@
+# FAC POS | Remove earlier external ERP/source B3 code
+Date: 2026-12-05 UTC | State: STARTED | GitHub connector
+Backend baseline main: 2925cef9ffad0020d8519e0bdc887686df406580
+Mobile main: d39ecaa2237d8aa92550a54e3e55f35bd533886f
+Branch: revert/pos-external-source-b3-20261205
+User explicitly rejected ERP work from accidentally pasted conversation and requested that no ERP development remain.
+PR #235 merged, restoring pre-#230 source. Remaining external source experimental work: backend #224-229.
+
+## Scope
+- Remove remaining B3 source proposal/review/outage/external evidence runtime Java, tests and six feature flags.
+- Preserve unrelated internal POS catalog, stock count, pricing, sales and payments, existing optional PMS connector unless independently confirmed irrelevant to POS.
+- Never delete/rewrite applied Flyway V49/V50/V51: historical schema is required for Flyway checksum and deployed database upgrades; keep as inert historical tables with no application writers. Runtime production DB remains read-only.
+- Remove B3 bean/flag assertions from migration test while preserving DB role and immutability safety assertions.
+- Record historical ADR correction without rewriting unrelated product decisions.
+- Exact-head Java25/PostgreSQL16 tests required before merge; no force push.
+
+## START
+No cleanup commits yet. Real source/payment/provider feature admission remains off.
