@@ -17,3 +17,7 @@ No Spring bean, HTTP endpoint, database migration, real artifact storage, KMS, k
 5. Full Java25/PostgreSQL16 CI for this PR and later genuine provider/device/fiscal acceptance.
 
 Tests: `ExternalEvidenceChainAssessmentTest` covers successful consistency-but-unverified chain, wrong custody scope without storage read, correct metadata with changed bytes, foreign artifact origin without read, missing/unreadable/oversized streams and bad signatures/key candidates. Local Java/Maven/Docker tests NOT RUN through GitHub connector.
+
+## B3.8 exact-length hardening
+
+The joined assessor now hashes the actual stream **and** compares its measured length with the candidate custody manifest's declared content length. A valid SHA-256 signature chain with a forged length is rejected as `ARTIFACT_LENGTH_REJECTED`, not classified as consistent. The preexisting digest comparison API is retained for compatibility; the joined flow uses `compareExactLength`. The original B3.6 service maps unexpected length mismatch to a conservative digest denial.
