@@ -108,7 +108,7 @@ class ProductionMigrationBoundaryIntegrationTest {
         // V35 review decisions, V36 catalog, V37 unapproved price DRAFTs
         // and V38 unapproved review proposals. Only migrator applies schema.
         // The separate migrator applies all versions, never app credentials.
-        assertEquals(49, jdbc.queryForObject("""
+        assertEquals(50, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
             """, Integer.class));
@@ -190,6 +190,35 @@ class ProductionMigrationBoundaryIntegrationTest {
         assertEquals(Boolean.FALSE, jdbc.queryForObject(
             "SELECT has_table_privilege('pos_source_policy_proposals', 'UPDATE')",
             Boolean.class));
+        // V50 review claims are immutable, unverified and never active sources.
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM information_schema.tables
+            WHERE table_schema=current_schema()
+              AND table_name='pos_source_policy_review_revisions'
+            """, Integer.class));
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM information_schema.tables
+            WHERE table_schema=current_schema()
+              AND table_name='pos_source_policy_review_claims'
+            """, Integer.class));
+        assertEquals(Boolean.FALSE, environment.getProperty(
+            "fac.pos.sources.policy-review-claim-enabled", Boolean.class));
+        assertTrue(context.getBeansOfType(
+            com.fac.pos.sourcing.service.SourcePolicyReviewClaimService.class).isEmpty());
+        for (String table : new String[]{
+                "pos_source_policy_review_revisions", "pos_source_policy_review_claims"}) {
+            assertEquals(Boolean.FALSE, jdbc.queryForObject(
+                "SELECT has_table_privilege(?, 'INSERT')", Boolean.class, table));
+            assertEquals(Boolean.FALSE, jdbc.queryForObject(
+                "SELECT has_table_privilege(?, 'UPDATE')", Boolean.class, table));
+        }
+        assertEquals(2, jdbc.queryForObject("""
+            SELECT count(*) FROM pg_trigger
+            WHERE tgrelid='pos_source_policy_review_claims'::regclass
+              AND NOT tgisinternal
+              AND tgname IN ('trg_source_policy_review_claim_insert_guard',
+                             'trg_source_policy_review_claim_immutable')
+            """, Integer.class));
         // V46 closes direct-SQL non-reduced-ratio insertion; existing rows validated.
         assertEquals(1, jdbc.queryForObject("""
             SELECT count(*) FROM pg_constraint
