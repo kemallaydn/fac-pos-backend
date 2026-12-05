@@ -17,3 +17,11 @@ PR #224 squash-merged to main; backend main CI run #47523038585 completed SUCCES
 - Unit and PostgreSQL16 integration regression, config production hard-OFF and production service-bean absence checks; no new migration because V49 remains unchanged.
 - No HTTP route, provider SDK, active source switch, financial quote, inventory balance, reservation, PSP/TMS/fiscal or staging authorization. No device validation.
 - Local Java25/PostgreSQL tests NOT RUN. Require exact-head CI SUCCESS before merge; add PR/issue checkpoint at end.
+
+## Implementation checkpoint | PAUSED_CI
+
+- New default-OFF `SourcePolicyReadinessService`: OWNER-only exact merchant/store candidate diagnostic, bounded <=250 repeatable-read history, explicit incomplete snapshot finding, strict wrong-scope row rejection and all results permanently NOT_APPROVED_NOT_ACTIVATABLE.
+- Independent diagnostics for interval overlaps, future/expired window, newer/duplicate proposed revision and EXTERNAL provider readiness not independently verified.
+- Mockito fixed-clock tests and PostgreSQL Testcontainers integration tests for overlap vs touching boundaries, roles, cross-store/merchant records and invalid repository data.
+- No migration; V49 schema stays unchanged. Added default-OFF application property and hard-OFF production override with production test assertion for bean absence. Status and canonical ADR updated.
+- Local Java25/Postgres16 NOT RUN. Exact PR-head CI required, no activation, release or provider/device acceptance. Parent issues #178 and #327 OPEN.
