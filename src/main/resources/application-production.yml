@@ -16,6 +16,9 @@ spring:
 
 fac:
   pos:
+    sources:
+      # Explicitly forbid source-policy proposals in production.
+      policy-proposal-enabled: false
     inventory:
       # Never activate unverified physical-count drafts in production.
       stock-count-proposal-enabled: false

@@ -108,7 +108,7 @@ class ProductionMigrationBoundaryIntegrationTest {
         // V35 review decisions, V36 catalog, V37 unapproved price DRAFTs
         // and V38 unapproved review proposals. Only migrator applies schema.
         // The separate migrator applies all versions, never app credentials.
-        assertEquals(48, jdbc.queryForObject("""
+        assertEquals(49, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
             """, Integer.class));
@@ -169,6 +169,22 @@ class ProductionMigrationBoundaryIntegrationTest {
             Boolean.class));
         assertEquals(Boolean.FALSE, jdbc.queryForObject(
             "SELECT has_table_privilege('pos_internal_product_category_proposals', 'INSERT')",
+            Boolean.class));
+        // V49 candidates are never admitted to production policy routing.
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM information_schema.tables
+            WHERE table_schema = current_schema()
+              AND table_name = 'pos_source_policy_proposals'
+            """, Integer.class));
+        assertEquals(Boolean.FALSE, environment.getProperty(
+            "fac.pos.sources.policy-proposal-enabled", Boolean.class));
+        assertTrue(context.getBeansOfType(
+            com.fac.pos.sourcing.service.SourcePolicyProposalService.class).isEmpty());
+        assertEquals(Boolean.FALSE, jdbc.queryForObject(
+            "SELECT has_table_privilege('pos_source_policy_proposals', 'INSERT')",
+            Boolean.class));
+        assertEquals(Boolean.FALSE, jdbc.queryForObject(
+            "SELECT has_table_privilege('pos_source_policy_proposals', 'UPDATE')",
             Boolean.class));
         // V46 closes direct-SQL non-reduced-ratio insertion; existing rows validated.
         assertEquals(1, jdbc.queryForObject("""

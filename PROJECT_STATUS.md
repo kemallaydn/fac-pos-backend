@@ -1,3 +1,9 @@
+## POS-ARCH-003 B3.1 | Store capability source policy proposals (2026-12-05)
+
+- Partial [backend epic #178](https://github.com/kemallaydn/fac-pos-backend/issues/178), mobile #327. V49 records **immutable PROPOSED_UNVERIFIED** source candidates with exact merchant/store/capability/revision, effective interval, operator identity and INTERNAL or EXTERNAL provider-key syntax. PostgreSQL enforces tenant/store/member FKs, unique revision, date/source/version constraints. HYBRID is per-capability ownership, not a third source writer.
+- `SourcePolicyProposalService` is separately default-OFF and production hard-OFF. Only an authenticated OWNER (after MANAGE_CATALOG authorization) can propose/read/list bounded store-specific history; transactional audit on creation. No endpoint, active policy resolver, price/stock switch, fallback, external credentials, quote, payment or fiscal authority.
+- Mockito and PostgreSQL 16 tests cover OWNER/MANAGER/CASHIER boundaries, store+tenant isolation, malformed provider strings, INTERNAL provider exclusion, duplicate version, invalid intervals and database constraints. Production migration boundary now expects V49 and denies runtime INSERT/UPDATE. Local tests NOT RUN; exact-head Java25/PostgreSQL CI required. Backend B3 still OPEN until approval, CAS/switch, readiness and fallback invariants are proven.
+
 ## POS-ARCH-003 B1.11 | Merchant product category proposals (2026-12-05)
 
 - Partial backend epic [#178](https://github.com/kemallaydn/fac-pos-backend/issues/178). Additive Flyway V48 introduces merchant-scoped category proposals and product/category association proposals, with composite merchant FKs, exact unique codes/pairs, store/actor provenance, `PROPOSED_UNVERIFIED` constraints and bounded history indexes. No live taxonomy authority or sale routing.
