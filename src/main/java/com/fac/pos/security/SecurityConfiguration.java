@@ -38,6 +38,8 @@ public class SecurityConfiguration {
                 .requestMatchers(HttpMethod.POST, "/api/v1/financial-actions/pending/*/reject", "/api/v1/sale-recovery/review-requests/*/submit").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/v1/auth/me", "/api/v1/auth/context",
                     "/api/v1/catalog/items/lookup", "/api/v1/internal-catalog/products",
+                    "/api/v1/internal-category-proposals",
+                    "/api/v1/internal-category-proposals/products/*",
                     "/api/v1/internal-catalog/products/*", "/api/v1/internal-price-drafts",
                     "/api/v1/internal-price-drafts/*",
                     "/api/v1/internal-price-reviews/*/readiness",
