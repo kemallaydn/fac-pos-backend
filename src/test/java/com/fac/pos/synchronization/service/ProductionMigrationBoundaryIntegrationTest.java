@@ -239,6 +239,14 @@ class ProductionMigrationBoundaryIntegrationTest {
         assertTrue(context.getBeansOfType(
             com.fac.pos.sourcing.service.ExternalProviderEvidenceSubmissionService.class)
             .isEmpty());
+        // B3.6 has no production artifact port and cannot assess or attest bytes.
+        assertEquals(Boolean.FALSE, environment.getProperty(
+            "fac.pos.sources.external-artifact-digest-assessment-enabled", Boolean.class));
+        assertTrue(context.getBeansOfType(
+            com.fac.pos.sourcing.service.ExternalEvidenceArtifactAssessmentService.class)
+            .isEmpty());
+        assertTrue(context.getBeansOfType(
+            com.fac.pos.sourcing.port.ExternalEvidenceArtifactPort.class).isEmpty());
         assertEquals(Boolean.FALSE, jdbc.queryForObject(
             "SELECT has_table_privilege('pos_external_provider_evidence_submissions', 'INSERT')",
             Boolean.class));
