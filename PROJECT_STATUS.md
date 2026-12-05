@@ -1,3 +1,9 @@
+## POS-ARCH-003 B3.7a | EXTERNAL detached-signature candidate, source-only (2026-12-05)
+
+- Partial backend epic #178 and mobile #327: new `SignedExternalEvidenceEnvelope` and `ExternalEvidenceSignatureAssessment` bind every V51 declared artifact field and exact V49 EXTERNAL candidate scope to deterministic Ed25519 signed bytes. Independent (server pre-provisioned) merchant/provider/capability candidate key policy enforces validity and revocation; unknown, duplicate, wrong scope/version, expired or invalid signatures deny. Separate B3.6 digest matching is a prerequisite; no untrusted caller signature/digest/key may become proof.
+- Even successful Ed25519 verification is **SIGNATURE_VALID_ORIGIN_UNVERIFIED** only, not real ERP issuer identity, artifact custody, contract admission or activation. This is an inert pure Java helper with no bean/HTTP/DB, no trusted key loader, no storage and no source/price/stock/payment side effect. All production switches remain OFF.
+- Regression tests cover domain/time/store/provider/version/key-revocation/tamper/byte digest gating; local Java25/PostgreSQL test NOT RUN and exact-head CI is REQUIRED. Independent issuer validation, trustworthy immutable storage, real signed fixtures and staging contract/security tests remain OPEN. See `docs/POS_ARCH_003_B37A_EXTERNAL_SIGNATURE_CANDIDATE.md`.
+
 ## POS-ARCH-003 B3.6a | Bounded provider artifact byte-digest assessment (2026-12-05)
 
 - Partial backend epic #178/mobile #327: introduces pure streaming `ExternalEvidenceDigestAssessment` to compute SHA-256 on **actual bytes** from a test fixture or future trusted backend artifact port, capped at 1 MiB and returning explicit match-unattested, mismatch, empty, oversized or read-failed. Match means only **CONTENT_HASH_MATCHED_UNATTESTED**, never authentic provider origin/signature/contract readiness.
