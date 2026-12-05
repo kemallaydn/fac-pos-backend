@@ -53,6 +53,8 @@ fac:
       outage-assessment-enabled: ${FAC_POS_SOURCE_OUTAGE_ASSESSMENT_ENABLED:false}
       # B3.5: unverified metadata only; no provider artifact verification.
       external-evidence-intake-enabled: ${FAC_POS_EXTERNAL_EVIDENCE_INTAKE_ENABLED:false}
+      # B3.6: no trusted artifact port exists; fail startup if enabled without one.
+      external-artifact-digest-assessment-enabled: ${FAC_POS_EXTERNAL_ARTIFACT_DIGEST_ASSESSMENT_ENABLED:false}
     inventory:
       # Default OFF: count history is proposed only; no balance or sale authority.
       stock-count-proposal-enabled: ${FAC_POS_INTERNAL_STOCK_COUNT_PROPOSAL_ENABLED:false}
