@@ -15,3 +15,11 @@ Introduce durable, append-only, **PROPOSED_UNVERIFIED** store+capability policy 
 - B3 SourcePolicy code and tables absent; ADR defines capability ownership by store, no silent fallback, policy revision, effective times, explicitly approved source changes.
 - Plan: V49 additive migration, immutable entity and repository, default-OFF owner-only service, unit and PostgreSQL integration tests, production boundary checks and docs. Live routing, external SDK, price, stock, payments and fiscal systems remain strictly unchanged.
 - Local test NOT RUN. Exact-head Java25 + PostgreSQL16 CI SUCCESS required before merge. No migration/deployment to production or device/provider acceptance.
+
+## Implementation checkpoint | PAUSED_CI pending exact PR head
+
+- New V49 `pos_source_policy_proposals` constraints merchant/store/actor, capability, source type/provider key, revision, effective interval and status.
+- New immutable `SourcePolicyProposal`, merchant/store-filtered Spring Data repository and separately default-OFF `SourcePolicyProposalService`. Only OWNER, verified via existing MANAGE_CATALOG authorization, can create/read/list. Audit in same transaction. Existing financial/provider routing untouched.
+- Added Mockito unit and PostgreSQL Testcontainers integration tests for invalid providers/version/times, same-store duplicate revision, cross-tenant/store DML and reads, role denials and audit.
+- Added production OFF override, runtime no INSERT/UPDATE assertions and V49 Flyway boundary check. Updated project status and ADR.
+- Local tests NOT RUN, external credentials/price/stock/device acceptance NOT RUN. Require exact PR-head Java25/PostgreSQL CI before any squash. Remain partial backend #178/mobile #327.
