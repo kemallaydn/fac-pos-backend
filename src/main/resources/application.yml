@@ -49,6 +49,8 @@ fac:
       policy-readiness-enabled: ${FAC_POS_SOURCE_POLICY_READINESS_ENABLED:false}
       # B3.3 independent unverified review tracking: no source approval or switching.
       policy-review-claim-enabled: ${FAC_POS_SOURCE_POLICY_REVIEW_CLAIM_ENABLED:false}
+      # B3.4: read-only unverified outage diagnostic; NEVER active source routing.
+      outage-assessment-enabled: ${FAC_POS_SOURCE_OUTAGE_ASSESSMENT_ENABLED:false}
     inventory:
       # Default OFF: count history is proposed only; no balance or sale authority.
       stock-count-proposal-enabled: ${FAC_POS_INTERNAL_STOCK_COUNT_PROPOSAL_ENABLED:false}
