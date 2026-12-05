@@ -1,0 +1,37 @@
+# FAC POS | Active INTERNAL catalog, price and stock delivery map
+
+**Active scope:** INTERNAL merchant-owned POS capabilities only. **Updated:** 2026-12-05. **Tracking:** [Backend #178](https://github.com/kemallaydn/fac-pos-backend/issues/178), [Mobile #327](https://github.com/kemallaydn/fac-pos-mobile/issues/327).
+
+This document supersedes the **product direction** in [the withdrawn external ERP/HYBRID ADR](POS_ARCH_003_MULTI_SOURCE_CATALOG_PRICING_INVENTORY.md). That old ADR remains in Git history for migration/audit reference, **not as implementation instructions**. In particular, do not implement B3/B4/B5 source routing, ERP crosswalk/providers, HYBRID policy, or optional ERP registration based on the withdrawn ADR. Legacy identity-only PMS read adapters are separate, default-off and require their own verified authority.
+
+## As-shipped source vs live business acceptance
+
+| Capability | Verified source boundaries | What remains missing |
+| --- | --- | --- |
+| Internal product master | Default-OFF `InternalCatalogAdminController`: authorized store-scoped registration and paginated identity-only list, SKU/description/barcodes. `InternalCatalogMutationController`: versioned description edit and soft-disable. | Runtime admission, safe search/filter, verified product/category publication and store deployment |
+| Catalog read | `InternalCatalogMasterService.findByBarcode` enforces `READ_CATALOG`; admin list requires `MANAGE_CATALOG`, authorization before queries. | Owner-approved product browse/lookup UI and merchant/store scope acceptance; no price/stock inferred from a barcode |
+| Category/unit proposals | Historical, default-OFF and `PROPOSED_UNVERIFIED` proposals (including V48 categories and rational unit candidates). | Merchant-approved taxonomy, valid dimensional units, weighted-barcode/scale semantics and production publication |
+| Price drafts | Scoped drafts are **unapproved** and must never become live selling prices or payable quote. | Legal/source-of-truth approval for VAT/currency/minor units/rounding, merchant/store effective price books, published revisions |
+| Store stock count proposals | V47 observational proposal, default OFF; not inventory. | Atomic stock movement ledger, reconciliation, reservations/expiry/reversal, concurrency, audited adjustments |
+| Checkout/sale | Existing pure money/quantity/quote/sale safety primitives are partial scaffolding. Mobile payable amount and payment remain unavailable. | Authenticated and immutable authoritative quote, distinct ordinal lines for same-barcode multiple prices, approved inventory hold, certified PSP/TMS/fiscal and devices |
+
+**Do not delete or edit deployed historical Flyway V49–V51** solely because external-source runtime modules were removed in backend PR #235/#236. Existing checksums/schema upgrades may depend on them; they do not authorize EXTERNAL/HYBRID behavior.
+
+## Implementation order and exact gates
+
+1. **Identity-only browse/search**: extend existing authorized internal list with bounded, stable search of SKU/description/barcode if tests and query/index review support it. Maintain permission checks *before* datastore access, tenant+store scope, `page 0..1000`, `limit 1..50`, no-store caching, stale response/duplicate-barcode protection, and missing/denied/invalid states. Keep feature flag OFF. Coordinate mobile consumer contract and Testcontainers coverage. A paginated admin list must not silently become a public/cashier sale authority.
+2. **Approved category/unit and inventory model**: first define privileged approval and versioning, then atomic store-level ledger, stock hold/cancel and conservative concurrency tests. Never convert proposal counts to sellable stock without explicit reconciliation/authorization.
+3. **Authoritative price/quote**: independently verify issuer and merchant legal rules ([backend #207](https://github.com/kemallaydn/fac-pos-backend/issues/207)); resolve same-barcode split lines ([#159](https://github.com/kemallaydn/fac-pos-backend/issues/159)), legacy priority ([#160](https://github.com/kemallaydn/fac-pos-backend/issues/160)) and weighed conversion ([#161](https://github.com/kemallaydn/fac-pos-backend/issues/161)). Backend sole authority for exact-priced, tax-aware, signed/immutable, expiring quote; mobile displays and never guesses.
+4. **Sale, PSP/TMS, fiscal and hardware**: idempotency and durable audits; UNKNOWN/HOLD never automatically retry a charge. Physical scanner, scale, Android phone/tablet accessibility, printer, terminal pairing and staging evidence are distinct acceptance gates. Production feature flags remain closed without explicit operator/business authorization.
+
+## Code/contracts to inspect before an implementation PR
+
+- `src/main/java/com/fac/pos/catalog/controller/InternalCatalogAdminController.java`
+- `src/main/java/com/fac/pos/catalog/service/InternalCatalogMasterService.java`
+- `src/main/java/com/fac/pos/catalog/repository/InternalCatalogProductRepository.java`
+- `src/main/java/com/fac/pos/catalog/repository/InternalCatalogBarcodeRepository.java`
+- Mobile `src/features/catalog/InternalCatalogListPanel.tsx` and `src/infrastructure/http/PosApiClient.ts`
+- `src/main/resources/application.yml` (default-OFF source of truth)
+- `docs/agent/SESSION_PROTOCOL.md`, `AGENTS.md`, and actual current issue/PR comments
+
+**Acceptance discipline:** Java 25 / Spring Boot 4.1.2 / PostgreSQL 16 Flyway + `ddl-auto=validate`. Every code PR must provide service authorization, negative cases, exact PR HEAD CI, and explicit provider/device/business NOT RUN statuses. A green docs or source-only CI does not establish working checkout.
