@@ -1,3 +1,8 @@
+## POS-ARCH-003 B3.8 | Same-artifact offline external evidence chain (2026-12-05)
+
+- Connected B3.7b candidate immutable custody metadata, B3.6 bounded actual-byte SHA-256 and B3.7a detached Ed25519 candidate signature into one source-only `ExternalEvidenceChainAssessment`, using one exact V49/V51 scoped snapshot and artifact key. Wrong scope blocks storage open, wrong origin closes stream unread, changed bytes/missing storage/signature/key deny. Every result, including `CONSISTENT_BUT_PROVIDER_UNVERIFIED`, remains NOT_APPROVED_NOT_ACTIVATABLE and disables source switching, quote, stock and payment.
+- Pure regression tests added. No real immutable store, approved ERP issuer key, provider staging, Spring service/HTTP, runtime activation, financial operation or mobile change. Local tests NOT RUN; exact-head Java25/PostgreSQL16 CI required. See `docs/POS_ARCH_003_B38_JOINED_EVIDENCE_CHAIN.md`. Backend #178/mobile #327 remain OPEN.
+
 ## POS-ARCH-003 B3.7d | Strict provisional ERP staging fixture coverage (2026-12-05)
 
 - Fixes B3.7c checklist coverage: only exact-tenant/store/candidate/provider/capability, contract-matching, valid-window, SUBMITTED_UNVERIFIED claims count as provisional scenario presence. Wrong-source, failed, stale, future or mismatched metadata still yield findings and cannot falsely mark missing scenarios complete; duplicate entries remain flagged.
