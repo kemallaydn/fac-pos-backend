@@ -168,6 +168,25 @@ class InternalStockCountProposalServiceTest {
             id, merchant, foreignStore, Status.PROPOSED_UNVERIFIED);
     }
 
+    @Test void corruptedRepositoryRowsCannotEscapeTenantOrStoreScope() {
+        allow();
+        UUID id = UUID.randomUUID();
+        var foreignStoreEntry = new InternalStockCountProposal(id, merchant,
+            UUID.randomUUID(), productId, unitId, 10, actor, Instant.now());
+        when(repo.findByIdAndMerchantIdAndStoreIdAndStatus(
+            id, merchant, store, Status.PROPOSED_UNVERIFIED))
+            .thenReturn(Optional.of(foreignStoreEntry));
+        assertThrows(IllegalStateException.class,
+            () -> service.read("owner", merchant, store, id));
+
+        when(repo.findByMerchantIdAndStoreIdAndStatus(
+            eq(merchant), eq(store), eq(Status.PROPOSED_UNVERIFIED), any()))
+            .thenReturn(new SliceImpl<>(List.of(foreignStoreEntry),
+                PageRequest.of(0, 20), false));
+        assertThrows(IllegalStateException.class,
+            () -> service.list("owner", merchant, store, 0, 20));
+    }
+
     @Test void persistedEntityCannotRepresentNegativeUnverifiedCount() {
         assertThrows(IllegalArgumentException.class, () ->
             new InternalStockCountProposal(UUID.randomUUID(), merchant, store,
