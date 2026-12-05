@@ -1,23 +1,8 @@
-## POS-ARCH-003 B3.8 | Same-artifact offline external evidence chain (2026-12-05)
+## 2026-12-05 | User-directed rollback of incorrectly routed ERP evidence work
 
-- Connected B3.7b candidate immutable custody metadata, B3.6 bounded actual-byte SHA-256 and B3.7a detached Ed25519 candidate signature into one source-only `ExternalEvidenceChainAssessment`, using one exact V49/V51 scoped snapshot and artifact key. Wrong scope blocks storage open, wrong origin closes stream unread, changed bytes/missing storage/signature/key deny. Every result, including `CONSISTENT_BUT_PROVIDER_UNVERIFIED`, remains NOT_APPROVED_NOT_ACTIVATABLE and disables source switching, quote, stock and payment.
-- Pure regression tests added. No real immutable store, approved ERP issuer key, provider staging, Spring service/HTTP, runtime activation, financial operation or mobile change. Local tests NOT RUN; exact-head Java25/PostgreSQL16 CI required. See `docs/POS_ARCH_003_B38_JOINED_EVIDENCE_CHAIN.md`. Backend #178/mobile #327 remain OPEN.
-
-## POS-ARCH-003 B3.7d | Strict provisional ERP staging fixture coverage (2026-12-05)
-
-- Fixes B3.7c checklist coverage: only exact-tenant/store/candidate/provider/capability, contract-matching, valid-window, SUBMITTED_UNVERIFIED claims count as provisional scenario presence. Wrong-source, failed, stale, future or mismatched metadata still yield findings and cannot falsely mark missing scenarios complete; duplicate entries remain flagged.
-- Source-only tests added. No actual ERP staging proof, official provider authentication, trusted immutable storage, policy switch or financial permission. Exact-head CI Java25/PostgreSQL16 required; local tests NOT RUN. Backend #178 / mobile #327 remain OPEN.
-
-## POS-ARCH-003 B3.7b | Immutable EXTERNAL artifact custody candidate (2026-12-05)
-
-- Partial source-only backend epic #178/mobile #327: pure `ExternalEvidenceCustodyAssessment` checks candidate storage manifest against exact V49/V51 EXTERNAL scope, backend opaque object UUID and immutable version ID, claimed storage SHA-256 and <=1MiB length, independent ingest actor, timestamps and retention until declared evidence expiry. Unknown, mutable, wrong scope/digest/version and expired records fail closed. Outcome can only be `CUSTODY_METADATA_MATCHED_UNATTESTED`, **never trusted object storage, verified issuer identity, source approval or financial authorization**.
-- No actual immutable object store, S3 adapter, KMS, object lock validation, issuer trust, external staging or HTTP service/API. Tests are source-only and require exact PR-head Java25/PostgreSQL16 CI; local tests NOT RUN. All source/price/stock/payment release switches remain OFF. See `docs/POS_ARCH_003_B37B_IMMUTABLE_ARTIFACT_CUSTODY.md`.
-
-## POS-ARCH-003 B3.7a | EXTERNAL detached-signature candidate, source-only (2026-12-05)
-
-- Partial backend epic #178 and mobile #327: new `SignedExternalEvidenceEnvelope` and `ExternalEvidenceSignatureAssessment` bind every V51 declared artifact field and exact V49 EXTERNAL candidate scope to deterministic Ed25519 signed bytes. Independent (server pre-provisioned) merchant/provider/capability candidate key policy enforces validity and revocation; unknown, duplicate, wrong scope/version, expired or invalid signatures deny. Separate B3.6 digest matching is a prerequisite; no untrusted caller signature/digest/key may become proof.
-- Even successful Ed25519 verification is **SIGNATURE_VALID_ORIGIN_UNVERIFIED** only, not real ERP issuer identity, artifact custody, contract admission or activation. This is an inert pure Java helper with no bean/HTTP/DB, no trusted key loader, no storage and no source/price/stock/payment side effect. All production switches remain OFF.
-- Regression tests cover domain/time/store/provider/version/key-revocation/tamper/byte digest gating; local Java25/PostgreSQL test NOT RUN and exact-head CI is REQUIRED. Independent issuer validation, trustworthy immutable storage, real signed fixtures and staging contract/security tests remain OPEN. See `docs/POS_ARCH_003_B37A_EXTERNAL_SIGNATURE_CANDIDATE.md`.
+- The user clarified that the ERP-related continuation was pasted into the wrong POS conversation. The subsequent assistant-authored backend PRs **#230–#234** (B3.7a–d and B3.8) are being reversed in a traceable rollback PR, without rewriting `main` history.
+- Their newly added source-only external artifact custody, detached signature, ERP staging matrix and joined evidence chain files/docs/tests were removed; the modified B3.6 digest and assessment service were restored to their **pre-#230** state. This rollback does not modify the mobile repository, POS cashier functionality, earlier independent backend work through **#229**, or the existing backend #178 / mobile #327 issue records.
+- No ERP production keys, real object storage or live staging were ever deployed by #230–#234. Source configuration/financial/payment flags are not enabled by this rollback. Java25/PostgreSQL16 CI must pass on the rollback PR exact HEAD before merge.
 
 ## POS-ARCH-003 B3.6a | Bounded provider artifact byte-digest assessment (2026-12-05)
 

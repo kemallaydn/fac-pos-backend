@@ -22,7 +22,6 @@ public final class ExternalEvidenceDigestAssessment {
     public enum Outcome {
         CONTENT_HASH_MATCHED_UNATTESTED,
         DIGEST_MISMATCH,
-        LENGTH_MISMATCH,
         EMPTY_ARTIFACT,
         SIZE_LIMIT_EXCEEDED,
         READ_FAILED
@@ -30,20 +29,6 @@ public final class ExternalEvidenceDigestAssessment {
 
     /** Always closes the stream and returns no content, digest or secret. */
     public static Outcome compare(InputStream bytes, String declaredSha256) {
-        return compareInternal(bytes, declaredSha256, -1);
-    }
-
-    /** Assert actual streamed length matches independently observed storage metadata. */
-    public static Outcome compareExactLength(InputStream bytes, String declaredSha256,
-            long expectedLength) {
-        if (expectedLength <= 0 || expectedLength > MAX_CONTENT_BYTES) {
-            throw new IllegalArgumentException("Invalid storage content length");
-        }
-        return compareInternal(bytes, declaredSha256, expectedLength);
-    }
-
-    private static Outcome compareInternal(InputStream bytes, String declaredSha256,
-            long expectedLength) {
         if (bytes == null || declaredSha256 == null
                 || !declaredSha256.matches("[0-9a-f]{64}")) {
             throw new IllegalArgumentException("Invalid artifact stream or digest declaration");
@@ -73,9 +58,6 @@ public final class ExternalEvidenceDigestAssessment {
             }
             if (total == 0) {
                 return Outcome.EMPTY_ARTIFACT;
-            }
-            if (expectedLength >= 0 && total != expectedLength) {
-                return Outcome.LENGTH_MISMATCH;
             }
             byte[] declared = HexFormat.of().parseHex(declaredSha256);
             return MessageDigest.isEqual(digest.digest(), declared)
