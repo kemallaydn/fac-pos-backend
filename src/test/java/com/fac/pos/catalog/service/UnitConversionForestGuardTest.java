@@ -27,6 +27,32 @@ class UnitConversionForestGuardTest {
             UnitConversionForestGuard.requireNoCycle(a,UUID.randomUUID(),edges));
     }
 
+
+    @Test void refusesDisconnectedPreExistingCycleAndDuplicatePair() {
+        UUID a = UUID.randomUUID(), b = UUID.randomUUID(), c = UUID.randomUUID();
+        UUID unrelatedFrom = UUID.randomUUID(), unrelatedTo = UUID.randomUUID();
+        // A pre-existing three-edge cycle must be rejected even when the new
+        // proposal is in an unrelated component of the merchant snapshot.
+        assertThrows(IllegalArgumentException.class, () ->
+            UnitConversionForestGuard.requireNoCycle(unrelatedFrom, unrelatedTo,
+                List.of(edge(a, b), edge(b, c), edge(c, a))));
+
+        // Duplicate edges are also a two-edge cycle in an undirected forest.
+        assertThrows(IllegalArgumentException.class, () ->
+            UnitConversionForestGuard.requireNoCycle(unrelatedFrom, unrelatedTo,
+                List.of(edge(a, b), edge(a, b))));
+    }
+
+    @Test void acceptsIndependentComponentsAndRejectsPathClosure() {
+        UUID a = UUID.randomUUID(), b = UUID.randomUUID();
+        UUID c = UUID.randomUUID(), d = UUID.randomUUID();
+        var edges = List.of(edge(a, b), edge(c, d));
+        assertDoesNotThrow(() ->
+            UnitConversionForestGuard.requireNoCycle(b, c, edges));
+        assertThrows(IllegalArgumentException.class, () ->
+            UnitConversionForestGuard.requireNoCycle(a, b, edges));
+    }
+
     @Test void rejectsIncompleteOrOversizedGraphSnapshot() {
         UUID a = UUID.randomUUID(), b = UUID.randomUUID();
         assertThrows(IllegalArgumentException.class,
