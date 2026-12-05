@@ -1,5 +1,6 @@
 package com.fac.pos.sourcing.model;
 
+import com.fac.pos.sourcing.entity.ExternalProviderEvidenceSubmission;
 import com.fac.pos.sourcing.entity.ExternalProviderEvidenceSubmission.Kind;
 import com.fac.pos.sourcing.entity.SourcePolicyProposal;
 import com.fac.pos.sourcing.entity.SourcePolicyProposal.Capability;
@@ -53,7 +54,7 @@ public record SignedExternalEvidenceEnvelope(
         }
         try {
             if (Duration.between(observedAt, evidenceExpiresAt)
-                    .compareTo(ExternalProviderEvidenceSubmissionMaxWindow.VALUE) > 0) {
+                    .compareTo(ExternalProviderEvidenceSubmission.MAX_DECLARED_WINDOW) > 0) {
                 throw new IllegalArgumentException("External evidence window exceeds limit");
             }
         } catch (ArithmeticException invalidWindow) {
@@ -95,9 +96,4 @@ public record SignedExternalEvidenceEnvelope(
         }
     }
 
-    private static final class ExternalProviderEvidenceSubmissionMaxWindow {
-        private static final Duration VALUE =
-            com.fac.pos.sourcing.entity.ExternalProviderEvidenceSubmission.MAX_DECLARED_WINDOW;
-        private ExternalProviderEvidenceSubmissionMaxWindow() {}
-    }
 }
