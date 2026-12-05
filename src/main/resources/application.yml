@@ -45,6 +45,8 @@ fac:
     sources:
       # Default OFF: source proposals do not route or authorize transactions.
       policy-proposal-enabled: ${FAC_POS_SOURCE_POLICY_PROPOSAL_ENABLED:false}
+      # Separate default OFF diagnostics; no active routing or approval authority.
+      policy-readiness-enabled: ${FAC_POS_SOURCE_POLICY_READINESS_ENABLED:false}
     inventory:
       # Default OFF: count history is proposed only; no balance or sale authority.
       stock-count-proposal-enabled: ${FAC_POS_INTERNAL_STOCK_COUNT_PROPOSAL_ENABLED:false}
