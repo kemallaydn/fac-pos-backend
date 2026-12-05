@@ -13,3 +13,9 @@ END/PAUSE: PAUSED_CI. Added ExternalEvidenceChainAssessment, source-only test cl
 ## CHECKPOINT | 2026-12-05 UTC
 
 - Found an actual chain gap during review: signed, hashed correct bytes with false manifest contentLength could be misreported as consistent. Added byte-count comparison and regression test; preserved old digest API and exhaustive switch mapping. Prior PR HEAD CI became stale; require fresh exact HEAD CI after this commit. No real provider/storage certification.
+
+## 2026-12-05 CI failure and correction
+
+- Full run #47537391887 on previous head 9718e772fff4015ccc927db4d1f36c713f9a5315 FAILED: 813 tests, 1 failure, no errors/skips. `ExternalEvidenceChainAssessmentTest.sameMetadataButDifferentBytesCannotVerify` supplied a DIFFERENT-LENGTH tampered payload and incorrectly expected `DIGEST_REJECTED`; correct fail-closed result after B3.8 byte-length check was `ARTIFACT_LENGTH_REJECTED`.
+- Corrected this regression to use SAME-LENGTH changed bytes, so it specifically verifies digest mismatch, while `matchingHashButFalseStorageLengthCannotPass` separately tests length mismatch. The security denial behavior was not weakened.
+- Do NOT merge until corrected exact-head Java25 and PostgreSQL16 Testcontainers CI is fully SUCCESS. Real ERP staging, immutable object storage and independently verified issuer trust remain unavailable.
