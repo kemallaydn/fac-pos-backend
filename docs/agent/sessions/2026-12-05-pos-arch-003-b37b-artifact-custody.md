@@ -1,6 +1,6 @@
 # POS-ARCH-003 B3.7b | Immutable external artifact custody candidate checks
 
-Date: 2026-12-05 UTC | State: STARTED | Agent: ChatGPT GitHub connector
+Date: 2026-12-05 UTC | State: PAUSED_CI | Agent: ChatGPT GitHub connector
 Backend main: ed6c80672804100c5a4e4fc1bf6c2054e25742c0
 Mobile main: d39ecaa2237d8aa92550a54e3e55f35bd533886f
 Branch: feat/pos-arch-003-b37b-artifact-custody-20261205
@@ -15,4 +15,6 @@ Issues: backend #178 and mobile #327 OPEN
 - Next: implement model, safety tests and docs, then open PR.
 
 ## CHECKPOINT
-- STARTED only; implementation NOT COMMITTED, CI NOT RUN.
+- Implemented and committed pure ExternalEvidenceCustodyAssessment and regression tests with scope/digest/object immutability/ingester independence/retention checks. Added docs/POS_ARCH_003_B37B_IMMUTABLE_ARTIFACT_CUSTODY.md and PROJECT_STATUS.md. No real storage, trusted issuer or staging validation.
+- Backend PR #230 already MERGED, backend main post-merge #47532400695 was in progress at this session start. B3.7b local tests NOT RUN; exact-head PR CI must finish successfully before merge.
+- END/PAUSE: PAUSED_CI. Next 1) Open PR and check current exact-head verification. 2) Repair compile/tests if failed; merge only success. 3) Build real managed immutable storage and validated ERP staging separately with independent credentials and security approval.
