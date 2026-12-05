@@ -1,3 +1,10 @@
+## 2026-12-05 | User correction: external ERP source B3 is withdrawn
+
+- User rejected external ERP work carried over from the wrong conversation. The prior erroneous #230–#234 code was reverted by #235, and this follow-up cleanup removes the earlier B3.1–B3.6 source-policy proposal/review/outage/external-evidence application module, source-only tests and six `fac.pos.sources` feature flags from #224–#229.
+- Historical V49/V50/V51 Flyway migration SQL remains on disk to preserve schema checksums, upgrade order and databases that may already contain these restricted tables. These historical tables have no application-side B3 writers/readers. A production schema-drop migration was NOT made, to avoid destructive data loss.
+- Existing POS internal catalog/categories, pricing, stock count, sale/payment safety and optional **legacy PMS getItem catalog identity** connector were not part of the B3 rollback. The PMS lookup is not ERP price/stock activation; it remains disabled and separate.
+- POS-ARCH-003 EXTERNAL/HYBRID plan is WITHDRAWN in its ADR and related engineering docs. Backend source removal requires exact-head Java25/PostgreSQL16 CI before merging; no production release is asserted.
+
 ## 2026-12-05 | User-directed rollback of incorrectly routed ERP evidence work
 
 - The user clarified that the ERP-related continuation was pasted into the wrong POS conversation. The subsequent assistant-authored backend PRs **#230–#234** (B3.7a–d and B3.8) are being reversed in a traceable rollback PR, without rewriting `main` history.
