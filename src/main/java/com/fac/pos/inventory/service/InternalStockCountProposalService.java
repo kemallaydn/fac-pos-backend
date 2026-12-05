@@ -80,7 +80,7 @@ public class InternalStockCountProposalService {
         var saved = observations.saveAndFlush(candidate);
         audit.record(merchantId, storeId, null, scope.userId(),
             "INTERNAL_STOCK_COUNT_PROPOSED", saved.getId(), null);
-        return receipt(saved);
+        return receiptScoped(saved, merchantId, storeId);
     }
 
     /** A different store must not read this store's count history. */
@@ -89,9 +89,10 @@ public class InternalStockCountProposalService {
         if (id == null) throw new IllegalArgumentException("Missing count proposal ID");
         authorization.requireStorePermission(
             verifiedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
-        return receipt(observations.findByIdAndMerchantIdAndStoreIdAndStatus(
+        return receiptScoped(observations.findByIdAndMerchantIdAndStoreIdAndStatus(
             id, merchantId, storeId, Status.PROPOSED_UNVERIFIED)
-            .orElseThrow(() -> new NoSuchElementException("Count proposal unavailable")));
+            .orElseThrow(() -> new NoSuchElementException("Count proposal unavailable")),
+            merchantId, storeId);
     }
 
     /** Bounded store-only historical reads; no aggregation into current stock. */
@@ -108,13 +109,16 @@ public class InternalStockCountProposalService {
             merchantId, storeId, Status.PROPOSED_UNVERIFIED,
             PageRequest.of(page, limit, Sort.by(Sort.Direction.DESC, "createdAt", "id")));
         var rows = slice.getContent().stream()
-            .map(InternalStockCountProposalService::receipt).toList();
+            .map(row -> receiptScoped(row, merchantId, storeId)).toList();
         return new Page(merchantId, storeId, page, limit, slice.hasNext(), List.copyOf(rows));
     }
 
-    private static Receipt receipt(InternalStockCountProposal proposal) {
-        if (proposal.getStatus() != Status.PROPOSED_UNVERIFIED) {
-            throw new IllegalStateException("Stock count is not approved");
+    private static Receipt receiptScoped(InternalStockCountProposal proposal,
+            UUID merchantId, UUID storeId) {
+        if (!merchantId.equals(proposal.getMerchantId())
+                || !storeId.equals(proposal.getStoreId())
+                || proposal.getStatus() != Status.PROPOSED_UNVERIFIED) {
+            throw new IllegalStateException("Inconsistent unverified count scope");
         }
         return new Receipt(proposal.getId(), proposal.getMerchantId(),
             proposal.getStoreId(), proposal.getProductId(),
