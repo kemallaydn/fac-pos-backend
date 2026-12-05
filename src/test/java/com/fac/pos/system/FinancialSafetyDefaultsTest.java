@@ -19,12 +19,6 @@ import org.yaml.snakeyaml.Yaml;
  */
 class FinancialSafetyDefaultsTest {
     private static final List<String> MUST_REMAIN_DEFAULT_OFF = List.of(
-        "fac.pos.sources.policy-proposal-enabled",
-        "fac.pos.sources.policy-readiness-enabled",
-        "fac.pos.sources.policy-review-claim-enabled",
-        "fac.pos.sources.outage-assessment-enabled",
-        "fac.pos.sources.external-evidence-intake-enabled",
-        "fac.pos.sources.external-artifact-digest-assessment-enabled",
         "fac.pos.security.evidence-db-role-preflight-enabled",
         "fac.pos.sales.reservation-enabled",
         "fac.pos.sales.reconciliation-enabled",

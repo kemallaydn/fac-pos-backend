@@ -16,19 +16,6 @@ spring:
 
 fac:
   pos:
-    sources:
-      # Explicitly forbid source-policy proposals in production.
-      policy-proposal-enabled: false
-      # No operator readiness diagnostics in production; never authorizes a source.
-      policy-readiness-enabled: false
-      # Never admit unverified source review claims in production.
-      policy-review-claim-enabled: false
-      # Never admit unverified source observations as provider readiness.
-      outage-assessment-enabled: false
-      # No unverified external evidence intake admitted in production.
-      external-evidence-intake-enabled: false
-      # No trusted artifact storage port or independent provider evidence approval.
-      external-artifact-digest-assessment-enabled: false
     inventory:
       # Never activate unverified physical-count drafts in production.
       stock-count-proposal-enabled: false

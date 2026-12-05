@@ -1,3 +1,5 @@
+> **WITHDRAWN · 2026-12-05:** The user corrected a wrongly pasted ERP conversation. The EXTERNAL ERP/HYBRID source proposal below is historical reference only, NOT an active FAC POS target. B3 external-source runtime components and feature flags have been removed; Flyway V49–V51 remain historical, restricted tables to preserve upgrade/checksum safety. No live ERP integration is approved or planned by this document. The POS cashier and internally managed catalog/stock/pricing work remain separate.
+
 # POS-ARCH-003 | Internal, external ERP/PMS and hybrid data sources
 
 **Decision date:** 2026-12-01 | **Product direction: ACCEPTED** | **Detailed interface contracts: PROPOSED** | **Runtime delivery: NOT IMPLEMENTED**

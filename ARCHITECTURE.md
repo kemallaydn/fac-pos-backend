@@ -2,7 +2,7 @@
 
 ## POS-ARCH-003 | Multi-source business direction (2026-12-01)
 
-**Accepted direction, proposed technical interfaces, NOT yet implemented.** One FAC POS modular monolith supports backend-owned INTERNAL catalog/price/stock, optional EXTERNAL ERP/PMS and explicit per-capability HYBRID policy for authorized merchant/store. Exact authority is versioned and server-owned; no silent fallback on external pricing/stock outage. Mobile uses the same backend API for all modes. See [canonical design and phased plan](docs/POS_ARCH_003_MULTI_SOURCE_CATALOG_PRICING_INVENTORY.md) and [mobile companion](https://github.com/kemallaydn/fac-pos-mobile/blob/main/docs/architecture/POS_ARCH_003_MULTI_SOURCE_CASHIER_MOBILE.md). No code/DB/flag/financial change in the design PR.
+**Withdrawn 2026-12-05 by user correction.** The optional EXTERNAL ERP/PMS and HYBRID sourcing plan is not a current FAC POS delivery target. The source-specific B3 application module is being removed; previously committed Flyway migrations remain inert history. Internal POS catalog, pricing and stock features are unaffected.
 
 
 ## Approved package and repository boundaries

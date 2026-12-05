@@ -176,14 +176,6 @@ class ProductionMigrationBoundaryIntegrationTest {
             WHERE table_schema = current_schema()
               AND table_name = 'pos_source_policy_proposals'
             """, Integer.class));
-        assertEquals(Boolean.FALSE, environment.getProperty(
-            "fac.pos.sources.policy-proposal-enabled", Boolean.class));
-        assertEquals(Boolean.FALSE, environment.getProperty(
-            "fac.pos.sources.policy-readiness-enabled", Boolean.class));
-        assertTrue(context.getBeansOfType(
-            com.fac.pos.sourcing.service.SourcePolicyReadinessService.class).isEmpty());
-        assertTrue(context.getBeansOfType(
-            com.fac.pos.sourcing.service.SourcePolicyProposalService.class).isEmpty());
         assertEquals(Boolean.FALSE, jdbc.queryForObject(
             "SELECT has_table_privilege('pos_source_policy_proposals', 'INSERT')",
             Boolean.class));
@@ -201,14 +193,6 @@ class ProductionMigrationBoundaryIntegrationTest {
             WHERE table_schema=current_schema()
               AND table_name='pos_source_policy_review_claims'
             """, Integer.class));
-        assertEquals(Boolean.FALSE, environment.getProperty(
-            "fac.pos.sources.policy-review-claim-enabled", Boolean.class));
-        assertEquals(Boolean.FALSE, environment.getProperty(
-            "fac.pos.sources.outage-assessment-enabled", Boolean.class));
-        assertTrue(context.getBeansOfType(
-            com.fac.pos.sourcing.service.SourceCandidateOutageAssessmentService.class).isEmpty());
-        assertTrue(context.getBeansOfType(
-            com.fac.pos.sourcing.service.SourcePolicyReviewClaimService.class).isEmpty());
         assertEquals(Boolean.FALSE, jdbc.queryForObject(
             "SELECT has_table_privilege('pos_source_policy_review_revisions', 'INSERT')",
             Boolean.class));
@@ -234,19 +218,6 @@ class ProductionMigrationBoundaryIntegrationTest {
             WHERE table_schema=current_schema()
               AND table_name='pos_external_provider_evidence_submissions'
             """, Integer.class));
-        assertEquals(Boolean.FALSE, environment.getProperty(
-            "fac.pos.sources.external-evidence-intake-enabled", Boolean.class));
-        assertTrue(context.getBeansOfType(
-            com.fac.pos.sourcing.service.ExternalProviderEvidenceSubmissionService.class)
-            .isEmpty());
-        // B3.6 has no production artifact port and cannot assess or attest bytes.
-        assertEquals(Boolean.FALSE, environment.getProperty(
-            "fac.pos.sources.external-artifact-digest-assessment-enabled", Boolean.class));
-        assertTrue(context.getBeansOfType(
-            com.fac.pos.sourcing.service.ExternalEvidenceArtifactAssessmentService.class)
-            .isEmpty());
-        assertTrue(context.getBeansOfType(
-            com.fac.pos.sourcing.port.ExternalEvidenceArtifactPort.class).isEmpty());
         assertEquals(Boolean.FALSE, jdbc.queryForObject(
             "SELECT has_table_privilege('pos_external_provider_evidence_submissions', 'INSERT')",
             Boolean.class));
