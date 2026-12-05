@@ -16,3 +16,10 @@
 - Strict non-goals: public cashier lookup, prices, VAT, inventory, provider, ERP routing, payments, feature flag activation or migrations.
 - Tests at start: NOT RUN. Exact HEAD backend verify required; no merge until SUCCESS.
 - NEXT: implement source+negative controller/PostgreSQL tests, push PR, inspect CI and record result.
+
+## Checkpoint — 2026-12-05 | PAUSED_CI
+- Source changes committed in branch: `InternalCatalogAdminController.java` optional `query`, bounded validation/no-store; `InternalCatalogMasterService.java` scoped search dispatch after `MANAGE_CATALOG`; `InternalCatalogProductRepository.java` JPQL literal substring SKU/description + **exact** barcode.
+- Tests changed: `InternalCatalogAdminControllerTest.java`, `InternalCatalogMasterListTest.java`, PostgreSQL `InternalCatalogMasterIntegrationTest.java` (tenant isolation, inactive products, leading-zero barcode exactness).
+- Last changed commit prior to checkpoint: `5a9c67c31d6170aedfa438054e52021131f42d4b`. No local Maven/PG execution; CI on exact PR HEAD is mandatory.
+- Existing default-OFF feature flag remains unchanged; no UI/public cashier access, price, stock, payment or provider authority added.
+- NEXT: open PR, record exact HEAD, inspect GitHub Actions; only green checks authorize merge.
