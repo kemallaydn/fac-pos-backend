@@ -142,7 +142,7 @@ public class ExternalEvidenceArtifactAssessmentService {
                 artifact.bytes(), submission.getDeclaredSha256());
             return receipt(submission, switch (digestOutcome) {
                 case CONTENT_HASH_MATCHED_UNATTESTED -> OutcomeKind.CONTENT_HASH_MATCHED_UNATTESTED;
-                case DIGEST_MISMATCH, LENGTH_MISMATCH -> OutcomeKind.DIGEST_MISMATCH;
+                case DIGEST_MISMATCH -> OutcomeKind.DIGEST_MISMATCH;
                 case EMPTY_ARTIFACT -> OutcomeKind.EMPTY_ARTIFACT;
                 case SIZE_LIMIT_EXCEEDED -> OutcomeKind.SIZE_LIMIT_EXCEEDED;
                 case READ_FAILED -> OutcomeKind.ARTIFACT_READ_FAILED;
