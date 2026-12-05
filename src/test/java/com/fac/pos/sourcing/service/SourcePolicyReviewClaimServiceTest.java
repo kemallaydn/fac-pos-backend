@@ -129,7 +129,7 @@ class SourcePolicyReviewClaimServiceTest {
             assertThrows(IllegalArgumentException.class, () -> service.recordUnverifiedReview(
                 "reviewer", merchant, store, proposalId, 1, 0, ticket));
         }
-        for (long version : new long[]{-1L, 0L, SourcePolicyReviewClaim.MAX_REVISION + 1}) {
+        for (long version : new long[]{-1L, Long.MIN_VALUE, SourcePolicyReviewClaim.MAX_REVISION, Long.MAX_VALUE}) {
             assertThrows(IllegalArgumentException.class, () -> service.recordUnverifiedReview(
                 "reviewer", merchant, store, proposalId, 1, version, "CASE-REVIEW-000001"));
         }
