@@ -82,6 +82,34 @@ class InternalCatalogAdminControllerTest {
         verifyNoInteractions(master);
     }
 
+
+    @Test
+    void optionalSearchPreservesVerifiedPrincipalAndNoStoreResponse() {
+        when(principal.requireIdentityId(authentication)).thenReturn("verified-manager");
+        when(master.listProducts("verified-manager", merchant, store, 0, 20, "00000123"))
+            .thenReturn(new InternalCatalogMasterService.ListedProducts(
+                merchant, store, 0, 20, false, java.util.List.of()));
+        var response = controller.list(authentication, merchant, store, 0, 20, "00000123");
+        assertEquals(200, response.getStatusCode().value());
+        assertEquals("no-store", response.getHeaders().getCacheControl());
+        assertEquals(0, response.getBody().products().size());
+        verify(master).listProducts("verified-manager", merchant, store, 0, 20,
+            "00000123");
+    }
+
+    @Test
+    void invalidSearchAndPageCannotResolveIdentityOrReachCatalog() {
+        for (String query : new String[]{" leading", "trailing ", "x".repeat(65)}) {
+            assertEquals(400, assertThrows(ResponseStatusException.class,
+                () -> controller.list(authentication, merchant, store, 0, 20, query))
+                .getStatusCode().value());
+        }
+        assertEquals(400, assertThrows(ResponseStatusException.class,
+            () -> controller.list(authentication, merchant, store, -1, 20, null))
+            .getStatusCode().value());
+        verifyNoInteractions(principal, master);
+    }
+
     @Test
     void duplicateProductIsConflictWithoutDisclosingSkuOrBarcode() throws Exception {
         when(principal.requireIdentityId(authentication)).thenReturn("verified-owner");
