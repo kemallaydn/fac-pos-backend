@@ -1,3 +1,9 @@
+## POS-ARCH-003 B3.3 | Review-only claim CAS, NOT source approval (2026-12-05)
+
+- Partial backend #178/mobile #327. V50 records immutable store/capability/source-proposal **UNVERIFIED_REVIEW_CLAIM** records tied by composite tenant/store/capability/proposal/version FK to V49; a separate PostgreSQL review-revision head provides atomic expected-version compare-and-swap and replay rejection. Claims have a strictly formatted external case *tracking ID* only, not independently verified evidence.
+- Separately default-OFF `SourcePolicyReviewClaimService` requires authenticated OWNER distinct from the original proposing actor, checks exact candidate version, writes claim and audit in the same transaction. Postgres trigger blocks self-review or mutation via raw SQL. The receipt verdict is always **NOT_APPROVED_NOT_ACTIVATABLE**; review revision is not an active source-policy revision.
+- Java/Mockito and PostgreSQL Testcontainers regressions include stale CAS, two-owner separation, wrong tenant/store/version, immutable SQL and audit. Production profile forces OFF, runtime lacks INSERT/UPDATE privilege, migration boundary expects Flyway V50. Local tests NOT RUN; require exact PR head Java25/PostgreSQL16 SUCCESS before merge. Provider attestation, active source switch, price/stock/quote, real payment/fiscal release remain OPEN.
+
 ## POS-ARCH-003 B3.2 | Fail-closed source policy proposal diagnostics (2026-12-05)
 
 - Backend epic #178 / mobile #327 partial: separate default-OFF `SourcePolicyReadinessService` evaluates one **unverified** V49 proposal via verified OWNER/MANAGE_CATALOG and exact merchant/store/capability bounded 250-row repeatable-read snapshot. Half-open time-window overlap, newer/duplicate proposal revision, future/expired window, external provider readiness unverified and incomplete snapshot are explicitly diagnosed.
