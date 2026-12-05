@@ -1,6 +1,6 @@
 # POS-ARCH-003 B3.7a | External provider evidence detached-signature guard (source-only)
 
-State: STARTED | Date: 2026-12-05 UTC | Agent: ChatGPT GitHub connector
+State: PAUSED_CI | Date: 2026-12-05 UTC | Agent: ChatGPT GitHub connector
 Repo: kemallaydn/fac-pos-backend | Branch: feat/pos-arch-003-b37a-external-signature-20261205
 Baseline backend main: 5725427859b3ae7551777a171587b616043051b2
 Partner mobile main: d39ecaa2237d8aa92550a54e3e55f35bd533886f
@@ -20,5 +20,7 @@ Backend epic #178 and mobile epic #327: OPEN | Existing open PRs at START: 0 in 
 
 ## CHECKPOINT
 
-- Code: NOT COMMITTED. PR: NONE. CI: NOT RUN for this work.
-- Next: add models/tests and update this checkpoint with commit/CI truth.
+- Created source-only Ed25519 envelope and candidate-key assessment with scope, timestamp, revocation, DB snapshot binding and B3.6 digest gate. Added unit tests, detailed non-approval gates and updated PROJECT_STATUS.md.
+- All changes committed through GitHub connector; exact head will be obtained with PR. Java25/Maven/PostgreSQL NOT RUN locally; no real ERP staging/artifact custody/provider verification performed.
+- Existing source, stock, payment, financial, terminal and fiscal default-OFF boundaries preserved. No runtime bean/API/DB/storage wiring or mobile change.
+- Next: open PR, verify exact-head CI. If queued, leave PAUSED_CI and do not merge; only merge when all required checks SUCCESS.
