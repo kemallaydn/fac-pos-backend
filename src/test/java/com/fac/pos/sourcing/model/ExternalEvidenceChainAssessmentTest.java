@@ -154,7 +154,7 @@ class ExternalEvidenceChainAssessmentTest {
     @Test void sameMetadataButDifferentBytesCannotVerify() throws Exception {
         KeyPair pair = pair();
         var envelope = envelope();
-        var result = assess(manifest(), port("MALICIOUS-BYTES".getBytes(StandardCharsets.UTF_8),
+        var result = assess(manifest(), port("X".repeat(bytes.length).getBytes(StandardCharsets.UTF_8),
             new AtomicInteger()), envelope, sign(pair, envelope), verifier(pair));
         assertEquals(Outcome.DIGEST_REJECTED, result.outcome());
         denied(result);
