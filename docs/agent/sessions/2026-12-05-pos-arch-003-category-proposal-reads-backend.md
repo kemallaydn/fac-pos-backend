@@ -22,3 +22,13 @@ Expose only **explicitly unverified read-only category and product-category prop
 - No sales, category approval/publish, stock, price, financial, PSP, device, provider, active feature flags or migration changes authorized.
 - Tests: NOT RUN. Need controller unit tests, OpenAPI and exact PR-head Maven+PostgreSQL suite.
 - Next: implement narrow GET controller and tests; open PR, then validate exact-head CI.
+
+## 2026-12-05 checkpoint | PAUSED_CI
+- Implemented and committed: `src/main/java/com/fac/pos/catalog/controller/InternalCategoryProposalReadController.java`, `src/main/java/com/fac/pos/security/SecurityConfiguration.java`, `src/main/resources/contracts/openapi/fac-pos-v1.yaml`, `src/test/java/com/fac/pos/catalog/controller/InternalCategoryProposalReadControllerTest.java`, `src/test/java/com/fac/pos/contract/OpenApiV1ContractTest.java`, `PROJECT_STATUS.md`.
+- Scope: only two authenticated GETs under `/api/v1/internal-category-proposals`; existing proposal service and DB data unchanged. Response returns `PROPOSED_UNVERIFIED`, no caching, paginated, service-level MANAGE_CATALOG. No actual approval/checkout price/stock.
+- Latest implementation commit prior to checkpoint: `269780dca531cbbe8e283936ba3c681d93aedf4e`.
+- Tests local: NOT RUN (no local checkout). Exact PR-head Verify Java25/Postgres16/contract required and not yet completed. Physical/merchant staging: NOT RUN.
+- Dependencies: backend #238 and mobile #346 separate search PRs; category endpoints do not depend on their runtime changes.
+- Next 1: create issue-linked PR, capture head SHA.
+- Next 2: watch exact-head CI; fix any failures.
+- Next 3: squash-merge only after SUCCESS and conflict/security review; keep feature flag OFF.
