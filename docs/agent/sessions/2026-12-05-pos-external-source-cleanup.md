@@ -19,3 +19,8 @@ PR #235 merged, restoring pre-#230 source. Remaining external source experimenta
 - Removed retired B3 bean/flag expectations from safety and migration tests. Withdrew external ERP/HYBRID source architecture in ADR/AGENTS/AI_HANDOFF/ARCHITECTURE and documented surviving optional legacy PMS read-only identity connection.
 - All work on isolated branch. No local Maven/PostgreSQL run. Exact PR HEAD CI mandatory; do not merge without completed SUCCESS.
 - State PAUSED_CI. Next inspect CI, repair failures, squash merge if passing, then audit companion mobile historical source plan separately.
+
+## 2026-12-05 follow-up checkpoint
+- Updated IMPLEMENTATION_PLAN: withdrawn B3/B4/B5 ERP and HYBRID source roadmap; internal POS stock, catalog, quote, payment/device staging remain.
+- Explicitly preserved Flyway V49/V50/V51 migration history and production table role protections. No destructive migration or data removal. The separately implemented optional, disabled legacy PMS read-only product identity connector is not B3 ERP sourcing.
+- CI on prior branch head becomes stale after this documentation commit. Verify current exact-head GitHub Actions SUCCESS, not an older run. No merge before exact-head success.
