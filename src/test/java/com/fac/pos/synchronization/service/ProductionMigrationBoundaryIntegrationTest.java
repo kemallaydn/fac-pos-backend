@@ -108,7 +108,7 @@ class ProductionMigrationBoundaryIntegrationTest {
         // V35 review decisions, V36 catalog, V37 unapproved price DRAFTs
         // and V38 unapproved review proposals. Only migrator applies schema.
         // The separate migrator applies all versions, never app credentials.
-        assertEquals(50, jdbc.queryForObject("""
+        assertEquals(51, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
             """, Integer.class));
@@ -227,6 +227,30 @@ class ProductionMigrationBoundaryIntegrationTest {
               AND NOT tgisinternal
               AND tgname IN ('trg_source_policy_review_claim_insert_guard',
                              'trg_source_policy_review_claim_immutable')
+            """, Integer.class));
+        // V51 EXTERNAL evidence digest metadata never admits provider readiness.
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM information_schema.tables
+            WHERE table_schema=current_schema()
+              AND table_name='pos_external_provider_evidence_submissions'
+            """, Integer.class));
+        assertEquals(Boolean.FALSE, environment.getProperty(
+            "fac.pos.sources.external-evidence-intake-enabled", Boolean.class));
+        assertTrue(context.getBeansOfType(
+            com.fac.pos.sourcing.service.ExternalProviderEvidenceSubmissionService.class)
+            .isEmpty());
+        assertEquals(Boolean.FALSE, jdbc.queryForObject(
+            "SELECT has_table_privilege('pos_external_provider_evidence_submissions', 'INSERT')",
+            Boolean.class));
+        assertEquals(Boolean.FALSE, jdbc.queryForObject(
+            "SELECT has_table_privilege('pos_external_provider_evidence_submissions', 'UPDATE')",
+            Boolean.class));
+        assertEquals(2, jdbc.queryForObject("""
+            SELECT count(*) FROM pg_trigger
+            WHERE tgrelid='pos_external_provider_evidence_submissions'::regclass
+              AND NOT tgisinternal
+              AND tgname IN ('trg_external_evidence_insert_guard',
+                             'trg_external_evidence_immutable')
             """, Integer.class));
         // V46 closes direct-SQL non-reduced-ratio insertion; existing rows validated.
         assertEquals(1, jdbc.queryForObject("""
