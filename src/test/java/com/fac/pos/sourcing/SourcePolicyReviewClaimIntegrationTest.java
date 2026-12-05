@@ -25,7 +25,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataAccessException;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -165,10 +164,11 @@ class SourcePolicyReviewClaimIntegrationTest {
                     'UNVERIFIED_REVIEW_CLAIM', ?)
             """;
         Timestamp timestamp = Timestamp.from(Instant.now());
-        assertThrows(DataIntegrityViolationException.class, () ->
+        // BEFORE INSERT guard may reject missing exact candidate scope before FK checks.
+        assertThrows(DataAccessException.class, () ->
             jdbc.update(insert, UUID.randomUUID(), scope.merchant(), scope.store(),
                 candidate.id(), 2L, 2L, scope.reviewer().id(), "CASE-REVIEW-000002", timestamp));
-        assertThrows(DataIntegrityViolationException.class, () ->
+        assertThrows(DataAccessException.class, () ->
             jdbc.update(insert, UUID.randomUUID(), foreign.merchant(), foreign.store(),
                 candidate.id(), 1L, 2L, foreign.reviewer().id(), "CASE-REVIEW-000003", timestamp));
         assertThrows(DataAccessException.class, () ->
