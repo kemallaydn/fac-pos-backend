@@ -15,3 +15,7 @@ All rows are **SUBMITTED_UNVERIFIED** metadata supplied by a claimant, not indep
 - B3.7a signature candidate and B3.7b metadata custody are insufficient by themselves. Actual immutable storage and authenticated provider evidence are not integrated.
 
 No new HTTP, DB migration, Spring bean, credentials, network request, financial authority or mobile changes in this PR. Tests are pure source-only; exact PR-head Java25/PostgreSQL CI required before merge.
+
+## B3.7d invalid-claim coverage guard (2026-12-05)
+
+Scenario coverage now counts only syntactically valid, exactly V49 scoped, matching-contract, nonexpired and `SUBMITTED_UNVERIFIED` fixture claims. Foreign, failed, inconclusive, wrong contract, future/expired rows retain individual findings **and remain missing from provisional coverage**; duplicate scenario rows cannot hide absent valid evidence. This fixes the misleading checklist completeness weakness without claiming real staging authentication, provider approval or financial/source activation. No runtime connector or payment/stock change.
