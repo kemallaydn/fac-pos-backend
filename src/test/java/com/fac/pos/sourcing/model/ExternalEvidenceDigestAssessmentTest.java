@@ -72,8 +72,8 @@ class ExternalEvidenceDigestAssessmentTest {
                 throw new java.io.UncheckedIOException(new IOException("transport broke"));
             }
         };
-        // An unchecked storage failure must not be converted to a digest match.
-        assertThrows(java.io.UncheckedIOException.class, () ->
+        // Unchecked storage I/O is reported as a failure, never a hash match.
+        assertEquals(Outcome.READ_FAILED,
             ExternalEvidenceDigestAssessment.compare(broken, digest(bytes)));
         InputStream ioBroken = new InputStream() {
             @Override public int read() throws IOException { throw new IOException("interrupted"); }
