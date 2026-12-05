@@ -206,4 +206,18 @@ class ExternalEvidenceChainAssessmentTest {
         denied(assess(manifest(), port(bytes, new AtomicInteger()), e, sign(pair, e),
             new ExternalEvidenceSignatureAssessment(clock, Set.of())));
     }
+
+    @Test void matchingHashButFalseStorageLengthCannotPass() throws Exception {
+        KeyPair pair = pair();
+        var e = envelope();
+        var original = manifest();
+        var falseLength = new CandidateManifest(original.origin(), original.objectId(),
+            original.immutableVersionId(), original.storageSha256(),
+            original.contentLength() + 1, original.ingestedBy(),
+            original.storedAt(), original.retainedUntil(), true);
+        var result = assess(falseLength, port(bytes, new AtomicInteger()), e,
+            sign(pair, e), verifier(pair));
+        assertEquals(Outcome.ARTIFACT_LENGTH_REJECTED, result.outcome());
+        denied(result);
+    }
 }
