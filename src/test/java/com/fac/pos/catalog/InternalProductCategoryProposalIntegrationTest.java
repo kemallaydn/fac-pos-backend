@@ -165,7 +165,8 @@ class InternalProductCategoryProposalIntegrationTest {
 
     @Test
     void v48DatabaseRejectsCrossTenantReferencesInvalidCodesAndApproval() {
-        var owner = scope(MerchantRole.OWNER), foreign = scope(MerchantRole.OWNER);
+        var owner = scope(MerchantRole.OWNER);
+        var foreign = scope(MerchantRole.OWNER);
         UUID localProduct = product(owner), foreignProduct = product(foreign);
         var localCategory = categories.proposeCategory(owner.identity(),
             owner.merchant(), owner.store(), "DRY", "Dry Goods");
