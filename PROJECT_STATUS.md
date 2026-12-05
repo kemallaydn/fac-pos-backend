@@ -1,3 +1,11 @@
+## 2026-12-05 | POS-ARCH-003 B1.12 read-only UNVERIFIED category history API
+
+- Partial [backend #178](https://github.com/kemallaydn/fac-pos-backend/issues/178), mobile counterpart [#327](https://github.com/kemallaydn/fac-pos-mobile/issues/327). New `InternalCategoryProposalReadController` adds two manager-only GETs for merchant-wide category proposal history and product-category association proposals. Both expose only `PROPOSED_UNVERIFIED` status, require verified principal + service-level `MANAGE_CATALOG` store scope, bounded page/limit and `no-store`.
+- Security admits only these exact read-only paths; all writes to them remain denied. Existing `fac.pos.catalog.internal-category-proposal-enabled` stays **default OFF**; this is NOT category approval/publication, cashier routing, price, stock, quote or payment activation.
+- Controller unit tests and OpenAPI annotation/response contract checks added; existing PostgreSQL16 V48 tenant isolation/service tests remain unchanged.
+- At PR creation local Maven/Java25/PostgreSQL NOT RUN; exact PR-head backend Verify CI required before merge. Physical devices, authenticated staging, approved category governance and operator acceptance NOT RUN.
+- [Session checkpoint](docs/agent/sessions/2026-12-05-pos-arch-003-category-proposal-reads-backend.md). Backend product search #238 and mobile counterpart #346 are separate dependencies and must pass their own exact-head CI.
+
 ## 2026-12-05 | User correction: external ERP source B3 is withdrawn
 
 - User rejected external ERP work carried over from the wrong conversation. The prior erroneous #230–#234 code was reverted by #235, and this follow-up cleanup removes the earlier B3.1–B3.6 source-policy proposal/review/outage/external-evidence application module, source-only tests and six `fac.pos.sources` feature flags from #224–#229.
