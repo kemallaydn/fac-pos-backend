@@ -2,6 +2,7 @@ package com.fac.pos.sourcing.model;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
@@ -61,7 +62,7 @@ public final class ExternalEvidenceDigestAssessment {
             byte[] declared = HexFormat.of().parseHex(declaredSha256);
             return MessageDigest.isEqual(digest.digest(), declared)
                 ? Outcome.CONTENT_HASH_MATCHED_UNATTESTED : Outcome.DIGEST_MISMATCH;
-        } catch (IOException failure) {
+        } catch (IOException | UncheckedIOException failure) {
             return Outcome.READ_FAILED;
         } catch (NoSuchAlgorithmException unavailableSha256) {
             throw new IllegalStateException("JVM SHA-256 implementation unavailable",
