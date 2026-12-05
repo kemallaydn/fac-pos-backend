@@ -19,3 +19,10 @@ Backend epic #178 and mobile #327: OPEN, partial delivery.
 
 ## Verification gate
 Local tests NOT RUN. Exact PR HEAD Java25 compile/pure unit/full PostgreSQL16 CI SUCCESS required before conflict-free squash; no live provider/device staging acceptance.
+
+## Implementation checkpoint | PAUSED_CI
+
+- Created backend-only ExternalEvidenceArtifactPort exact-scope interface without any concrete production bean, preventing accidental activation without approved storage. No URL, file path, upload or provider credentials. V51 unchanged.
+- Added ExternalEvidenceDigestAssessment streaming SHA256 (1 MiB cap, constant-time comparison, typed IO/empty/oversize/mismatch outcomes) and OWNER-only ExternalEvidenceArtifactAssessmentService. The submitter cannot self-assess; rechecks V49/V51 EXTERNAL provider/version/merchant/store and expiry, port origin and closes stream. Match is always UNATTESTED, verdict UNVERIFIED_NOT_ADMISSIBLE, no transaction writes.
+- Added 5 SHA pure unit tests, 7 Mockito authorization/port/scope tests and PostgreSQL16 integration tests with exclusively in-memory fixture port for independent OWNER, wrong digest, missing bytes, cross-store/tenant, non-OWNER and no write side effects. Production hard-OFF/absent port+service and static default-off test.
+- Local tests NOT RUN; require exact PR head Java25 + PostgreSQL16 Testcontainers CI SUCCESS and no conflicts. No real signed/verified provider artifacts, external network staging, attestation, active source, sale/inventory/payment/fiscal/device acceptance. Epics #178/#327 OPEN.
