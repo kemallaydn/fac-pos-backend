@@ -16,3 +16,11 @@ Pure server-side domain contract for **unverified** provider-observation failure
 
 ## Verification gate
 Local tests NOT RUN. Require exact PR head Java25 compilation/unit and full PostgreSQL16 Testcontainers SUCCESS before squash. No real provider staging/security, PSP/TMS, fiscal or hardware acceptance. Backend #178 and mobile #327 stay OPEN.
+
+## Implementation checkpoint | PAUSED_CI pending exact-head verification
+
+- Pure `SourceCandidateFailureAssessment` with exhaustive 2×4×10 matrix. Only UNKNOWN/HOLD/SOURCE_UNAVAILABLE; never any authorized quote, stock reservation/commit, payment, automatic command retry or fallback.
+- Separate OWNER/MANAGE_CATALOG exact-store V49 read-only `SourceCandidateOutageAssessmentService`, feature flag independently default OFF and production hard OFF. Observation values are untrusted hints, never certified provider evidence.
+- Mockito role/forged-repository/invalid-input checks and PostgreSQL16 Testcontainers integration tenant/store isolation and no extra claims/audit from inspection. No Flyway migration; V49/V50 untouched.
+- Static default-off financial safety test expanded to all source proposal/readiness/review/outage flags, production integration verifies new service bean absent.
+- Docs and status updated. Local Java/Postgres tests NOT RUN. Await exact PR-head CI and merge gate; backend #178/mobile #327 remain OPEN, no release authorization.
