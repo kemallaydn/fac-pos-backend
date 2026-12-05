@@ -1,3 +1,8 @@
+## POS-ARCH-003 B3.7d | Strict provisional ERP staging fixture coverage (2026-12-05)
+
+- Fixes B3.7c checklist coverage: only exact-tenant/store/candidate/provider/capability, contract-matching, valid-window, SUBMITTED_UNVERIFIED claims count as provisional scenario presence. Wrong-source, failed, stale, future or mismatched metadata still yield findings and cannot falsely mark missing scenarios complete; duplicate entries remain flagged.
+- Source-only tests added. No actual ERP staging proof, official provider authentication, trusted immutable storage, policy switch or financial permission. Exact-head CI Java25/PostgreSQL16 required; local tests NOT RUN. Backend #178 / mobile #327 remain OPEN.
+
 ## POS-ARCH-003 B3.7b | Immutable EXTERNAL artifact custody candidate (2026-12-05)
 
 - Partial source-only backend epic #178/mobile #327: pure `ExternalEvidenceCustodyAssessment` checks candidate storage manifest against exact V49/V51 EXTERNAL scope, backend opaque object UUID and immutable version ID, claimed storage SHA-256 and <=1MiB length, independent ingest actor, timestamps and retention until declared evidence expiry. Unknown, mutable, wrong scope/digest/version and expired records fail closed. Outcome can only be `CUSTODY_METADATA_MATCHED_UNATTESTED`, **never trusted object storage, verified issuer identity, source approval or financial authorization**.

@@ -100,4 +100,42 @@ class ExternalStagingFixtureReadinessTest {
         assertThrows(IllegalArgumentException.class,
             () -> ExternalStagingFixtureReadiness.inspect(proposal(), "http://bad", all(), clock));
     }
+
+    @Test void foreignExpiredFailedOrWrongContractClaimsDoNotFillCoverage() {
+        var claims = all();
+        claims.set(0, new FixtureClaim(UUID.randomUUID(), store, proposalId, 7,
+            Capability.CATALOG_IDENTITY, "erp_x", "v3", Scenario.AUTHENTICATED_FOUND,
+            Claim.SUBMITTED_UNVERIFIED, now.minusSeconds(5), now.plusSeconds(300)));
+        claims.set(1, new FixtureClaim(merchant, store, proposalId, 7,
+            Capability.CATALOG_IDENTITY, "erp_x", "v4", Scenario.AUTHENTICATED_NOT_FOUND,
+            Claim.SUBMITTED_UNVERIFIED, now.minusSeconds(5), now.plusSeconds(300)));
+        claims.set(2, new FixtureClaim(merchant, store, proposalId, 7,
+            Capability.CATALOG_IDENTITY, "erp_x", "v3", Scenario.AUTH_REJECTED,
+            Claim.FAILED, now.minusSeconds(5), now.plusSeconds(300)));
+        claims.set(3, new FixtureClaim(merchant, store, proposalId, 7,
+            Capability.CATALOG_IDENTITY, "erp_x", "v3", Scenario.TLS_REJECTED,
+            Claim.SUBMITTED_UNVERIFIED, now.minusSeconds(500), now.minusSeconds(1)));
+        var a = ExternalStagingFixtureReadiness.inspect(proposal(), "v3", claims, clock);
+        assertEquals(java.util.Set.of(Scenario.AUTHENTICATED_FOUND,
+            Scenario.AUTHENTICATED_NOT_FOUND, Scenario.AUTH_REJECTED,
+            Scenario.TLS_REJECTED), a.missingScenarios());
+        assertTrue(a.findings().contains(Finding.MISSING_REQUIRED_SCENARIOS));
+        assertTrue(a.findings().contains(Finding.FOREIGN_SCOPE));
+        assertTrue(a.findings().contains(Finding.INVALID_CONTRACT_VERSION));
+        assertTrue(a.findings().contains(Finding.UNVERIFIED_OR_FAILED_RESULT));
+        assertTrue(a.findings().contains(Finding.EXPIRED_OR_FUTURE_OBSERVATION));
+        assertFalse(a.sourceSwitchAllowed());
+    }
+
+    @Test void malformedDuplicateCannotMaskMissingCleanScenario() {
+        var claims = all();
+        claims.set(0, new FixtureClaim(UUID.randomUUID(), store, proposalId, 7,
+            Capability.CATALOG_IDENTITY, "erp_x", "v3", Scenario.AUTHENTICATED_FOUND,
+            Claim.SUBMITTED_UNVERIFIED, now.minusSeconds(5), now.plusSeconds(300)));
+        claims.add(claim(Scenario.TIMEOUT_UNKNOWN));
+        var a = ExternalStagingFixtureReadiness.inspect(proposal(), "v3", claims, clock);
+        assertTrue(a.findings().contains(Finding.DUPLICATE_SCENARIO));
+        assertTrue(a.missingScenarios().contains(Scenario.AUTHENTICATED_FOUND));
+        assertEquals(Verdict.NOT_APPROVED_NOT_ACTIVATABLE, a.verdict());
+    }
 }
