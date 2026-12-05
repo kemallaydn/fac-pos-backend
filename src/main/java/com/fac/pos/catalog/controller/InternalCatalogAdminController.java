@@ -47,7 +47,10 @@ public class InternalCatalogAdminController {
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "limit", defaultValue = "20") int limit,
             @RequestParam(name = "query", required = false) String query) {
-        if (page < 0 || page > 1000 || limit < 1 || limit > 50) {
+        if (page < 0 || page > 1000 || limit < 1 || limit > 50 ||
+                (query != null && (query.length() > 64 ||
+                    !query.equals(query.strip()) ||
+                    query.chars().anyMatch(Character::isISOControl)))) {
             throw invalid();
         }
         String actor = identity.requireIdentityId(authentication);
