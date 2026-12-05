@@ -1,3 +1,8 @@
+## POS-ARCH-003 B3.7b | Immutable EXTERNAL artifact custody candidate (2026-12-05)
+
+- Partial source-only backend epic #178/mobile #327: pure `ExternalEvidenceCustodyAssessment` checks candidate storage manifest against exact V49/V51 EXTERNAL scope, backend opaque object UUID and immutable version ID, claimed storage SHA-256 and <=1MiB length, independent ingest actor, timestamps and retention until declared evidence expiry. Unknown, mutable, wrong scope/digest/version and expired records fail closed. Outcome can only be `CUSTODY_METADATA_MATCHED_UNATTESTED`, **never trusted object storage, verified issuer identity, source approval or financial authorization**.
+- No actual immutable object store, S3 adapter, KMS, object lock validation, issuer trust, external staging or HTTP service/API. Tests are source-only and require exact PR-head Java25/PostgreSQL16 CI; local tests NOT RUN. All source/price/stock/payment release switches remain OFF. See `docs/POS_ARCH_003_B37B_IMMUTABLE_ARTIFACT_CUSTODY.md`.
+
 ## POS-ARCH-003 B3.7a | EXTERNAL detached-signature candidate, source-only (2026-12-05)
 
 - Partial backend epic #178 and mobile #327: new `SignedExternalEvidenceEnvelope` and `ExternalEvidenceSignatureAssessment` bind every V51 declared artifact field and exact V49 EXTERNAL candidate scope to deterministic Ed25519 signed bytes. Independent (server pre-provisioned) merchant/provider/capability candidate key policy enforces validity and revocation; unknown, duplicate, wrong scope/version, expired or invalid signatures deny. Separate B3.6 digest matching is a prerequisite; no untrusted caller signature/digest/key may become proof.
