@@ -141,6 +141,9 @@ class SourcePolicyProposalIntegrationTest {
     @Test void v49DirectSqlRejectsForeignStoreUnsafeSourceVersionAndStatus() {
         var owner = scope(MerchantRole.OWNER);
         var foreign = scope(MerchantRole.OWNER);
+        // JDBC prepared statements require an explicit SQL-compatible timestamp.
+        var fromSql = java.sql.Timestamp.from(from);
+        var untilSql = java.sql.Timestamp.from(until);
         String sql = """
             INSERT INTO pos_source_policy_proposals
             (id,merchant_id,store_id,capability,source_type,provider_key,
@@ -149,25 +152,25 @@ class SourcePolicyProposalIntegrationTest {
             """;
         assertThrows(DataIntegrityViolationException.class, () ->
             jdbc.update(sql, UUID.randomUUID(), owner.merchant(), foreign.store(),
-                "INTERNAL", null, 1L, from, until, owner.actor(), "PROPOSED_UNVERIFIED"));
+                "INTERNAL", null, 1L, fromSql, untilSql, owner.actor(), "PROPOSED_UNVERIFIED"));
         assertThrows(DataIntegrityViolationException.class, () ->
             jdbc.update(sql, UUID.randomUUID(), owner.merchant(), owner.store(),
-                "INTERNAL", "erp_x", 1L, from, until, owner.actor(), "PROPOSED_UNVERIFIED"));
+                "INTERNAL", "erp_x", 1L, fromSql, untilSql, owner.actor(), "PROPOSED_UNVERIFIED"));
         assertThrows(DataIntegrityViolationException.class, () ->
             jdbc.update(sql, UUID.randomUUID(), owner.merchant(), owner.store(),
-                "EXTERNAL", null, 1L, from, until, owner.actor(), "PROPOSED_UNVERIFIED"));
+                "EXTERNAL", null, 1L, fromSql, untilSql, owner.actor(), "PROPOSED_UNVERIFIED"));
         assertThrows(DataIntegrityViolationException.class, () ->
             jdbc.update(sql, UUID.randomUUID(), owner.merchant(), owner.store(),
-                "EXTERNAL", "https://unsafe", 1L, from, until, owner.actor(), "PROPOSED_UNVERIFIED"));
+                "EXTERNAL", "https://unsafe", 1L, fromSql, untilSql, owner.actor(), "PROPOSED_UNVERIFIED"));
         assertThrows(DataIntegrityViolationException.class, () ->
             jdbc.update(sql, UUID.randomUUID(), owner.merchant(), owner.store(),
-                "INTERNAL", null, 0L, from, until, owner.actor(), "PROPOSED_UNVERIFIED"));
+                "INTERNAL", null, 0L, fromSql, untilSql, owner.actor(), "PROPOSED_UNVERIFIED"));
         assertThrows(DataIntegrityViolationException.class, () ->
             jdbc.update(sql, UUID.randomUUID(), owner.merchant(), owner.store(),
-                "INTERNAL", null, 1L, until, from, owner.actor(), "PROPOSED_UNVERIFIED"));
+                "INTERNAL", null, 1L, untilSql, fromSql, owner.actor(), "PROPOSED_UNVERIFIED"));
         assertThrows(DataIntegrityViolationException.class, () ->
             jdbc.update(sql, UUID.randomUUID(), owner.merchant(), owner.store(),
-                "INTERNAL", null, 1L, from, until, owner.actor(), "APPROVED"));
+                "INTERNAL", null, 1L, fromSql, untilSql, owner.actor(), "APPROVED"));
         assertEquals(0, jdbc.queryForObject("""
             SELECT count(*) FROM pos_source_policy_proposals WHERE merchant_id=?
             """, Integer.class, owner.merchant()));
