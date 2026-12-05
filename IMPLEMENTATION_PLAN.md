@@ -72,7 +72,7 @@
 
 - [ ] [Backend issue #191](https://github.com/kemallaydn/fac-pos-backend/issues/191): guarded default-OFF create/read/revise price draft, owner/manager trusted JWT, strict canonical decimal STRING 64-bit amount/version and CAS, safe 201/200 no-store, 400/401/403/404/409, OpenAPI and real JWT/Postgres/CSRF/default-off tests; [contract](docs/POS_ARCH_003_B17_PRICE_DRAFT_ADMIN_HTTP.md). Exact PR HEAD Java25/Postgres SUCCESS + SHA-locked merge needed before close.
 - [ ] Mobile M4 separate owner-manager draft form only after backend success (not cashier display).
-- [ ] B1.8+: approved currency/tax/rounding/units/current price versions and signed quote authority, store inventory ledger, EXTERNAL/HYBRID provider policy, hardware/staging. Epics backend #178/mobile #327 stay OPEN.
+- [ ] B1.8+: approved POS currency/tax/rounding/units/current price versions, signed quote authority, internal store inventory ledger, hardware and payment staging. EXTERNAL ERP/HYBRID source policy is withdrawn.
 
 ## POS-ARCH-003 B1.6 | Default-OFF store price DRAFT master (2026-12-02)
 
@@ -102,16 +102,13 @@
 
 - [ ] [Issue #179](https://github.com/kemallaydn/fac-pos-backend/issues/179): Flyway V36 merchant-constrained product+barcode, exact string identity, owner/manager-only default-OFF registration, read permission, audit and negative Java25/PostgreSQL tests. Source-only, no endpoints or financial scope. [Detail](docs/POS_ARCH_003_B11_INTERNAL_CATALOG_IDENTITY_MASTER.md). Keep full B1+ [#178](https://github.com/kemallaydn/fac-pos-backend/issues/178) open.
 
-## POS-ARCH-003 | INTERNAL / EXTERNAL / HYBRID backend roadmap (2026-12-01)
+## POS-ARCH-003 | Internal POS roadmap; ERP source switching WITHDRAWN (2026-12-05)
 
-**Accepted product direction, implementation NOT STARTED:** Implementation tracked by [backend open epic #178](https://github.com/kemallaydn/fac-pos-backend/issues/178) and [mobile open epic #327](https://github.com/kemallaydn/fac-pos-mobile/issues/327). [canonical architecture](docs/POS_ARCH_003_MULTI_SOURCE_CATALOG_PRICING_INVENTORY.md), [backend issue #176](https://github.com/kemallaydn/fac-pos-backend/issues/176), [mobile counterpart](https://github.com/kemallaydn/fac-pos-mobile/issues/325).
+The user corrected the wrong conversation context. EXTERNAL ERP, HYBRID source policy, backend B3/B4/B5 sourcing and source activation are **removed** from this product plan. Backend #178 and mobile #327 are historical issue references requiring independent triage; they are not permission to revive the withdrawn ERP implementation.
 
-- [ ] B1: merchant/store-scoped INTERNAL product/barcode/category, canonical unit, price book/tax and inventory ledger + Flyway, role/auth/migration tests.
-- [ ] B2: internal authoritative signed/immutable quote and atomic stock reservation/commit/reversal with exact quantity, currency, VAT, idempotency, audit; payment/fiscal separate and default-off.
-- [ ] B3: versioned source policy per capability (catalog, unit, price, inventory) and store, INTERNAL standalone; explicit no-fallback and UNKNOWN/HOLD semantics.
-- [ ] B4: EXTERNAL adapter contracts and provider golden fixtures, secret/HTTPS management, crosswalk, bounded GET and separately authorized inventory commands.
-- [ ] B5: HYBRID compatibility, source switch migration, conflicts and reconciliation under concurrent/outage cases, cross-repo E2E.
-- [ ] B6: approved provider/scanner/scale/TMS/PSP/fiscal/business staging and rollout evidence before live priced checkout.
+- [ ] Internal POS product/barcode/category, canonical unit, price book, tax and stock ledger with reviewed contract and authorization.
+- [ ] Independent approved internal quote and stock reservation/commit/reversal with exact quantity, VAT, idempotency and audit.
+- [ ] Real cashier, scanner, scale, TMS/PSP/fiscal staging and operator acceptance before live priced checkout.
 
 ## POS-CAT-009 | Unit-labelled mathematical conservation (2026-12-01)
 
