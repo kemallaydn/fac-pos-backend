@@ -1,3 +1,9 @@
+## POS-ARCH-003 B1.11 | Merchant product category proposals (2026-12-05)
+
+- Partial backend epic [#178](https://github.com/kemallaydn/fac-pos-backend/issues/178). Additive Flyway V48 introduces merchant-scoped category proposals and product/category association proposals, with composite merchant FKs, exact unique codes/pairs, store/actor provenance, `PROPOSED_UNVERIFIED` constraints and bounded history indexes. No live taxonomy authority or sale routing.
+- Separate default-OFF `fac.pos.catalog.internal-category-proposal-enabled` service requires `MANAGE_CATALOG` and audits each append-only proposal. Category/master identity is merchant-wide; only active same-merchant products can be linked. Mockito and PostgreSQL Testcontainers cover cashier denial, foreign product/category/store FKs, duplicates, tenant isolation and cross-store authorized read.
+- Production explicitly forces OFF and separate migration-boundary assertions require V48 and reject runtime INSERT. Local tests NOT RUN; exact-head Java25/PostgreSQL CI needed. Parent #178, mobile #327 and approved unit/price/inventory/fiscal/provider gates remain OPEN.
+
 ## POS-ARCH-003 B1.10 | Unverified store stock count proposals (2026-12-05)
 
 - Partial [backend epic #178](https://github.com/kemallaydn/fac-pos-backend/issues/178), [PR #222](https://github.com/kemallaydn/fac-pos-backend/pull/222): additive Flyway V47, merchant/store-scoped product + proposed-unit FKs, bounded nonnegative exact count atoms, append-only service observations, MANAGE_CATALOG permissions, audit and exact store isolation. Unit and PostgreSQL integration regressions are included.
