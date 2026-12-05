@@ -17,3 +17,11 @@ Parent backend #178 / mobile #327: both OPEN.
 - Strict SQL tenant/store/proposal FK, EXTERNAL candidate + exact provider key check, immutability and duplicate digest constraint. OWNER-only service; proposer may submit evidence but cannot certify it. Same-transaction audit, scoped reads; separately default OFF, hard OFF in production, runtime DB no INSERT/UPDATE and V51 production boundary.
 - No certified readiness, no provider call, no signed attestation, no source approval/CAS activation, no quote/stock/payment/fiscal authority. SHA-256 declared digest is NOT a verified artifact.
 - Mockito and PostgreSQL16 Testcontainers integrity/tenant/duplicate/immutable/role tests. Local Java/PostgreSQL NOT RUN, exact-head CI SUCCESS required before merge. Provider/device/staging still NOT RUN.
+
+## Implementation checkpoint | PAUSED_CI
+
+- Added additive Flyway V51 provider evidence metadata submissions; scope FK to exact V49 candidate/version and merchant member, EXTERNAL provider comparison guard, append-only SQL triggers, typed categories, canonical SHA-256/contract/case strings, <=180d declared validity and duplicate digest prevention.
+- Added JPA immutable `ExternalProviderEvidenceSubmission`, exact-scope Spring Data repository and separately default-OFF OWNER-only `ExternalProviderEvidenceSubmissionService`, same-transaction audit, bounded history, always UNVERIFIED_NOT_ADMISSIBLE.
+- Mockito unit and PostgreSQL16 Testcontainers integration tests for duplicates, direct SQL tenant/internal/provider forgery, wrong version, immutable UPDATE/DELETE, roles, valid metadata and audit.
+- Production hard OFF / no service bean / runtime DB no INSERT/UPDATE; updated max Flyway V51 and existing static source-feature safety defaults. No changes to mobile, provider network, active policy, checkout or stock.
+- Local tests NOT RUN. Exact PR HEAD CI Java25 + PostgreSQL16 SUCCESS required. External artifact verification, signed attestation, real staging and provider security/device/fiscal gates NOT RUN. Epics backend #178/mobile #327 remain OPEN.
