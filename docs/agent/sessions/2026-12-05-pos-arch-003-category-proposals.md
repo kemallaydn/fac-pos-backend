@@ -14,3 +14,11 @@ B1 requires merchant-owned product/barcode/category identity. Products/barcodes 
 - GitHub main/PR state inspected: no open backend or mobile PR at start; backend main CI #47521679479 still in progress at start, prior #222 exact-head CI success. No local repo assumed.
 - Planned V48 migration + entities/repos, category service, Mockito and PostgreSQL Testcontainers integration tests, production V48 boundary checks, source status notes.
 - Local tests NOT RUN. Require Java25 and full PostgreSQL CI success at exact PR head before merge. Keep backend #178 and mobile #327 OPEN; no release without source/device/provider signoff.
+
+## CHECKPOINT | Implementation pushed, PAUSED_CI
+
+- Added V48 category + assignment proposal tables; PostgreSQL enforces same-merchant FKs, canonical codes, distinct mapping and immutable unverified statuses.
+- Added immutable entities, merchant-scoped repositories, default-OFF service for manager-proposed categories and active-product mappings, plus read-only bounded lists and audit in one transaction. No HTTP or financial/provider capability.
+- Added Mockito and PostgreSQL 16 Testcontainers tests, production-specific OFF/DB INSERT rejection and Flyway V48 expectation.
+- Updated project status and POS-ARCH-003 canonical architecture record.
+- Local tests NOT RUN. Require exact-head PR Java25/PostgreSQL CI before merge. Keep backend epic #178 and mobile epic #327 OPEN.
