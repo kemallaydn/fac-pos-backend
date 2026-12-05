@@ -42,19 +42,6 @@ identity:
 # allowlisted HTTPS host, private credentials and terminal enrollment are verified.
 fac:
   pos:
-    sources:
-      # Default OFF: source proposals do not route or authorize transactions.
-      policy-proposal-enabled: ${FAC_POS_SOURCE_POLICY_PROPOSAL_ENABLED:false}
-      # Separate default OFF diagnostics; no active routing or approval authority.
-      policy-readiness-enabled: ${FAC_POS_SOURCE_POLICY_READINESS_ENABLED:false}
-      # B3.3 independent unverified review tracking: no source approval or switching.
-      policy-review-claim-enabled: ${FAC_POS_SOURCE_POLICY_REVIEW_CLAIM_ENABLED:false}
-      # B3.4: read-only unverified outage diagnostic; NEVER active source routing.
-      outage-assessment-enabled: ${FAC_POS_SOURCE_OUTAGE_ASSESSMENT_ENABLED:false}
-      # B3.5: unverified metadata only; no provider artifact verification.
-      external-evidence-intake-enabled: ${FAC_POS_EXTERNAL_EVIDENCE_INTAKE_ENABLED:false}
-      # B3.6: no trusted artifact port exists; fail startup if enabled without one.
-      external-artifact-digest-assessment-enabled: ${FAC_POS_EXTERNAL_ARTIFACT_DIGEST_ASSESSMENT_ENABLED:false}
     inventory:
       # Default OFF: count history is proposed only; no balance or sale authority.
       stock-count-proposal-enabled: ${FAC_POS_INTERNAL_STOCK_COUNT_PROPOSAL_ENABLED:false}
