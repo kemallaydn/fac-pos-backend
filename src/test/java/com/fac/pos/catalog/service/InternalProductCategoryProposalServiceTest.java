@@ -1,0 +1,179 @@
+package com.fac.pos.catalog.service;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import com.fac.pos.audit.service.PosAuditService;
+import com.fac.pos.authorization.entity.MerchantRole;
+import com.fac.pos.authorization.service.PosAuthorizationService;
+import com.fac.pos.authorization.service.PosPermission;
+import com.fac.pos.catalog.entity.InternalCatalogProduct;
+import com.fac.pos.catalog.entity.InternalCategoryProposal;
+import com.fac.pos.catalog.entity.InternalProductCategoryProposal;
+import com.fac.pos.catalog.repository.InternalCatalogProductRepository;
+import com.fac.pos.catalog.repository.InternalCategoryProposalRepository;
+import com.fac.pos.catalog.repository.InternalProductCategoryProposalRepository;
+import java.time.Instant;
+import java.util.List;
+import java.util.NoSuchElementException;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.SliceImpl;
+import org.springframework.security.access.AccessDeniedException;
+
+class InternalProductCategoryProposalServiceTest {
+    private final PosAuthorizationService auth = mock(PosAuthorizationService.class);
+    private final InternalCatalogProductRepository products =
+        mock(InternalCatalogProductRepository.class);
+    private final InternalCategoryProposalRepository categories =
+        mock(InternalCategoryProposalRepository.class);
+    private final InternalProductCategoryProposalRepository assignments =
+        mock(InternalProductCategoryProposalRepository.class);
+    private final PosAuditService audit = mock(PosAuditService.class);
+    private final InternalProductCategoryProposalService service =
+        new InternalProductCategoryProposalService(
+            auth, products, categories, assignments, audit);
+
+    private final UUID merchant = UUID.randomUUID(), store = UUID.randomUUID();
+    private final UUID actor = UUID.randomUUID(), productId = UUID.randomUUID();
+    private final UUID categoryId = UUID.randomUUID();
+
+    private void allow() {
+        when(auth.requireStorePermission("owner", merchant, store, PosPermission.MANAGE_CATALOG))
+            .thenReturn(new PosAuthorizationService.AuthorizedStore(
+                actor, merchant, store, MerchantRole.OWNER));
+    }
+
+    private InternalCategoryProposal category(UUID owner) {
+        return new InternalCategoryProposal(categoryId, owner, store,
+            "DRINKS", "Drinks", actor, Instant.now());
+    }
+
+    private void validReferences() {
+        allow();
+        when(products.findByIdAndMerchantIdAndActiveTrue(productId, merchant))
+            .thenReturn(Optional.of(new InternalCatalogProduct(
+                productId, merchant, "SKU-01", "Water", Instant.now())));
+        when(categories.findByIdAndMerchantIdAndStatus(
+            categoryId, merchant, InternalCategoryProposal.Status.PROPOSED_UNVERIFIED))
+            .thenReturn(Optional.of(category(merchant)));
+    }
+
+    @Test void authorizedOwnerCanProposeCategoryAndLinkExistingProduct() {
+        validReferences();
+        when(categories.saveAndFlush(any(InternalCategoryProposal.class)))
+            .thenAnswer(call -> call.getArgument(0));
+        when(assignments.saveAndFlush(any(InternalProductCategoryProposal.class)))
+            .thenAnswer(call -> call.getArgument(0));
+        var proposed = service.proposeCategory("owner", merchant, store,
+            "DRINKS", "Drinks");
+        assertEquals(merchant, proposed.merchantId());
+        assertEquals(store, proposed.originStoreId());
+        assertEquals("DRINKS", proposed.code());
+        assertEquals(InternalCategoryProposal.Status.PROPOSED_UNVERIFIED, proposed.status());
+
+        var linked = service.proposeProductCategory("owner", merchant,
+            store, productId, categoryId);
+        assertEquals(productId, linked.productId());
+        assertEquals(categoryId, linked.categoryId());
+        assertEquals(InternalProductCategoryProposal.Status.PROPOSED_UNVERIFIED,
+            linked.status());
+        verify(audit).record(eq(merchant), eq(store), isNull(), eq(actor),
+            eq("INTERNAL_CATEGORY_PROPOSED"), eq(proposed.id()), isNull());
+        verify(audit).record(eq(merchant), eq(store), isNull(), eq(actor),
+            eq("INTERNAL_PRODUCT_CATEGORY_PROPOSED"), eq(linked.id()), isNull());
+    }
+
+    @Test void cashierDenialPrecedesEveryRepositoryReadAndWrite() {
+        when(auth.requireStorePermission("cashier", merchant, store,
+                PosPermission.MANAGE_CATALOG))
+            .thenThrow(new AccessDeniedException("Denied"));
+        assertThrows(AccessDeniedException.class, () ->
+            service.proposeCategory("cashier", merchant, store, "DRINKS", "Drinks"));
+        assertThrows(AccessDeniedException.class, () ->
+            service.proposeProductCategory("cashier", merchant, store, productId, categoryId));
+        assertThrows(AccessDeniedException.class, () ->
+            service.listCategories("cashier", merchant, store, 0, 20));
+        assertThrows(AccessDeniedException.class, () ->
+            service.listProductCategories("cashier", merchant, store, productId, 0, 20));
+        verifyNoInteractions(products, categories, assignments, audit);
+    }
+
+    @Test void invalidInputsFailBeforeAuthorizationOrWrites() {
+        for (String code : new String[]{"", "drinks", "BAD SPACE", "A".repeat(33)}) {
+            assertThrows(IllegalArgumentException.class, () ->
+                service.proposeCategory("owner", merchant, store, code, "Valid Name"));
+        }
+        for (String name : new String[]{"", " ", " trailing", "Trailing ", "bad\nname",
+                "A".repeat(121)}) {
+            assertThrows(IllegalArgumentException.class, () ->
+                service.proposeCategory("owner", merchant, store, "DRINKS", name));
+        }
+        assertThrows(IllegalArgumentException.class, () ->
+            service.proposeProductCategory("owner", merchant, store, null, categoryId));
+        assertThrows(IllegalArgumentException.class, () ->
+            service.proposeProductCategory("owner", merchant, store, productId, null));
+        assertThrows(IllegalArgumentException.class, () ->
+            service.listCategories("owner", merchant, store, -1, 20));
+        assertThrows(IllegalArgumentException.class, () ->
+            service.listCategories("owner", merchant, store, 0, 51));
+        assertThrows(IllegalArgumentException.class, () ->
+            service.listProductCategories("owner", merchant, store, null, 0, 20));
+        verifyNoInteractions(auth, products, categories, assignments, audit);
+    }
+
+    @Test void missingAndCrossTenantProductOrCategoryCannotCreateAssignment() {
+        validReferences();
+        when(products.findByIdAndMerchantIdAndActiveTrue(productId, merchant))
+            .thenReturn(Optional.empty());
+        assertThrows(NoSuchElementException.class, () ->
+            service.proposeProductCategory("owner", merchant, store, productId, categoryId));
+        when(products.findByIdAndMerchantIdAndActiveTrue(productId, merchant))
+            .thenReturn(Optional.of(new InternalCatalogProduct(
+                productId, UUID.randomUUID(), "SKU-02", "Foreign", Instant.now())));
+        assertThrows(IllegalStateException.class, () ->
+            service.proposeProductCategory("owner", merchant, store, productId, categoryId));
+        when(products.findByIdAndMerchantIdAndActiveTrue(productId, merchant))
+            .thenReturn(Optional.of(new InternalCatalogProduct(
+                productId, merchant, "SKU-03", "Local", Instant.now())));
+        when(categories.findByIdAndMerchantIdAndStatus(
+                categoryId, merchant, InternalCategoryProposal.Status.PROPOSED_UNVERIFIED))
+            .thenReturn(Optional.of(category(UUID.randomUUID())));
+        assertThrows(IllegalStateException.class, () ->
+            service.proposeProductCategory("owner", merchant, store, productId, categoryId));
+        verify(assignments, never()).saveAndFlush(any());
+        verifyNoInteractions(audit);
+    }
+
+    @Test void listingRejectsCorruptedTenantAndProductResults() {
+        allow();
+        var correct = category(merchant);
+        when(categories.findByMerchantIdAndStatus(eq(merchant),
+            eq(InternalCategoryProposal.Status.PROPOSED_UNVERIFIED), any()))
+            .thenReturn(new SliceImpl<>(List.of(correct), PageRequest.of(0, 10), false));
+        var result = service.listCategories("owner", merchant, store, 0, 10);
+        assertEquals(categoryId, result.categories().getFirst().id());
+        assertFalse(result.hasNext());
+
+        when(categories.findByMerchantIdAndStatus(eq(merchant),
+            eq(InternalCategoryProposal.Status.PROPOSED_UNVERIFIED), any()))
+            .thenReturn(new SliceImpl<>(
+                List.of(category(UUID.randomUUID())), PageRequest.of(0, 10), false));
+        assertThrows(IllegalStateException.class, () ->
+            service.listCategories("owner", merchant, store, 0, 10));
+
+        var wrongProduct = new InternalProductCategoryProposal(
+            UUID.randomUUID(), merchant, store, UUID.randomUUID(), categoryId,
+            actor, Instant.now());
+        when(assignments.findByMerchantIdAndProductIdAndStatus(
+            eq(merchant), eq(productId),
+            eq(InternalProductCategoryProposal.Status.PROPOSED_UNVERIFIED), any()))
+            .thenReturn(new SliceImpl<>(
+                List.of(wrongProduct), PageRequest.of(0, 10), false));
+        assertThrows(IllegalStateException.class, () ->
+            service.listProductCategories("owner", merchant, store, productId, 0, 10));
+    }
+}
