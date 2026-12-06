@@ -13,6 +13,7 @@ import com.fac.pos.synchronization.controller.ReconciliationReviewController;
 import com.fac.pos.catalog.controller.CatalogLookupController;
 import com.fac.pos.catalog.controller.InternalCatalogAdminController;
 import com.fac.pos.catalog.controller.InternalCategoryProposalReadController;
+import com.fac.pos.catalog.controller.InternalCategoryProposalWriteController;
 import com.fac.pos.pricing.controller.InternalPriceReviewReadinessController;
 import com.fac.pos.catalog.controller.InternalCatalogMutationController;
 import com.fac.pos.pricing.controller.InternalPriceDraftAdminController;
@@ -92,8 +93,6 @@ class OpenApiV1ContractTest {
             "/api/v1/identity-drafts/recent"), paths.keySet());
         for (String path : Set.of("/api/v1/system/ping", "/api/v1/auth/me", "/api/v1/auth/context",
                 "/api/v1/catalog/items/lookup", "/api/v1/terminals/eligible",
-                "/api/v1/internal-category-proposals",
-                "/api/v1/internal-category-proposals/products/{productId}",
                 "/api/v1/merchants/{merchantId}/operators",
                 "/api/v1/merchants/{merchantId}/audit-events", "/api/v1/reconciliation/open-cases", "/api/v1/reports/day-sales", "/api/v1/reports/day-sales-with-refunds", "/api/v1/financial-actions/pending", "/api/v1/financial-actions/pending/{requestId}", "/api/v1/financial-actions/pending/{requestId}/status", "/api/v1/financial-actions/history", "/api/v1/sale-recovery/status", "/api/v1/sale-recovery/reconciliation", "/api/v1/sale-recovery/evidence", "/api/v1/sale-recovery/review-requests", "/api/v1/sale-recovery/review-requests/{requestId}")) {
             Map<?, ?> operations = map(paths.get(path));
@@ -102,10 +101,20 @@ class OpenApiV1ContractTest {
         }
         for (String path : Set.of("/api/v1/internal-category-proposals",
                 "/api/v1/internal-category-proposals/products/{productId}")) {
-            Map<?, ?> read = map(map(paths.get(path)).get("get"));
+            Map<?, ?> operations = map(paths.get(path));
+            assertEquals(Set.of("get", "post"), operations.keySet());
+            Map<?, ?> read = map(operations.get("get"));
+            Map<?, ?> create = map(operations.get("post"));
             assertEquals("fac.pos.catalog.internal-category-proposal-enabled",
                 read.get("x-fac-feature-flag"));
+            assertEquals("fac.pos.catalog.internal-category-proposal-enabled",
+                create.get("x-fac-feature-flag"));
             assertTrue(map(read.get("responses")).containsKey("200"));
+            assertTrue(map(create.get("responses")).containsKey("201"));
+            assertTrue(map(create.get("responses")).containsKey("409"));
+            assertEquals(Boolean.FALSE, map(map(map(map(create.get("requestBody"))
+                .get("content")).get("application/json")).get("schema"))
+                .get("additionalProperties"));
         }
         assertEquals(Set.of("get", "post"), map(paths.get("/api/v1/internal-catalog/products")).keySet());
         var listing = map(map(paths.get("/api/v1/internal-catalog/products")).get("get"));
@@ -251,6 +260,21 @@ class OpenApiV1ContractTest {
         assertNotNull(categoryProposalRoot);
         assertNotNull(categoryProposalList);
         assertNotNull(categoryProposalAssignments);
+        RequestMapping categoryWriteRoot = InternalCategoryProposalWriteController.class
+            .getAnnotation(RequestMapping.class);
+        PostMapping categoryCreate = InternalCategoryProposalWriteController.class.getMethod(
+            "proposeCategory", Authentication.class, Map.class).getAnnotation(PostMapping.class);
+        PostMapping categoryAssign = InternalCategoryProposalWriteController.class.getMethod(
+            "proposeProductCategory", Authentication.class, UUID.class, Map.class)
+            .getAnnotation(PostMapping.class);
+        assertNotNull(categoryWriteRoot);
+        assertEquals(categoryProposalRoot.value()[0], categoryWriteRoot.value()[0]);
+        assertNotNull(categoryCreate);
+        assertNotNull(categoryAssign);
+        assertEquals(categoryProposalRoot.value()[0],
+            categoryWriteRoot.value()[0] + categoryCreate.value()[0]);
+        assertEquals(categoryProposalRoot.value()[0] + categoryProposalAssignments.value()[0],
+            categoryWriteRoot.value()[0] + categoryAssign.value()[0]);
         RequestMapping mutationRoot = InternalCatalogMutationController.class
             .getAnnotation(RequestMapping.class);
         GetMapping mutationGet = InternalCatalogMutationController.class.getMethod(
