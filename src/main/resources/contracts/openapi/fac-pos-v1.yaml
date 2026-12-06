@@ -209,6 +209,48 @@ paths:
         '401': { description: Unverified session. }
         '403': { description: Merchant/store/role denied. }
         '404': { description: Category proposal feature OFF. }
+    post:
+      tags: [Catalog]
+      operationId: proposeUnverifiedInternalCategoryV1
+      summary: Submit an unapproved merchant category proposal
+      description: Default OFF. Audited PROPOSED_UNVERIFIED record only, never sale-ready.
+      x-fac-feature-flag: fac.pos.catalog.internal-category-proposal-enabled
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [merchantId, storeId, code, displayName]
+              properties:
+                merchantId: { type: string, format: uuid }
+                storeId: { type: string, format: uuid }
+                code: { type: string, minLength: 1, maxLength: 32, pattern: '^[A-Z][A-Z0-9_-]{0,31}$' }
+                displayName: { type: string, minLength: 1, maxLength: 120 }
+      responses:
+        '201':
+          description: Recorded unapproved proposal; Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, merchantId, originStoreId, code, displayName, status]
+                properties:
+                  id: { type: string, format: uuid }
+                  merchantId: { type: string, format: uuid }
+                  originStoreId: { type: string, format: uuid }
+                  code: { type: string }
+                  displayName: { type: string }
+                  status: { type: string, enum: [PROPOSED_UNVERIFIED] }
+        '400': { description: Invalid body, scope or code. }
+        '401': { description: Missing verified identity. }
+        '403': { description: Merchant/store/role denied. }
+        '404': { description: Feature disabled. }
+        '409': { description: Category code already proposed. }
   /api/v1/internal-category-proposals/products/{productId}:
     get:
       tags: [Catalog]
@@ -261,6 +303,49 @@ paths:
         '401': { description: Unverified session. }
         '403': { description: Merchant/store/role denied. }
         '404': { description: Category proposal feature OFF. }
+    post:
+      tags: [Catalog]
+      operationId: proposeUnverifiedProductCategoryAssignmentV1
+      summary: Submit an unapproved product-category association
+      description: Default OFF. Same-merchant active product and category proposal only.
+      x-fac-feature-flag: fac.pos.catalog.internal-category-proposal-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [merchantId, storeId, categoryId]
+              properties:
+                merchantId: { type: string, format: uuid }
+                storeId: { type: string, format: uuid }
+                categoryId: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Recorded unapproved association; Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, merchantId, originStoreId, productId, categoryId, status]
+                properties:
+                  id: { type: string, format: uuid }
+                  merchantId: { type: string, format: uuid }
+                  originStoreId: { type: string, format: uuid }
+                  productId: { type: string, format: uuid }
+                  categoryId: { type: string, format: uuid }
+                  status: { type: string, enum: [PROPOSED_UNVERIFIED] }
+        '400': { description: Invalid body or IDs. }
+        '401': { description: Missing verified identity. }
+        '403': { description: Merchant/store/role denied. }
+        '404': { description: Product, category or feature unavailable. }
+        '409': { description: Duplicate product-category proposal. }
   /api/v1/internal-catalog/products:
     get:
       tags: [Catalog]
