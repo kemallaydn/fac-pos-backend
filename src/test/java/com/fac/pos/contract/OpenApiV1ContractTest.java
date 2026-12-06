@@ -271,8 +271,8 @@ class OpenApiV1ContractTest {
         assertEquals(categoryProposalRoot.value()[0], categoryWriteRoot.value()[0]);
         assertNotNull(categoryCreate);
         assertNotNull(categoryAssign);
-        assertEquals(categoryProposalRoot.value()[0],
-            categoryWriteRoot.value()[0] + categoryCreate.value()[0]);
+        assertEquals(0, categoryCreate.value().length);
+        assertEquals(categoryProposalRoot.value()[0], categoryWriteRoot.value()[0]);
         assertEquals(categoryProposalRoot.value()[0] + categoryProposalAssignments.value()[0],
             categoryWriteRoot.value()[0] + categoryAssign.value()[0]);
         RequestMapping mutationRoot = InternalCatalogMutationController.class
