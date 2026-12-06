@@ -5,6 +5,14 @@
 - Security permits only exactly authenticated POST to historical observations; static bearer-only CSRF exemption, OpenAPI request/receipt schemas and controller/contract tests added. `FAC_POS_INTERNAL_STOCK_COUNT_PROPOSAL_ENABLED` stays default OFF. Append-only observation is NOT current, available or reserved stock, and MUST NOT be automatically retried if HTTP result is ambiguous.
 - Local Java25/Maven/PostgreSQL NOT RUN. Exact PR-head full backend Verify CI required; Android, device, merchant acceptance and staging NOT RUN. [Session](docs/agent/sessions/2026-12-06-pos-arch-003-stock-count-create-backend.md).
 
+## 2026-12-06 | POS-ARCH-003 B1.18 merchant-wide UNVERIFIED unit proposal GET
+
+- Partial [backend #178](https://github.com/kemallaydn/fac-pos-backend/issues/178), mobile counterpart #327. Exposes `GET /api/v1/internal-unit-proposals` (bounded 0..1000 page, 1..50 limit) and `GET /api/v1/internal-unit-proposals/{id}` under existing separately default-OFF `fac.pos.catalog.internal-unit-proposal-enabled`.
+- Only verified OWNER/MANAGER with store MANAGE_CATALOG via existing `InternalUnitDefinitionProposalService`. Unit proposals are merchant-wide master evidence: an authorized store can view entries originating in a different store of the **same merchant**, never another merchant. Responses include only `PROPOSED_UNVERIFIED`, code/dimension/precision as operator proposals, with `Cache-Control:no-store`; strict 401/403/404 and invalid pagination 400.
+- No unit approval/certification, calibrated scale, conversion, current/sellable stock, money/tax/quote/payment authority. No writes, migration, live Kasa integration, ERP or production flag changes. OpenAPI source, GET-only security and controller/contract tests added.
+- Source-only local Java25/PostgreSQL tests NOT RUN. GitHub exact PR-head full backend Verify and security review required before merge; actual staging/device/unit policy acceptance NOT RUN.
+- [Session](docs/agent/sessions/2026-12-06-pos-arch-003-unit-read-backend.md).
+
 ## 2026-12-06 | POS-ARCH-003 B1.15 historical UNVERIFIED stock-count read API
 
 - Partial [backend #178](https://github.com/kemallaydn/fac-pos-backend/issues/178), related [mobile #327](https://github.com/kemallaydn/fac-pos-mobile/issues/327). The existing V47 `InternalStockCountProposalService` already supports MANAGE_CATALOG authorized, merchant+store scoped read/list for **PROPOSED_UNVERIFIED** observational history.

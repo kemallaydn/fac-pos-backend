@@ -45,6 +45,8 @@ public class SecurityConfiguration {
                     "/api/v1/internal-category-proposals/products/*",
                     "/api/v1/internal-stock-count-proposals",
                     "/api/v1/internal-stock-count-proposals/*",
+                    "/api/v1/internal-unit-proposals",
+                    "/api/v1/internal-unit-proposals/*",
                     "/api/v1/internal-catalog/products/*", "/api/v1/internal-price-drafts",
                     "/api/v1/internal-price-drafts/*",
                     "/api/v1/internal-price-reviews/*/readiness",
