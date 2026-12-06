@@ -158,6 +158,94 @@ paths:
         '403': { description: Active tenant/store or role denied. }
         '404': { description: Draft unavailable or flag OFF. }
         '409': { description: Stale version / concurrent draft revision. }
+  /api/v1/internal-unit-proposals:
+    get:
+      tags: [Catalog]
+      operationId: listInternalUnverifiedUnitProposalsV1
+      summary: Privileged merchant-wide unit proposal history, NOT approved units
+      description: |
+        Default OFF. MANAGE_CATALOG authorization for the requesting merchant/store
+        before any DB read. Merchant-wide history can include other origin stores.
+        Every row is PROPOSED_UNVERIFIED, never a certified measurement,
+        conversion, cashier quantity, stock balance or price approval.
+      x-fac-feature-flag: fac.pos.catalog.internal-unit-proposal-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 0, maximum: 1000, default: 0 } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: Unapproved merchant unit proposal page, Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [merchantId, storeId, page, limit, hasNext, units]
+                properties:
+                  merchantId: { type: string, format: uuid }
+                  storeId: { type: string, format: uuid }
+                  page: { type: integer, minimum: 0, maximum: 1000 }
+                  limit: { type: integer, minimum: 1, maximum: 50 }
+                  hasNext: { type: boolean }
+                  units:
+                    type: array
+                    maxItems: 50
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, merchantId, originStoreId, unitCode, dimension, proposedFractionalDigits, status]
+                      properties:
+                        id: { type: string, format: uuid }
+                        merchantId: { type: string, format: uuid }
+                        originStoreId: { type: string, format: uuid }
+                        unitCode: { type: string, pattern: '^[A-Z][A-Z0-9_-]{0,15}$' }
+                        dimension: { type: string, enum: [COUNT, MASS, VOLUME] }
+                        proposedFractionalDigits: { type: integer, minimum: 0, maximum: 6 }
+                        status: { type: string, enum: [PROPOSED_UNVERIFIED] }
+        '400': { description: Invalid scope UUID or pagination. }
+        '401': { description: Missing verified actor. }
+        '403': { description: Merchant/store/role denied. }
+        '404': { description: Feature disabled. }
+  /api/v1/internal-unit-proposals/{id}:
+    get:
+      tags: [Catalog]
+      operationId: readInternalUnverifiedUnitProposalV1
+      summary: Privileged read of one unapproved merchant unit proposal
+      description: |
+        Default OFF. MANAGE_CATALOG merchant/store access required before lookup.
+        NOT approved scale/measurement/conversion, stock or cash register unit.
+      x-fac-feature-flag: fac.pos.catalog.internal-unit-proposal-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Unapproved unit proposal only, Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, merchantId, originStoreId, unitCode, dimension, proposedFractionalDigits, status]
+                properties:
+                  id: { type: string, format: uuid }
+                  merchantId: { type: string, format: uuid }
+                  originStoreId: { type: string, format: uuid }
+                  unitCode: { type: string, pattern: '^[A-Z][A-Z0-9_-]{0,15}$' }
+                  dimension: { type: string, enum: [COUNT, MASS, VOLUME] }
+                  proposedFractionalDigits: { type: integer, minimum: 0, maximum: 6 }
+                  status: { type: string, enum: [PROPOSED_UNVERIFIED] }
+        '400': { description: Invalid UUID. }
+        '401': { description: Missing verified actor. }
+        '403': { description: Merchant/store/role denied. }
+        '404': { description: Unit unavailable or feature disabled. }
   /api/v1/internal-stock-count-proposals:
     get:
       tags: [Catalog]
