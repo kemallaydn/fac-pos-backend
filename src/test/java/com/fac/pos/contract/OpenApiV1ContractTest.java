@@ -14,6 +14,7 @@ import com.fac.pos.catalog.controller.CatalogLookupController;
 import com.fac.pos.catalog.controller.InternalCatalogAdminController;
 import com.fac.pos.catalog.controller.InternalCategoryProposalReadController;
 import com.fac.pos.catalog.controller.InternalCategoryProposalWriteController;
+import com.fac.pos.inventory.controller.InternalStockCountProposalReadController;
 import com.fac.pos.pricing.controller.InternalPriceReviewReadinessController;
 import com.fac.pos.catalog.controller.InternalCatalogMutationController;
 import com.fac.pos.pricing.controller.InternalPriceDraftAdminController;
@@ -80,6 +81,8 @@ class OpenApiV1ContractTest {
             "/api/v1/catalog/items/lookup", "/api/v1/internal-catalog/products",
             "/api/v1/internal-category-proposals",
             "/api/v1/internal-category-proposals/products/{productId}",
+            "/api/v1/internal-stock-count-proposals",
+            "/api/v1/internal-stock-count-proposals/{id}",
             "/api/v1/internal-catalog/products/{productId}",
             "/api/v1/internal-catalog/products/{productId}/disable",
             "/api/v1/internal-price-drafts",
@@ -93,12 +96,28 @@ class OpenApiV1ContractTest {
             "/api/v1/identity-drafts/recent"), paths.keySet());
         for (String path : Set.of("/api/v1/system/ping", "/api/v1/auth/me", "/api/v1/auth/context",
                 "/api/v1/catalog/items/lookup", "/api/v1/terminals/eligible",
+                "/api/v1/internal-stock-count-proposals",
+                "/api/v1/internal-stock-count-proposals/{id}",
                 "/api/v1/merchants/{merchantId}/operators",
                 "/api/v1/merchants/{merchantId}/audit-events", "/api/v1/reconciliation/open-cases", "/api/v1/reports/day-sales", "/api/v1/reports/day-sales-with-refunds", "/api/v1/financial-actions/pending", "/api/v1/financial-actions/pending/{requestId}", "/api/v1/financial-actions/pending/{requestId}/status", "/api/v1/financial-actions/history", "/api/v1/sale-recovery/status", "/api/v1/sale-recovery/reconciliation", "/api/v1/sale-recovery/evidence", "/api/v1/sale-recovery/review-requests", "/api/v1/sale-recovery/review-requests/{requestId}")) {
             Map<?, ?> operations = map(paths.get(path));
             assertEquals(Set.of("get"), operations.keySet());
             assertTrue(map(map(operations.get("get")).get("responses")).containsKey("200"));
         }
+        for (String path : Set.of("/api/v1/internal-stock-count-proposals",
+                "/api/v1/internal-stock-count-proposals/{id}")) {
+            Map<?, ?> read = map(map(paths.get(path)).get("get"));
+            assertEquals("fac.pos.inventory.stock-count-proposal-enabled",
+                read.get("x-fac-feature-flag"));
+            assertTrue(map(read.get("responses")).containsKey("200"));
+        }
+        var stockPage = map(map(map(map(map(map(paths
+            .get("/api/v1/internal-stock-count-proposals")).get("get"))
+            .get("responses")).get("200")).get("content")).get("application/json"));
+        var stockProperties = map(map(stockPage.get("schema")).get("properties"));
+        assertFalse(stockProperties.containsKey("stockBalance"));
+        assertFalse(stockProperties.containsKey("availableQuantity"));
+        assertFalse(stockProperties.containsKey("reservation"));
         for (String path : Set.of("/api/v1/internal-category-proposals",
                 "/api/v1/internal-category-proposals/products/{productId}")) {
             Map<?, ?> operations = map(paths.get(path));
@@ -275,6 +294,18 @@ class OpenApiV1ContractTest {
         assertEquals(categoryProposalRoot.value()[0], categoryWriteRoot.value()[0]);
         assertEquals(categoryProposalRoot.value()[0] + categoryProposalAssignments.value()[0],
             categoryWriteRoot.value()[0] + categoryAssign.value()[0]);
+        RequestMapping stockRoot = InternalStockCountProposalReadController.class
+            .getAnnotation(RequestMapping.class);
+        GetMapping stockList = InternalStockCountProposalReadController.class.getMethod(
+            "list", Authentication.class, UUID.class, UUID.class, int.class, int.class)
+            .getAnnotation(GetMapping.class);
+        GetMapping stockDetail = InternalStockCountProposalReadController.class.getMethod(
+            "read", Authentication.class, UUID.class, UUID.class, UUID.class)
+            .getAnnotation(GetMapping.class);
+        assertNotNull(stockRoot);
+        assertNotNull(stockList);
+        assertNotNull(stockDetail);
+        assertEquals(0, stockList.value().length);
         RequestMapping mutationRoot = InternalCatalogMutationController.class
             .getAnnotation(RequestMapping.class);
         GetMapping mutationGet = InternalCatalogMutationController.class.getMethod(
@@ -434,6 +465,8 @@ class OpenApiV1ContractTest {
             adminCatalogRoot.value()[0],
             categoryProposalRoot.value()[0],
             categoryProposalRoot.value()[0] + categoryProposalAssignments.value()[0],
+            stockRoot.value()[0],
+            stockRoot.value()[0] + stockDetail.value()[0],
             priceDraftRoot.value()[0],
             priceDraftRoot.value()[0] + priceDraftGet.value()[0],
             readinessRoot.value()[0] + readinessGet.value()[0],
