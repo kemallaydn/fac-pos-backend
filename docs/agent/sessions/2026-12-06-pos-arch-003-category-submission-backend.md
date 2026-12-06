@@ -16,3 +16,11 @@
 1. Implement minimal HTTP POST controller, security and OpenAPI declarations; add controller and contract tests.
 2. Review branch diff, record checkpoint, open small PR with #178 reference.
 3. Verify exact-head CI; repair failing checks or leave PAUSED_CI with GitHub comment.
+
+## 2026-12-06 checkpoint | PAUSED_CI
+
+- New `InternalCategoryProposalWriteController` POST category and product association, strict JSON/UUID allowlist; service owns MANAGE_CATALOG and audit. `SecurityConfiguration` admits these exact POSTs with stateless bearer CSRF exemption.
+- OpenAPI v1 adds GET+POST at each existing category proposal path, strict `additionalProperties:false` JSON schemas, 201/400/401/403/404/409. During manual review the first generated YAML replacement unexpectedly duplicated source content; repaired from exact main using literal callback replacements, verified 85 intended lines and one of each route before PR.
+- `InternalCategoryProposalWriteControllerTest` covers 201/400/403/404/409, service actor, no-store and unapproved-only status. `OpenApiV1ContractTest` updated for GET+POST and reflection.
+- Latest implementation before this checkpoint: `139aeeec6f3a69fbcc88bf2f350b2809db442e5d`. Java/Maven/PostgreSQL NOT RUN locally; requires new PR exact HEAD Verify SUCCESS. Real device/staging/merchant taxonomy approval NOT RUN.
+- NEXT: open PR; inspect exact-head CI; repair, then squash merge only green and conflict-free. All feature flags remain default OFF.
