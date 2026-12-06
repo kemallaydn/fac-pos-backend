@@ -1,3 +1,10 @@
+## 2026-12-06 | POS-ARCH-003 B1.17 unverified store stock observation POST
+
+- Partial [backend #178](https://github.com/kemallaydn/fac-pos-backend/issues/178), related mobile #327. Existing B1.15 default-OFF store stock observation GET endpoints remain unchanged. Adds strictly authenticated `POST /api/v1/internal-stock-count-proposals` to append independent historical `PROPOSED_UNVERIFIED` observation only, with `201 no-store`.
+- Strict JSON key allowlist `merchantId,storeId,productId,unitProposalId,quantityAtoms`. Quantity must be a nonnegative integer 0..1,000,000,000,000 atoms, **not** a string or float, no rounding. Actor resolved solely from verified identity. Existing `InternalStockCountProposalService.propose` enforces store MANAGE_CATALOG, active merchant-owned product, same-merchant PROPOSED_UNVERIFIED unit, audited persisted observation. Wrong product/unit returns generic 404; denied roles/other merchant 403; invalid body 400.
+- Security permits only exactly authenticated POST to historical observations; static bearer-only CSRF exemption, OpenAPI request/receipt schemas and controller/contract tests added. `FAC_POS_INTERNAL_STOCK_COUNT_PROPOSAL_ENABLED` stays default OFF. Append-only observation is NOT current, available or reserved stock, and MUST NOT be automatically retried if HTTP result is ambiguous.
+- Local Java25/Maven/PostgreSQL NOT RUN. Exact PR-head full backend Verify CI required; Android, device, merchant acceptance and staging NOT RUN. [Session](docs/agent/sessions/2026-12-06-pos-arch-003-stock-count-create-backend.md).
+
 ## 2026-12-06 | POS-ARCH-003 B1.15 historical UNVERIFIED stock-count read API
 
 - Partial [backend #178](https://github.com/kemallaydn/fac-pos-backend/issues/178), related [mobile #327](https://github.com/kemallaydn/fac-pos-mobile/issues/327). The existing V47 `InternalStockCountProposalService` already supports MANAGE_CATALOG authorized, merchant+store scoped read/list for **PROPOSED_UNVERIFIED** observational history.
