@@ -158,6 +158,94 @@ paths:
         '403': { description: Active tenant/store or role denied. }
         '404': { description: Draft unavailable or flag OFF. }
         '409': { description: Stale version / concurrent draft revision. }
+  /api/v1/internal-stock-count-proposals:
+    get:
+      tags: [Catalog]
+      operationId: listInternalUnverifiedStockCountObservationsV1
+      summary: Privileged store-scoped UNVERIFIED stock count observation history
+      description: |
+        Default OFF. OWNER/MANAGER MANAGE_CATALOG store authorization required.
+        Every entry is an independent historical PROPOSED_UNVERIFIED observation,
+        NEVER current/available/reserved inventory or approved unit measurement.
+        This route cannot price, sell, reserve or approve inventory.
+      x-fac-feature-flag: fac.pos.inventory.stock-count-proposal-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 0, maximum: 1000, default: 0 } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: Bounded read-only observation page with Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [merchantId, storeId, page, limit, hasNext, observations]
+                properties:
+                  merchantId: { type: string, format: uuid }
+                  storeId: { type: string, format: uuid }
+                  page: { type: integer, minimum: 0, maximum: 1000 }
+                  limit: { type: integer, minimum: 1, maximum: 50 }
+                  hasNext: { type: boolean }
+                  observations:
+                    type: array
+                    maxItems: 50
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, merchantId, storeId, productId, unitProposalId, quantityAtoms, status]
+                      properties:
+                        id: { type: string, format: uuid }
+                        merchantId: { type: string, format: uuid }
+                        storeId: { type: string, format: uuid }
+                        productId: { type: string, format: uuid }
+                        unitProposalId: { type: string, format: uuid }
+                        quantityAtoms: { type: integer, format: int64, minimum: 0, maximum: 1000000000000 }
+                        status: { type: string, enum: [PROPOSED_UNVERIFIED] }
+        '400': { description: Invalid page, limit or scope UUID. }
+        '401': { description: Unverified principal. }
+        '403': { description: Merchant/store/role denied. }
+        '404': { description: Feature disabled. }
+  /api/v1/internal-stock-count-proposals/{id}:
+    get:
+      tags: [Catalog]
+      operationId: readInternalUnverifiedStockCountObservationV1
+      summary: Privileged read of one UNVERIFIED store stock observation
+      description: |
+        Default OFF. Exact merchant and store authorization required before
+        lookup. Not an inventory balance, approved unit or sale permission.
+      x-fac-feature-flag: fac.pos.inventory.stock-count-proposal-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Single historical observation only, Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, merchantId, storeId, productId, unitProposalId, quantityAtoms, status]
+                properties:
+                  id: { type: string, format: uuid }
+                  merchantId: { type: string, format: uuid }
+                  storeId: { type: string, format: uuid }
+                  productId: { type: string, format: uuid }
+                  unitProposalId: { type: string, format: uuid }
+                  quantityAtoms: { type: integer, format: int64, minimum: 0, maximum: 1000000000000 }
+                  status: { type: string, enum: [PROPOSED_UNVERIFIED] }
+        '400': { description: Invalid UUID or query scope. }
+        '401': { description: Unverified principal. }
+        '403': { description: Merchant/store/role denied. }
+        '404': { description: Observation unavailable or feature disabled. }
   /api/v1/internal-category-proposals:
     get:
       tags: [Catalog]
