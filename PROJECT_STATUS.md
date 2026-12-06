@@ -1,3 +1,10 @@
+## 2026-12-06 | POS-ARCH-003 B1.15 historical UNVERIFIED stock-count read API
+
+- Partial [backend #178](https://github.com/kemallaydn/fac-pos-backend/issues/178), related [mobile #327](https://github.com/kemallaydn/fac-pos-mobile/issues/327). The existing V47 `InternalStockCountProposalService` already supports MANAGE_CATALOG authorized, merchant+store scoped read/list for **PROPOSED_UNVERIFIED** observational history.
+- New default-OFF `InternalStockCountProposalReadController` exposes **GET** `/api/v1/internal-stock-count-proposals` (bounded page/limit) and `/api/v1/internal-stock-count-proposals/{id}` (exact observation). No-store, verified actor before service, authorization before DB. Wrong store/unavailable entries return 404, no cross-store detail. HTTP security admits only authenticated GET; no write routes.
+- Contract documents strictly historical observation fields `quantityAtoms` and `unitProposalId`, not current or sellable stock; no stock balance, availability, reservations or approval. OpenAPI + controller + reflection negative tests added. Existing `fac.pos.inventory.stock-count-proposal-enabled` remains default OFF. No migrations or financial/cashier/provider integration.
+- Local Maven/Java/PostgreSQL NOT RUN. Exact PR-head backend Verify Java25/PostgreSQL16 full suite required before merge; real Android, merchant, staging or device acceptance NOT RUN. [Session](docs/agent/sessions/2026-12-06-pos-arch-003-stock-count-read-backend.md).
+
 ## 2026-12-06 | POS-ARCH-003 B1.13 — authenticated UNVERIFIED category submissions
 
 - Partial [backend #178](https://github.com/kemallaydn/fac-pos-backend/issues/178); related [mobile #327](https://github.com/kemallaydn/fac-pos-mobile/issues/327).
