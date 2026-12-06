@@ -1,3 +1,11 @@
+## 2026-12-06 | POS-ARCH-003 B1.13 — authenticated UNVERIFIED category submissions
+
+- Partial [backend #178](https://github.com/kemallaydn/fac-pos-backend/issues/178); related [mobile #327](https://github.com/kemallaydn/fac-pos-mobile/issues/327).
+- New `InternalCategoryProposalWriteController` exposes only default-OFF merchant/store `POST /api/v1/internal-category-proposals` and `POST /api/v1/internal-category-proposals/products/{productId}`. Strict JSON body field allowlists and UUID validation; actor from verified identity only; service requires `MANAGE_CATALOG` before database interaction. Responses 201 `no-store` and status `PROPOSED_UNVERIFIED`; duplicate key/pair 409, unavailable product/category 404, malformed requests 400.
+- Uses previously tested `InternalProductCategoryProposalService` transaction/audit and Flyway V48 tenant references; no new migration. Adds explicit POST bearer authorization + CSRF exemption, OpenAPI v1 with strict request schemas, controller/contract tests. No published category, live price/stock/tax, financial or cashier routing.
+- Source PR HEAD CI Java25 + PostgreSQL16 required; at PR creation NOT RUN. Physical devices/staging/merchant acceptance NOT RUN. Production `FAC_POS_INTERNAL_CATEGORY_PROPOSAL_ENABLED` remains false.
+- [Session](docs/agent/sessions/2026-12-06-pos-arch-003-category-submission-backend.md).
+
 ## 2026-12-05 | POS-ARCH-003 B1.12 read-only UNVERIFIED category history API
 
 - Partial [backend #178](https://github.com/kemallaydn/fac-pos-backend/issues/178), mobile counterpart [#327](https://github.com/kemallaydn/fac-pos-mobile/issues/327). New `InternalCategoryProposalReadController` adds two manager-only GETs for merchant-wide category proposal history and product-category association proposals. Both expose only `PROPOSED_UNVERIFIED` status, require verified principal + service-level `MANAGE_CATALOG` store scope, bounded page/limit and `no-store`.
