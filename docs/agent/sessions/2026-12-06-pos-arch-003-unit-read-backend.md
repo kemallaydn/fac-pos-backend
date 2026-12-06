@@ -8,3 +8,11 @@
 - Out of scope: unit approval or conversion, calibrated scale, stock availability, price/quote, sale/payment/fiscal, provider/ERP. Existing flag OFF unchanged.
 - Local Maven/PostgreSQL/device NOT RUN. Exact-head GitHub Java25/PostgreSQL16 CI SUCCESS required for squash merge.
 - Next: implement controller/security/contract/tests, checkpoint, PR; test and merge only after exact-head SUCCESS.
+
+## Checkpoint | PAUSED_CI 2026-12-06
+- Added `src/main/java/com/fac/pos/catalog/controller/InternalUnitProposalReadController.java`: authenticated/no-store paginated merchant unit proposal history and exact detail; 404 for missing/foreign ID.
+- Security GET-only path allowlist, OpenAPI v1 two read-only schemas, `src/test/java/com/fac/pos/catalog/controller/InternalUnitProposalReadControllerTest.java` and `src/test/java/com/fac/pos/contract/OpenApiV1ContractTest.java` negative/route checks. PROJECT_STATUS updated.
+- Latest implementation SHA before this checkpoint: `0643ce64bf59471f84f76dda19d9cb96ebf84c95`.
+- Independent backend #242 POST historical stock-count observations was OPEN, CI #47659524573 QUEUED behind backend main verification; source changes touch overlapping OpenAPI and Security files so review mergeability after #242 merges.
+- Local Java/Maven/PostgreSQL tests NOT RUN, exact PR-head CI mandatory. Real unit approval, calibration/scale, staging or hardware NOT RUN. No feature flags activated.
+- NEXT: create PR, inspect CI, repair failing tests, squash-merge only after exact-head SUCCESS and conflict/security review.
