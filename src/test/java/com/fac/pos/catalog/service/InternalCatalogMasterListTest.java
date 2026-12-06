@@ -84,6 +84,49 @@ class InternalCatalogMasterListTest {
         verifyNoInteractions(audit);
     }
 
+
+    @Test
+    void searchRejectsMalformedTermsBeforeAnyDatabaseAccess() {
+        for (String query : new String[]{" leading", "trailing ", "line\nfeed",
+                "x".repeat(65)}) {
+            assertThrows(IllegalArgumentException.class,
+                () -> service.listProducts("owner", merchantId, storeId, 0, 20, query));
+        }
+        verifyNoInteractions(authorization, products, barcodes, audit);
+    }
+
+    @Test
+    void deniedSearchNeverQueriesProductOrBarcodeTables() {
+        when(authorization.requireStorePermission("cashier", merchantId, storeId,
+            PosPermission.MANAGE_CATALOG)).thenThrow(new AccessDeniedException("denied"));
+        assertThrows(AccessDeniedException.class,
+            () -> service.listProducts("cashier", merchantId, storeId, 0, 20, "0000123"));
+        verifyNoInteractions(products, barcodes, audit);
+    }
+
+    @Test
+    void searchUsesBoundedMerchantScopeWithoutPriceOrStockFields() {
+        UUID id = UUID.randomUUID();
+        var stamp = Instant.parse("2026-12-01T10:00:00Z");
+        var product = new InternalCatalogProduct(id, merchantId, "SKU-APPLE", "Red apple", stamp);
+        when(products.searchActiveMerchantIdentity(eq(merchantId), eq("00000123"),
+                any(Pageable.class))).thenReturn(
+            new SliceImpl<>(List.of(product), PageRequest.of(0, 20), false));
+        when(barcodes.findByMerchantIdAndProductIdInOrderByBarcodeAsc(
+                eq(merchantId), anyCollection())).thenReturn(List.of(
+            new InternalCatalogBarcode(UUID.randomUUID(), merchantId,
+                id, "00000123", stamp)));
+        var result = service.listProducts("manager", merchantId, storeId, 0, 20,
+            "00000123");
+        assertEquals(1, result.products().size());
+        assertEquals(List.of("00000123"), result.products().get(0).barcodes());
+        verify(authorization).requireStorePermission("manager", merchantId, storeId,
+            PosPermission.MANAGE_CATALOG);
+        verify(products).searchActiveMerchantIdentity(eq(merchantId), eq("00000123"),
+            any(Pageable.class));
+        verifyNoInteractions(audit);
+    }
+
     @Test
     void emptyAndIncompleteCatalogDoNotFabricateBarcodes() {
         when(products.findByMerchantIdAndActiveTrue(eq(merchantId), any(Pageable.class)))

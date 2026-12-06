@@ -45,13 +45,17 @@ public class InternalCatalogAdminController {
             @RequestParam("merchantId") UUID merchantId,
             @RequestParam("storeId") UUID storeId,
             @RequestParam(name = "page", defaultValue = "0") int page,
-            @RequestParam(name = "limit", defaultValue = "20") int limit) {
-        if (page < 0 || page > 1000 || limit < 1 || limit > 50) {
+            @RequestParam(name = "limit", defaultValue = "20") int limit,
+            @RequestParam(name = "query", required = false) String query) {
+        if (page < 0 || page > 1000 || limit < 1 || limit > 50 ||
+                (query != null && (query.length() > 64 ||
+                    !query.equals(query.strip()) ||
+                    query.chars().anyMatch(Character::isISOControl)))) {
             throw invalid();
         }
         String actor = identity.requireIdentityId(authentication);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-            .body(products.listProducts(actor, merchantId, storeId, page, limit));
+            .body(products.listProducts(actor, merchantId, storeId, page, limit, query));
     }
 
     @PostMapping

@@ -4,6 +4,8 @@ import com.fac.pos.catalog.entity.InternalCatalogProduct;
 import java.util.Optional;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -16,4 +18,18 @@ public interface InternalCatalogProductRepository
     /** Page only currently active products; sort supplied by the trusted service. */
     Slice<InternalCatalogProduct> findByMerchantIdAndActiveTrue(
         UUID merchantId, Pageable pageable);
+
+    /** Literal substring SKU/description and exact barcode alias, strictly tenant scoped. */
+    @Query("""
+        select p from InternalCatalogProduct p
+        where p.merchantId = :merchantId and p.active = true
+          and (locate(lower(:query), lower(p.sku)) > 0
+            or locate(lower(:query), lower(p.description)) > 0
+            or exists (select b.id from InternalCatalogBarcode b
+                where b.merchantId = :merchantId and b.productId = p.id
+                  and b.barcode = :query))
+        """)
+    Slice<InternalCatalogProduct> searchActiveMerchantIdentity(
+        @Param("merchantId") UUID merchantId, @Param("query") String query,
+        Pageable pageable);
 }

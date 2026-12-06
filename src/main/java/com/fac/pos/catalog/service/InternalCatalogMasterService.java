@@ -90,15 +90,28 @@ public class InternalCatalogMasterService {
     @Transactional(readOnly = true)
     public ListedProducts listProducts(String verifiedActor, UUID merchantId, UUID storeId,
             int page, int limit) {
+        return listProducts(verifiedActor, merchantId, storeId, page, limit, null);
+    }
+
+    /** Optional manager-only literal identity search, never a sale or priced lookup. */
+    @Transactional(readOnly = true)
+    public ListedProducts listProducts(String verifiedActor, UUID merchantId, UUID storeId,
+            int page, int limit, String query) {
         if (merchantId == null || storeId == null || page < 0 || page > 1000
                 || limit < 1 || limit > 50) {
             throw new IllegalArgumentException("Invalid catalog page");
         }
+        if (query != null && (query.length() > 64 || !query.equals(query.strip())
+                || query.chars().anyMatch(Character::isISOControl))) {
+            throw new IllegalArgumentException("Invalid catalog search");
+        }
         authorization.requireStorePermission(
             verifiedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
         var sort = Sort.by(Sort.Direction.DESC, "createdAt", "id");
-        var slice = products.findByMerchantIdAndActiveTrue(
-            merchantId, PageRequest.of(page, limit, sort));
+        var pageable = PageRequest.of(page, limit, sort);
+        var slice = query == null || query.isBlank()
+            ? products.findByMerchantIdAndActiveTrue(merchantId, pageable)
+            : products.searchActiveMerchantIdentity(merchantId, query, pageable);
         var rows = slice.getContent();
         if (rows.isEmpty()) {
             return new ListedProducts(merchantId, storeId, page, limit, false, List.of());
