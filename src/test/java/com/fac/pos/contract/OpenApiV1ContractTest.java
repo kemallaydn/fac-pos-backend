@@ -403,6 +403,8 @@ class OpenApiV1ContractTest {
             sessionRoot.value()[0] + logout.value()[0],
             catalogRoot.value()[0] + catalogLookup.value()[0],
             adminCatalogRoot.value()[0],
+            categoryProposalRoot.value()[0],
+            categoryProposalRoot.value()[0] + categoryProposalAssignments.value()[0],
             priceDraftRoot.value()[0],
             priceDraftRoot.value()[0] + priceDraftGet.value()[0],
             readinessRoot.value()[0] + readinessGet.value()[0],
