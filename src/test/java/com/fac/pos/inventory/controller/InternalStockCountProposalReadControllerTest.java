@@ -7,6 +7,8 @@ import com.fac.pos.identity.adapter.CurrentPosIdentity;
 import com.fac.pos.inventory.entity.InternalStockCountProposal.Status;
 import com.fac.pos.inventory.service.InternalStockCountProposalService;
 import com.fac.pos.inventory.service.InternalStockCountProposalService.Page;
+import com.fac.pos.inventory.service.InternalStockCountProposalService.Comparison;
+import com.fac.pos.inventory.service.InternalStockCountProposalService.ComparisonStatus;
 import com.fac.pos.inventory.service.InternalStockCountProposalService.Receipt;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -102,4 +104,54 @@ class InternalStockCountProposalReadControllerTest {
         assertFalse(failure.getReason().contains("foreign store"));
         verify(service).read("manager", merchant, store, id);
     }
+    @Test
+    void comparesHistoricalUnverifiedObservationsWithNoStoreAndNoMutation() {
+        UUID second = UUID.randomUUID();
+        when(identity.requireIdentityId(authentication)).thenReturn("manager");
+        var comparison = new Comparison(merchant, store, product, unit,
+            id, second, 20L, 7L, -13L, ComparisonStatus.COMPARISON_ONLY_UNVERIFIED);
+        when(service.compare("manager", merchant, store, id, second))
+            .thenReturn(comparison);
+        var response = controller.compare(authentication, merchant, store, id, second);
+        assertEquals(200, response.getStatusCode().value());
+        assertEquals("no-store", response.getHeaders().getCacheControl());
+        assertEquals(-13L, response.getBody().deltaCountAtoms());
+        assertEquals(ComparisonStatus.COMPARISON_ONLY_UNVERIFIED,
+            response.getBody().status());
+        verify(service).compare("manager", merchant, store, id, second);
+    }
+
+    @Test
+    void rejectsSameCountIdBeforeIdentityLookupAndReturnsGeneric404ForForeign() {
+        assertEquals(400, assertThrows(ResponseStatusException.class,
+            () -> controller.compare(authentication, merchant, store, id, id))
+            .getStatusCode().value());
+        verifyNoInteractions(identity, service);
+        UUID second = UUID.randomUUID();
+        when(identity.requireIdentityId(authentication)).thenReturn("manager");
+        when(service.compare("manager", merchant, store, id, second))
+            .thenThrow(new NoSuchElementException("foreign store row"));
+        var error = assertThrows(ResponseStatusException.class,
+            () -> controller.compare(authentication, merchant, store, id, second));
+        assertEquals(404, error.getStatusCode().value());
+        assertFalse(error.getReason().contains("foreign"));
+    }
+
+    @Test
+    void anonymousOrCashierCannotReadComparison() {
+        UUID second = UUID.randomUUID();
+        when(identity.requireIdentityId(authentication))
+            .thenThrow(new AuthenticationCredentialsNotFoundException("absent"));
+        assertThrows(AuthenticationCredentialsNotFoundException.class,
+            () -> controller.compare(authentication, merchant, store, id, second));
+        verifyNoInteractions(service);
+        reset(identity);
+        when(identity.requireIdentityId(authentication)).thenReturn("cashier");
+        when(service.compare("cashier", merchant, store, id, second))
+            .thenThrow(new AccessDeniedException("denied"));
+        assertThrows(AccessDeniedException.class,
+            () -> controller.compare(authentication, merchant, store, id, second));
+    }
+
+
 }

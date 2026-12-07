@@ -89,6 +89,7 @@ class OpenApiV1ContractTest {
             "/api/v1/internal-category-proposals/products/{productId}",
             "/api/v1/internal-stock-count-proposals",
             "/api/v1/internal-stock-count-proposals/{id}",
+            "/api/v1/internal-stock-count-proposals/compare",
             "/api/v1/internal-unit-proposals",
             "/api/v1/internal-unit-proposals/{id}",
             "/api/v1/internal-catalog/products/{productId}",
@@ -106,6 +107,7 @@ class OpenApiV1ContractTest {
                 "/api/v1/catalog/items/lookup", "/api/v1/internal-catalog/items/lookup",
                 "/api/v1/terminals/eligible",
                 "/api/v1/internal-stock-count-proposals/{id}",
+            "/api/v1/internal-stock-count-proposals/compare",
                 "/api/v1/internal-unit-proposals/{id}",
                 "/api/v1/merchants/{merchantId}/operators",
                 "/api/v1/merchants/{merchantId}/audit-events", "/api/v1/reconciliation/open-cases", "/api/v1/reports/day-sales", "/api/v1/reports/day-sales-with-refunds", "/api/v1/financial-actions/pending", "/api/v1/financial-actions/pending/{requestId}", "/api/v1/financial-actions/pending/{requestId}/status", "/api/v1/financial-actions/history", "/api/v1/sale-recovery/status", "/api/v1/sale-recovery/reconciliation", "/api/v1/sale-recovery/evidence", "/api/v1/sale-recovery/review-requests", "/api/v1/sale-recovery/review-requests/{requestId}")) {
@@ -188,6 +190,28 @@ class OpenApiV1ContractTest {
         assertEquals(Set.of("merchantId", "storeId", "productId",
             "unitProposalId", "quantityAtoms"),
             Set.copyOf((java.util.List<?>) stockCreateSchema.get("required")));
+        Map<?, ?> stockComparison = map(map(paths
+            .get("/api/v1/internal-stock-count-proposals/compare")).get("get"));
+        assertEquals("fac.pos.inventory.stock-count-proposal-enabled",
+            stockComparison.get("x-fac-feature-flag"));
+        assertEquals(Map.of("bearerAuth", java.util.List.of()),
+            ((java.util.List<?>) stockComparison.get("security")).getFirst());
+        assertEquals(4, ((java.util.List<?>) stockComparison.get("parameters")).size());
+        assertEquals(Set.of("200", "400", "401", "403", "404"),
+            map(stockComparison.get("responses")).keySet());
+        Map<?, ?> schema = map(map(map(contract().get("components"))
+            .get("schemas")).get("UnverifiedStockObservationComparison"));
+        assertEquals(Boolean.FALSE, schema.get("additionalProperties"));
+        Map<?, ?> props = map(schema.get("properties"));
+        assertEquals(Set.of("merchantId", "storeId", "productId", "unitProposalId",
+            "fromId", "toId", "fromCountAtoms", "toCountAtoms",
+            "deltaCountAtoms", "status"), props.keySet());
+        assertEquals(java.util.List.of("COMPARISON_ONLY_UNVERIFIED"),
+            map(props.get("status")).get("enum"));
+        for (String forbidden : java.util.List.of("stockBalance", "availableQuantity",
+                "reservation", "approvedUnit", "price", "payment")) {
+            assertFalse(props.containsKey(forbidden));
+        }
         Map<?, ?> stockDetail = map(map(paths
             .get("/api/v1/internal-stock-count-proposals/{id}")).get("get"));
         assertEquals("fac.pos.inventory.stock-count-proposal-enabled",
@@ -419,6 +443,12 @@ class OpenApiV1ContractTest {
         GetMapping stockDetail = InternalStockCountProposalReadController.class.getMethod(
             "read", Authentication.class, UUID.class, UUID.class, UUID.class)
             .getAnnotation(GetMapping.class);
+        GetMapping stockComparisonGet = InternalStockCountProposalReadController.class.getMethod(
+            "compare", Authentication.class, UUID.class, UUID.class,
+            UUID.class, UUID.class).getAnnotation(GetMapping.class);
+        assertNotNull(stockComparisonGet);
+        assertEquals("/api/v1/internal-stock-count-proposals/compare",
+            stockRoot.value()[0] + stockComparisonGet.value()[0]);
         assertNotNull(stockRoot);
         assertNotNull(stockList);
         assertNotNull(stockDetail);
@@ -594,6 +624,7 @@ class OpenApiV1ContractTest {
             categoryProposalRoot.value()[0] + categoryProposalAssignments.value()[0],
             stockRoot.value()[0],
             stockRoot.value()[0] + stockDetail.value()[0],
+            stockRoot.value()[0] + stockComparisonGet.value()[0],
             unitRoot.value()[0],
             unitRoot.value()[0] + unitDetail.value()[0],
             priceDraftRoot.value()[0],

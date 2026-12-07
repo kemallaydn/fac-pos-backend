@@ -3,6 +3,7 @@ package com.fac.pos.inventory.controller;
 import com.fac.pos.identity.adapter.CurrentPosIdentity;
 import com.fac.pos.inventory.service.InternalStockCountProposalService;
 import com.fac.pos.inventory.service.InternalStockCountProposalService.Page;
+import com.fac.pos.inventory.service.InternalStockCountProposalService.Comparison;
 import com.fac.pos.inventory.service.InternalStockCountProposalService.Receipt;
 import java.util.NoSuchElementException;
 import java.util.UUID;
@@ -62,6 +63,32 @@ public class InternalStockCountProposalReadController {
         } catch (NoSuchElementException unavailable) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND,
                 "Stock count observation unavailable");
+        }
+    }
+
+
+    /**
+     * Compare two UNVERIFIED historical observations; no stock or sale effect.
+     * The authenticated actor is reauthorized before any tenant/store DB read.
+     */
+    @GetMapping("/compare")
+    public ResponseEntity<Comparison> compare(
+            Authentication authentication,
+            @RequestParam("merchantId") UUID merchantId,
+            @RequestParam("storeId") UUID storeId,
+            @RequestParam("fromId") UUID fromId,
+            @RequestParam("toId") UUID toId) {
+        if (fromId == null || toId == null || fromId.equals(toId)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Invalid unverified observation comparison");
+        }
+        String actor = identity.requireIdentityId(authentication);
+        try {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(proposals.compare(actor, merchantId, storeId, fromId, toId));
+        } catch (NoSuchElementException unavailable) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                "Count observations unavailable");
         }
     }
 

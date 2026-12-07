@@ -396,6 +396,36 @@ paths:
         '401': { description: Unverified principal. }
         '403': { description: Merchant/store/role denied. }
         '404': { description: Active product, proposed unit or feature unavailable. }
+  /api/v1/internal-stock-count-proposals/compare:
+    get:
+      tags: [Catalog]
+      operationId: compareUnverifiedInternalStockCountObservationsV1
+      summary: Comparison-only signed difference between two UNVERIFIED store observations
+      description: |
+        Default OFF. OWNER/MANAGER MANAGE_CATALOG permission for exact merchant
+        and store is required BEFORE either repository read. Both immutable
+        PROPOSED_UNVERIFIED observations must share exact merchant, store,
+        product and proposed unit identity. No certified unit, price, tax,
+        available stock, stock movement, reconciliation approval, quote, hold,
+        sale or payment. Caller-selected order does not prove chronology.
+      x-fac-feature-flag: fac.pos.inventory.stock-count-proposal-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: fromId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: toId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Unverified comparison-only signed atoms; no-store response.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UnverifiedStockObservationComparison' }
+        '400': { description: Malformed UUID or identical from/to IDs. }
+        '401': { description: Missing or unverified principal. }
+        '403': { description: Merchant, store or operator permission denied. }
+        '404': { description: Feature OFF, missing or incompatible observations. }
   /api/v1/internal-stock-count-proposals/{id}:
     get:
       tags: [Catalog]
@@ -1673,6 +1703,21 @@ components:
       bearerFormat: JWT
       description: identity-login 1.0.0 access token; token and session are validated server-side.
   schemas:
+    UnverifiedStockObservationComparison:
+      type: object
+      additionalProperties: false
+      required: [merchantId, storeId, productId, unitProposalId, fromId, toId, fromCountAtoms, toCountAtoms, deltaCountAtoms, status]
+      properties:
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        productId: { type: string, format: uuid }
+        unitProposalId: { type: string, format: uuid }
+        fromId: { type: string, format: uuid }
+        toId: { type: string, format: uuid }
+        fromCountAtoms: { type: integer, format: int64, minimum: 0, maximum: 1000000000000 }
+        toCountAtoms: { type: integer, format: int64, minimum: 0, maximum: 1000000000000 }
+        deltaCountAtoms: { type: integer, format: int64, minimum: -1000000000000, maximum: 1000000000000 }
+        status: { type: string, enum: [COMPARISON_ONLY_UNVERIFIED] }
     InternalPriceReviewReadinessView:
       type: object
       additionalProperties: false

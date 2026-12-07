@@ -195,4 +195,95 @@ class InternalStockCountProposalServiceTest {
             new InternalStockCountProposal(UUID.randomUUID(), merchant, store,
                 productId, unitId, Long.MAX_VALUE, actor, Instant.now()));
     }
+    @Test
+    void ownerMayCompareExactSameProductAndUnverifiedUnitOnlyAsSignedDelta() {
+        allow();
+        UUID older = UUID.randomUUID(), newer = UUID.randomUUID();
+        var before = new InternalStockCountProposal(older, merchant, store, productId,
+            unitId, 20L, actor, Instant.now());
+        var after = new InternalStockCountProposal(newer, merchant, store, productId,
+            unitId, 7L, actor, Instant.now());
+        when(repo.findByIdAndMerchantIdAndStoreIdAndStatus(
+            older, merchant, store, Status.PROPOSED_UNVERIFIED))
+            .thenReturn(Optional.of(before));
+        when(repo.findByIdAndMerchantIdAndStoreIdAndStatus(
+            newer, merchant, store, Status.PROPOSED_UNVERIFIED))
+            .thenReturn(Optional.of(after));
+        var reduced = service.compare("owner", merchant, store, older, newer);
+        assertEquals(-13L, reduced.deltaCountAtoms());
+        assertEquals(20L, reduced.fromCountAtoms());
+        assertEquals(7L, reduced.toCountAtoms());
+        assertEquals(productId, reduced.productId());
+        assertEquals(unitId, reduced.unitProposalId());
+        assertEquals(InternalStockCountProposalService.ComparisonStatus.COMPARISON_ONLY_UNVERIFIED,
+            reduced.status());
+        assertEquals(10, InternalStockCountProposalService.Comparison.class
+            .getRecordComponents().length);
+        var reverse = service.compare("owner", merchant, store, newer, older);
+        assertEquals(13L, reverse.deltaCountAtoms());
+        verify(repo, never()).save(any());
+        verify(repo, never()).saveAndFlush(any());
+        verifyNoInteractions(audit, products, units);
+    }
+
+    @Test
+    void comparisonDeniesCashierBeforeReadingEitherObservation() {
+        UUID older = UUID.randomUUID(), newer = UUID.randomUUID();
+        when(auth.requireStorePermission(
+            "cashier", merchant, store, PosPermission.MANAGE_CATALOG))
+            .thenThrow(new AccessDeniedException("denied"));
+        assertThrows(AccessDeniedException.class,
+            () -> service.compare("cashier", merchant, store, older, newer));
+        verifyNoInteractions(repo, products, units, audit);
+    }
+
+    @Test
+    void comparisonRejectsDuplicateOrMissingIdsBeforeAuthorizationOrDatabase() {
+        UUID id = UUID.randomUUID();
+        assertThrows(IllegalArgumentException.class,
+            () -> service.compare("owner", merchant, store, id, id));
+        assertThrows(IllegalArgumentException.class,
+            () -> service.compare("owner", merchant, store, null, id));
+        assertThrows(IllegalArgumentException.class,
+            () -> service.compare("owner", null, store, UUID.randomUUID(), id));
+        verifyNoInteractions(auth, repo, products, units, audit);
+    }
+
+    @Test
+    void comparisonNeverSubtractsDifferentUnverifiedProductOrUnit() {
+        allow();
+        UUID first = UUID.randomUUID(), other = UUID.randomUUID();
+        var before = new InternalStockCountProposal(first, merchant, store, productId,
+            unitId, 5L, actor, Instant.now());
+        when(repo.findByIdAndMerchantIdAndStoreIdAndStatus(
+            first, merchant, store, Status.PROPOSED_UNVERIFIED))
+            .thenReturn(Optional.of(before));
+        when(repo.findByIdAndMerchantIdAndStoreIdAndStatus(
+            other, merchant, store, Status.PROPOSED_UNVERIFIED))
+            .thenReturn(Optional.of(new InternalStockCountProposal(other, merchant, store,
+                UUID.randomUUID(), unitId, 15L, actor, Instant.now())));
+        assertThrows(NoSuchElementException.class,
+            () -> service.compare("owner", merchant, store, first, other));
+        when(repo.findByIdAndMerchantIdAndStoreIdAndStatus(
+            other, merchant, store, Status.PROPOSED_UNVERIFIED))
+            .thenReturn(Optional.of(new InternalStockCountProposal(other, merchant, store,
+                productId, UUID.randomUUID(), 15L, actor, Instant.now())));
+        assertThrows(NoSuchElementException.class,
+            () -> service.compare("owner", merchant, store, first, other));
+        verify(repo, never()).saveAndFlush(any());
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void missingOrForeignStoreCountNeverParticipatesInComparison() {
+        allow();
+        UUID id = UUID.randomUUID(), other = UUID.randomUUID();
+        assertThrows(NoSuchElementException.class,
+            () -> service.compare("owner", merchant, store, id, other));
+        verify(repo).findByIdAndMerchantIdAndStoreIdAndStatus(
+            id, merchant, store, Status.PROPOSED_UNVERIFIED);
+        verifyNoInteractions(audit);
+    }
+
+
 }
