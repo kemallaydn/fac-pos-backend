@@ -12,3 +12,10 @@ Next: commit tests and status, PR, inspect CI; fix on branch if needed, merge gr
 - Existing V47 PostgreSQL16 integration class extended with `@AutoConfigureMockMvc`, test-only identity-login JWT sessions and authenticated OWNER/MANAGER positive and CASHIER/AUDITOR/foreign tenant/sibling store/forged-header/invalid-ID negative HTTP routes. No new Spring production code, Flyway version, financial unit or inventory status. Production stock-count proposal flag untouched and default OFF.
 - Status updated. Local Maven/Java25/PostgreSQL NOT RUN, exact HEAD Verify CI required; real device/staging/merchant approval NOT RUN.
 - Next: open PR for B1.25, inspect full CI and repair if needed; only merge same-head green.
+
+## GitHub Actions startup failure + additional negative gate | 2026-12-07
+
+- Old PR HEAD `b907ee9beeb0f4bf887c0682af89f27677665464`, Verify [#47900290165](https://github.com/kemallaydn/fac-pos-backend/actions/runs/47900290165) completed `startup_failure` **with 0 jobs/check runs**. This is NOT a test failure or PASS; no Java/PostgreSQL tests executed.
+- GitHub Actions rerun-failed-jobs API returned 403 "This workflow run cannot be retried" because no jobs were created. Repository Actions runner endpoint is not exposed through this connected GitHub API, so runner state not verified; official GitHub Status reports Actions operational on Dec 7. Account billing/quota, org policies and self-hosted runner need operator inspection if failure recurs.
+- New source-only test improvement: add same-product **different proposed unit** HTTP/JWT negative case (generic 404) and assert no comparison-induced stock count/audit writes, alongside existing different-product test. No runtime production files changed.
+- NEW PR HEAD after this commit needs full exact-head Java25/PostgreSQL16 CI completed SUCCESS before squash. Mobile #358 remains unmerged, current-head CI missing. No device/staging or business inventory approvals.

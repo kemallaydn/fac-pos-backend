@@ -383,16 +383,22 @@ class InternalStockCountProposalIntegrationTest {
             throws Exception {
         var owner = scope(MerchantRole.OWNER);
         UUID productA = product(owner), productB = product(owner), unitId = unit(owner);
+        UUID otherUnitId = unit(owner);
         var before = counts.propose(owner.identity(), owner.merchant(), owner.store(),
             productA, unitId, 10);
         var otherProduct = counts.propose(owner.identity(), owner.merchant(), owner.store(),
             productB, unitId, 10);
+        var otherUnit = counts.propose(owner.identity(), owner.merchant(), owner.store(),
+            productA, otherUnitId, 10);
         String jwt = bearer(owner);
         mvc.perform(compareGet(jwt, owner.merchant(), owner.store(),
                 before.id(), before.id()))
             .andExpect(status().isBadRequest());
         mvc.perform(compareGet(jwt, owner.merchant(), owner.store(),
                 before.id(), otherProduct.id()))
+            .andExpect(status().isNotFound());
+        mvc.perform(compareGet(jwt, owner.merchant(), owner.store(),
+                before.id(), otherUnit.id()))
             .andExpect(status().isNotFound());
         mvc.perform(compareGet(jwt, owner.merchant(), owner.store(),
                 before.id(), UUID.randomUUID()))
@@ -407,9 +413,14 @@ class InternalStockCountProposalIntegrationTest {
         mvc.perform(post("/api/v1/internal-stock-count-proposals/compare")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt))
             .andExpect(status().isForbidden());
-        assertEquals(2, jdbc.queryForObject("""
+        assertEquals(3, jdbc.queryForObject("""
             SELECT count(*) FROM pos_internal_stock_count_proposals
             WHERE merchant_id=? AND store_id=?
+            """, Integer.class, owner.merchant(), owner.store()));
+        assertEquals(3, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_audit_events
+            WHERE merchant_id=? AND store_id=?
+            AND action='INTERNAL_STOCK_COUNT_PROPOSED'
             """, Integer.class, owner.merchant(), owner.store()));
     }
 
