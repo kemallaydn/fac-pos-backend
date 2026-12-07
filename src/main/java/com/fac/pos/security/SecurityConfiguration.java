@@ -29,6 +29,7 @@ public class SecurityConfiguration {
                 "/api/v1/internal-catalog/products/*/disable",
                 "/api/v1/internal-category-proposals",
                 "/api/v1/internal-category-proposals/products/*",
+                "/api/v1/internal-unit-proposals",
                 "/api/v1/internal-stock-count-proposals",
                 "/api/v1/internal-price-drafts", "/api/v1/internal-price-drafts/*",
                 "/api/v1/financial-actions/pending/*/reject", "/api/v1/sale-recovery/review-requests/*/submit"))
@@ -57,6 +58,7 @@ public class SecurityConfiguration {
                     "/api/v1/internal-category-proposals",
                     "/api/v1/internal-category-proposals/products/*",
                     "/api/v1/internal-stock-count-proposals",
+                    "/api/v1/internal-unit-proposals",
                     "/api/v1/internal-price-drafts").authenticated()
                 .requestMatchers(HttpMethod.PATCH,
                     "/api/v1/internal-catalog/products/*",

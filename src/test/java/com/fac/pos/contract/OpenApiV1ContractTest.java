@@ -17,6 +17,7 @@ import com.fac.pos.catalog.controller.InternalCategoryProposalWriteController;
 import com.fac.pos.inventory.controller.InternalStockCountProposalReadController;
 import com.fac.pos.inventory.controller.InternalStockCountProposalWriteController;
 import com.fac.pos.catalog.controller.InternalUnitProposalReadController;
+import com.fac.pos.catalog.controller.InternalUnitProposalWriteController;
 import com.fac.pos.pricing.controller.InternalPriceReviewReadinessController;
 import com.fac.pos.catalog.controller.InternalCatalogMutationController;
 import com.fac.pos.pricing.controller.InternalPriceDraftAdminController;
@@ -101,7 +102,6 @@ class OpenApiV1ContractTest {
         for (String path : Set.of("/api/v1/system/ping", "/api/v1/auth/me", "/api/v1/auth/context",
                 "/api/v1/catalog/items/lookup", "/api/v1/terminals/eligible",
                 "/api/v1/internal-stock-count-proposals/{id}",
-                "/api/v1/internal-unit-proposals",
                 "/api/v1/internal-unit-proposals/{id}",
                 "/api/v1/merchants/{merchantId}/operators",
                 "/api/v1/merchants/{merchantId}/audit-events", "/api/v1/reconciliation/open-cases", "/api/v1/reports/day-sales", "/api/v1/reports/day-sales-with-refunds", "/api/v1/financial-actions/pending", "/api/v1/financial-actions/pending/{requestId}", "/api/v1/financial-actions/pending/{requestId}/status", "/api/v1/financial-actions/history", "/api/v1/sale-recovery/status", "/api/v1/sale-recovery/reconciliation", "/api/v1/sale-recovery/evidence", "/api/v1/sale-recovery/review-requests", "/api/v1/sale-recovery/review-requests/{requestId}")) {
@@ -109,13 +109,28 @@ class OpenApiV1ContractTest {
             assertEquals(Set.of("get"), operations.keySet());
             assertTrue(map(map(operations.get("get")).get("responses")).containsKey("200"));
         }
-        for (String path : Set.of("/api/v1/internal-unit-proposals",
-                "/api/v1/internal-unit-proposals/{id}")) {
-            Map<?, ?> unitRead = map(map(paths.get(path)).get("get"));
-            assertEquals("fac.pos.catalog.internal-unit-proposal-enabled",
-                unitRead.get("x-fac-feature-flag"));
-            assertTrue(map(unitRead.get("responses")).containsKey("200"));
-        }
+        Map<?, ?> unitOps = map(paths.get("/api/v1/internal-unit-proposals"));
+        assertEquals(Set.of("get", "post"), unitOps.keySet());
+        Map<?, ?> unitRead = map(unitOps.get("get"));
+        Map<?, ?> unitWrite = map(unitOps.get("post"));
+        assertEquals("fac.pos.catalog.internal-unit-proposal-enabled",
+            unitRead.get("x-fac-feature-flag"));
+        assertEquals("fac.pos.catalog.internal-unit-proposal-enabled",
+            unitWrite.get("x-fac-feature-flag"));
+        assertTrue(map(unitRead.get("responses")).containsKey("200"));
+        assertTrue(map(unitWrite.get("responses")).containsKey("201"));
+        assertTrue(map(unitWrite.get("responses")).containsKey("409"));
+        Map<?, ?> unitCreateSchema = map(map(map(map(unitWrite.get("requestBody"))
+            .get("content")).get("application/json")).get("schema"));
+        assertEquals(Boolean.FALSE, unitCreateSchema.get("additionalProperties"));
+        assertEquals(Set.of("merchantId", "storeId", "unitCode", "dimension",
+            "proposedFractionalDigits"),
+            Set.copyOf((java.util.List<?>) unitCreateSchema.get("required")));
+        Map<?, ?> unitDetailRead = map(map(paths
+            .get("/api/v1/internal-unit-proposals/{id}")).get("get"));
+        assertEquals("fac.pos.catalog.internal-unit-proposal-enabled",
+            unitDetailRead.get("x-fac-feature-flag"));
+        assertTrue(map(unitDetailRead.get("responses")).containsKey("200"));
         Map<?, ?> unitPage = map(map(map(map(map(map(paths
             .get("/api/v1/internal-unit-proposals")).get("get"))
             .get("responses")).get("200")).get("content")).get("application/json"));
@@ -339,6 +354,14 @@ class OpenApiV1ContractTest {
         assertNotNull(unitList);
         assertNotNull(unitDetail);
         assertEquals(0, unitList.value().length);
+        RequestMapping unitWriteRoot = InternalUnitProposalWriteController.class
+            .getAnnotation(RequestMapping.class);
+        PostMapping unitCreate = InternalUnitProposalWriteController.class.getMethod(
+            "propose", Authentication.class, Map.class).getAnnotation(PostMapping.class);
+        assertNotNull(unitWriteRoot);
+        assertNotNull(unitCreate);
+        assertEquals(unitRoot.value()[0], unitWriteRoot.value()[0]);
+        assertEquals(0, unitCreate.value().length);
         RequestMapping stockRoot = InternalStockCountProposalReadController.class
             .getAnnotation(RequestMapping.class);
         GetMapping stockList = InternalStockCountProposalReadController.class.getMethod(

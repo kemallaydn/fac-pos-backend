@@ -210,6 +210,56 @@ paths:
         '401': { description: Missing verified actor. }
         '403': { description: Merchant/store/role denied. }
         '404': { description: Feature disabled. }
+    post:
+      tags: [Catalog]
+      operationId: proposeUnverifiedInternalUnitDefinitionV1
+      summary: Submit an unapproved merchant unit-definition proposal
+      description: |
+        Default OFF. Verified OWNER/MANAGER store MANAGE_CATALOG authorization.
+        Uppercase unitCode, COUNT/MASS/VOLUME dimension and 0..6 proposed
+        fractional digits are operator-submitted guesses, not approved units,
+        calibrated scale measurements, conversions, pricing or sellable stock.
+        One append-only audited record per merchant+code; no automatic retry
+        after an ambiguous result.
+      x-fac-feature-flag: fac.pos.catalog.internal-unit-proposal-enabled
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [merchantId, storeId, unitCode, dimension, proposedFractionalDigits]
+              properties:
+                merchantId: { type: string, format: uuid }
+                storeId: { type: string, format: uuid }
+                unitCode: { type: string, minLength: 1, maxLength: 16, pattern: '^[A-Z][A-Z0-9_-]{0,15}$' }
+                dimension: { type: string, enum: [COUNT, MASS, VOLUME] }
+                proposedFractionalDigits: { type: integer, minimum: 0, maximum: 6 }
+      responses:
+        '201':
+          description: UNVERIFIED unit proposal stored, Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, merchantId, originStoreId, unitCode, dimension, proposedFractionalDigits, status]
+                properties:
+                  id: { type: string, format: uuid }
+                  merchantId: { type: string, format: uuid }
+                  originStoreId: { type: string, format: uuid }
+                  unitCode: { type: string, pattern: '^[A-Z][A-Z0-9_-]{0,15}$' }
+                  dimension: { type: string, enum: [COUNT, MASS, VOLUME] }
+                  proposedFractionalDigits: { type: integer, minimum: 0, maximum: 6 }
+                  status: { type: string, enum: [PROPOSED_UNVERIFIED] }
+        '400': { description: Invalid proposal identity, unit code, dimension or integer digits. }
+        '401': { description: Missing verified identity. }
+        '403': { description: Merchant/store/role denied. }
+        '404': { description: Feature disabled. }
+        '409': { description: Duplicate merchant unit code proposal. }
   /api/v1/internal-unit-proposals/{id}:
     get:
       tags: [Catalog]

@@ -1,3 +1,10 @@
+## 2026-12-06 | POS-ARCH-003 B1.19: privileged UNVERIFIED unit proposal submission
+
+- Partial backend [#178](https://github.com/kemallaydn/fac-pos-backend/issues/178); related mobile #327. Adds one default-OFF authenticated `POST /api/v1/internal-unit-proposals` to record merchant-wide operator **PROPOSED_UNVERIFIED** units; read-only B1.18 GET remains unchanged.
+- Strict allowlisted body `merchantId,storeId,unitCode,dimension,proposedFractionalDigits`; validates UUIDs, service enforces uppercase code `[A-Z][A-Z0-9_-]{0,15}`, COUNT/MASS/VOLUME and integer 0..6 precision, no floating/string numeric coercion. Actor from verified identity only; existing `InternalUnitDefinitionProposalService.propose` requires store MANAGE_CATALOG, tenant scope, audited append/unique (merchant,unitCode).
+- Returns 201 `Cache-Control:no-store`; invalid 400, denied 401/403, unique conflict 409. Security POST allowlist + stateless bearer CSRF exemption, OpenAPI request/receipt schema and negative Java tests added. Flag `FAC_POS_INTERNAL_UNIT_PROPOSAL_ENABLED` stays default OFF. No unit approval, calibration, scale, conversion, money/price, current stock, quote, payment or fiscal/ERP.
+- Local Java25/Maven/PostgreSQL NOT RUN; require exact PR HEAD full backend Verify CI SUCCESS and diff/security review before merge. Android/staging/provider/business acceptance NOT RUN. [Session](docs/agent/sessions/2026-12-06-pos-arch-003-unit-proposal-submit-backend.md).
+
 ## 2026-12-06 | POS-ARCH-003 B1.17 unverified store stock observation POST
 
 - Partial [backend #178](https://github.com/kemallaydn/fac-pos-backend/issues/178), related mobile #327. Existing B1.15 default-OFF store stock observation GET endpoints remain unchanged. Adds strictly authenticated `POST /api/v1/internal-stock-count-proposals` to append independent historical `PROPOSED_UNVERIFIED` observation only, with `201 no-store`.
