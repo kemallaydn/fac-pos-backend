@@ -158,6 +158,78 @@ paths:
         '403': { description: Active tenant/store or role denied. }
         '404': { description: Draft unavailable or flag OFF. }
         '409': { description: Stale version / concurrent draft revision. }
+  /api/v1/internal-unit-conversion-proposals:
+    get:
+      tags: [Catalog]
+      operationId: listUnverifiedInternalUnitConversionCandidatesV1
+      summary: Privileged history of unverified proposed rational unit conversion candidates
+      description: |
+        Default OFF, historical proposed data only. A verified OWNER/MANAGER
+        with MANAGE_CATALOG for the exact requesting merchant/store must be
+        authorized BEFORE any candidate DB read. Proposals are merchant-wide
+        across origin stores. lowerUnitId and upperUnitId are canonical
+        PostgreSQL UUID identities, NOT usable conversion directions. Exact
+        reduced numerator and denominator are decimal strings, never binary
+        floating point, and cannot authorize price, scale, weighted barcode,
+        inventory, quote, sale, tax, reserve or payment.
+      x-fac-feature-flag: fac.pos.catalog.internal-unit-conversion-proposal-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 0, maximum: 1000, default: 0 } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: Merchant-scoped unverified conversion candidate page, no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [merchantId, storeId, page, limit, hasNext, candidates]
+                properties:
+                  merchantId: { type: string, format: uuid }
+                  storeId: { type: string, format: uuid }
+                  page: { type: integer, minimum: 0, maximum: 1000 }
+                  limit: { type: integer, minimum: 1, maximum: 50 }
+                  hasNext: { type: boolean }
+                  candidates:
+                    type: array
+                    maxItems: 50
+                    items: { $ref: '#/components/schemas/UnverifiedUnitConversionCandidate' }
+        '400': { description: Invalid scope UUID or bounded paging. }
+        '401': { description: Missing or unverified bearer identity. }
+        '403': { description: Merchant/store role or permission denied. }
+        '404': { description: Feature disabled. }
+  /api/v1/internal-unit-conversion-proposals/{id}:
+    get:
+      tags: [Catalog]
+      operationId: getUnverifiedInternalUnitConversionCandidateV1
+      summary: Read one historical UNVERIFIED unit conversion candidate
+      description: |
+        Default OFF, verified OWNER/MANAGER store MANAGE_CATALOG permission
+        checked before merchant-scoped lookup. Unknown, other tenant or
+        non-PROPOSED_UNVERIFIED candidate is always generic 404.
+        Never a certified ratio or stock/price/quantity authorization.
+      x-fac-feature-flag: fac.pos.catalog.internal-unit-conversion-proposal-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Single immutable, unverified candidate, no-store.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UnverifiedUnitConversionCandidate' }
+        '400': { description: Invalid UUID. }
+        '401': { description: Missing or unverified bearer identity. }
+        '403': { description: Merchant/store role or permission denied. }
+        '404': { description: Unknown, foreign or disabled candidate. }
   /api/v1/internal-unit-proposals:
     get:
       tags: [Catalog]
@@ -1703,6 +1775,20 @@ components:
       bearerFormat: JWT
       description: identity-login 1.0.0 access token; token and session are validated server-side.
   schemas:
+    UnverifiedUnitConversionCandidate:
+      type: object
+      additionalProperties: false
+      description: Candidate only; decimal string parts are exact, never approved conversion units.
+      required: [id, merchantId, originStoreId, lowerUnitId, upperUnitId, numerator, denominator, status]
+      properties:
+        id: { type: string, format: uuid }
+        merchantId: { type: string, format: uuid }
+        originStoreId: { type: string, format: uuid }
+        lowerUnitId: { type: string, format: uuid }
+        upperUnitId: { type: string, format: uuid }
+        numerator: { type: string, pattern: '^(?:[1-9][0-9]{0,11}|1000000000000)$' }
+        denominator: { type: string, pattern: '^(?:[1-9][0-9]{0,11}|1000000000000)$' }
+        status: { type: string, enum: [PROPOSED_UNVERIFIED] }
     UnverifiedStockObservationComparison:
       type: object
       additionalProperties: false
