@@ -7,3 +7,9 @@ Scope: B1.26 is **only privileged read-only HTTP** for immutable merchant-scoped
 
 Tests: controller unit positive/negative/authorization/no-store; real PostgreSQL16 service existing tests verify tenant/graph; OpenAPI exact DTO/paths, security method matcher + controller reflection; production flag OFF. Require exact PR HEAD full FAC POS Backend Verify Java25/PostgreSQL16 completed SUCCESS before SHA-locked squash. Local Java/Maven/PostgreSQL/Android/staging/device NOT RUN.
 Next: implement controller, contract, tests; PR; CI and repair; merge only green.
+
+## CHECKPOINT | IN_PROGRESS | 2026-12-08
+
+- First source commit `490f20a2721362cd765220dc7aa8666e2e60fe31`: new default-OFF read-only `InternalUnitConversionProposalReadController` GET list/single, only historical unverified ratios, exact decimal string numerator/denominator and strict scope/ratio validation, controller JUnit.
+- This commit adds GET security matcher (no POST/CSRF grant), strict OpenAPI V1 paths/schema/feature flag, reflected routes and contract checks, status and design document. Existing V44–V46 immutable conversion candidate and merchant authorization source unchanged. No approved conversion, price, stock, financial/provider actions.
+- Local Maven/Java/Postgres NOT RUN (GitHub only). Open PR and verify exact-head full backend Java25/PostgreSQL16 Testcontainers SUCCESS before merge; real hardware/staging/operator/legal signoff not tested.

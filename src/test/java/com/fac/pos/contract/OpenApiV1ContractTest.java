@@ -18,6 +18,7 @@ import com.fac.pos.catalog.controller.InternalCategoryProposalWriteController;
 import com.fac.pos.inventory.controller.InternalStockCountProposalReadController;
 import com.fac.pos.inventory.controller.InternalStockCountProposalWriteController;
 import com.fac.pos.catalog.controller.InternalUnitProposalReadController;
+import com.fac.pos.catalog.controller.InternalUnitConversionProposalReadController;
 import com.fac.pos.catalog.controller.InternalUnitProposalWriteController;
 import com.fac.pos.pricing.controller.InternalPriceReviewReadinessController;
 import com.fac.pos.catalog.controller.InternalCatalogMutationController;
@@ -92,6 +93,8 @@ class OpenApiV1ContractTest {
             "/api/v1/internal-stock-count-proposals/compare",
             "/api/v1/internal-unit-proposals",
             "/api/v1/internal-unit-proposals/{id}",
+            "/api/v1/internal-unit-conversion-proposals",
+            "/api/v1/internal-unit-conversion-proposals/{id}",
             "/api/v1/internal-catalog/products/{productId}",
             "/api/v1/internal-catalog/products/{productId}/disable",
             "/api/v1/internal-price-drafts",
@@ -174,6 +177,34 @@ class OpenApiV1ContractTest {
         assertFalse(unitPageFields.containsKey("approved"));
         assertFalse(unitPageFields.containsKey("certifiedScale"));
         assertFalse(unitPageFields.containsKey("unitConversion"));
+        Map<?, ?> conversionOps = map(paths.get("/api/v1/internal-unit-conversion-proposals"));
+        assertEquals(Set.of("get"), conversionOps.keySet());
+        Map<?, ?> conversionGet = map(conversionOps.get("get"));
+        assertEquals("fac.pos.catalog.internal-unit-conversion-proposal-enabled",
+            conversionGet.get("x-fac-feature-flag"));
+        assertEquals(Set.of("200", "400", "401", "403", "404"),
+            map(conversionGet.get("responses")).keySet());
+        assertEquals(Map.of("bearerAuth", java.util.List.of()),
+            ((java.util.List<?>) conversionGet.get("security")).getFirst());
+        assertEquals(4, ((java.util.List<?>) conversionGet.get("parameters")).size());
+        Map<?, ?> conversionDetailOps =
+            map(paths.get("/api/v1/internal-unit-conversion-proposals/{id}"));
+        assertEquals(Set.of("get"), conversionDetailOps.keySet());
+        Map<?, ?> conversionDetailGet = map(conversionDetailOps.get("get"));
+        assertEquals("fac.pos.catalog.internal-unit-conversion-proposal-enabled",
+            conversionDetailGet.get("x-fac-feature-flag"));
+        Map<?, ?> ratioSchema = map(map(map(contract().get("components"))
+            .get("schemas")).get("UnverifiedUnitConversionCandidate"));
+        assertEquals(Boolean.FALSE, ratioSchema.get("additionalProperties"));
+        assertEquals(Set.of("id", "merchantId", "originStoreId", "lowerUnitId",
+            "upperUnitId", "numerator", "denominator", "status"),
+            map(ratioSchema.get("properties")).keySet());
+        assertEquals("string", map(map(ratioSchema.get("properties"))
+            .get("numerator")).get("type"));
+        assertEquals("string", map(map(ratioSchema.get("properties"))
+            .get("denominator")).get("type"));
+        assertEquals(java.util.List.of("PROPOSED_UNVERIFIED"),
+            map(map(ratioSchema.get("properties")).get("status")).get("enum"));
         Map<?, ?> stockOperations = map(paths.get("/api/v1/internal-stock-count-proposals"));
         assertEquals(Set.of("get", "post"), stockOperations.keySet());
         Map<?, ?> stockRead = map(stockOperations.get("get"));
@@ -435,6 +466,21 @@ class OpenApiV1ContractTest {
         assertNotNull(unitCreate);
         assertEquals(unitRoot.value()[0], unitWriteRoot.value()[0]);
         assertEquals(0, unitCreate.value().length);
+        RequestMapping conversionRoot = InternalUnitConversionProposalReadController.class
+            .getAnnotation(RequestMapping.class);
+        GetMapping conversionList = InternalUnitConversionProposalReadController.class.getMethod(
+            "list", Authentication.class, UUID.class, UUID.class, int.class, int.class)
+            .getAnnotation(GetMapping.class);
+        GetMapping conversionDetail = InternalUnitConversionProposalReadController.class.getMethod(
+            "read", Authentication.class, UUID.class, UUID.class, UUID.class)
+            .getAnnotation(GetMapping.class);
+        assertNotNull(conversionRoot);
+        assertNotNull(conversionList);
+        assertNotNull(conversionDetail);
+        assertEquals("/api/v1/internal-unit-conversion-proposals",
+            conversionRoot.value()[0]);
+        assertEquals(0, conversionList.value().length);
+        assertEquals("/{id}", conversionDetail.value()[0]);
         RequestMapping stockRoot = InternalStockCountProposalReadController.class
             .getAnnotation(RequestMapping.class);
         GetMapping stockList = InternalStockCountProposalReadController.class.getMethod(
@@ -627,6 +673,8 @@ class OpenApiV1ContractTest {
             stockRoot.value()[0] + stockComparisonGet.value()[0],
             unitRoot.value()[0],
             unitRoot.value()[0] + unitDetail.value()[0],
+            conversionRoot.value()[0],
+            conversionRoot.value()[0] + conversionDetail.value()[0],
             priceDraftRoot.value()[0],
             priceDraftRoot.value()[0] + priceDraftGet.value()[0],
             readinessRoot.value()[0] + readinessGet.value()[0],

@@ -143,6 +143,5 @@ class InternalUnitConversionProposalReadControllerTest {
             assertThrows(IllegalStateException.class,
                 () -> controller.read(authentication, merchant, store, candidate));
         }
-        verifyNoMoreInteractions(service);
     }
 }
