@@ -19,3 +19,9 @@ NEXT: Code, tests, OpenAPI, review, PR, CI.
 - This checkpoint adds strict authenticated GET security allowlist, OpenAPI and contract reflection, real JWT/PostgreSQL negative route test, project status and delivery doc.
 - Exact-head Java25/PostgreSQL16 CI NOT RUN at this checkpoint; local JVM/physical hardware NOT RUN. Neither production flag nor sale/money authority enabled.
 - NEXT: create PR, inspect current exact-head CI, repair if necessary and merge only green.
+
+## CI REPAIR | 2026-12-07
+
+- Old PR HEAD `e3c38cf497837ff441afeecacb58091fa44d0dc8` workflow [#47821580758](https://github.com/kemallaydn/fac-pos-backend/actions/runs/47821580758) FAILED: pure unit `OpenApiV1ContractTest.advertisedPathsMatchTheVersionedControllerAnnotations`, 112 tests / 1 failure. Java compile PASS. Full PostgreSQL suite SKIPPED; absolutely not considered green.
+- Cause: OpenAPI paths now included new internal lookup but final `annotatedRoutes` reflection set omitted `internalBarcodeRoot/internalBarcodeGet`. Add that reflected path to final route inventory. No production behavior/flag changes.
+- Must verify a NEW exact current-head CI full Java25/PostgreSQL16 Testcontainers SUCCESS before merge; local Maven NOT RUN. NEXT: new HEAD CI, diff/security review, squash only green.
