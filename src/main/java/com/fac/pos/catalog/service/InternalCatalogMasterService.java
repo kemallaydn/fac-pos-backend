@@ -6,6 +6,7 @@ import com.fac.pos.authorization.service.PosPermission;
 import com.fac.pos.catalog.entity.InternalCatalogBarcode;
 import com.fac.pos.catalog.entity.InternalCatalogProduct;
 import com.fac.pos.catalog.model.CatalogItemSnapshot;
+import com.fac.pos.catalog.model.CatalogLookupResult;
 import com.fac.pos.catalog.repository.InternalCatalogBarcodeRepository;
 import com.fac.pos.catalog.repository.InternalCatalogProductRepository;
 import java.time.Clock;
@@ -68,13 +69,35 @@ public class InternalCatalogMasterService {
         return new RegisteredProduct(productId, merchantId, sku, description, barcode);
     }
 
-    /** READ_CATALOG permission; output is identity only, never financial. */
+    /** READ_CATALOG authorization for internal callers; no monetary fields. */
     @Transactional(readOnly = true)
     public Optional<CatalogItemSnapshot> findByBarcode(String verifiedActor,
             UUID merchantId, UUID storeId, String barcode) {
         validateCode(barcode);
         authorization.requireStorePermission(
             verifiedActor, merchantId, storeId, PosPermission.READ_CATALOG);
+        return findActiveBarcode(merchantId, barcode);
+    }
+
+    /**
+     * Terminal-scoped INTERNAL identity lookup, independently default OFF.
+     * Never falls back to PMS, adds an item to a sale, or grants price/stock.
+     * An attested activated terminal and SELL permission are required before
+     * any INTERNAL catalog read; terminal IDs in URLs are not credentials.
+     */
+    @Transactional(readOnly = true)
+    public CatalogLookupResult lookupForAttestedTerminal(String verifiedActor,
+            UUID merchantId, UUID storeId, UUID terminalId, String barcode) {
+        validateCode(barcode);
+        authorization.requireActiveTerminalForSale(
+            verifiedActor, merchantId, storeId, terminalId);
+        return findActiveBarcode(merchantId, barcode)
+            .map(CatalogLookupResult::found)
+            .orElseGet(CatalogLookupResult::notFound);
+    }
+
+    /** Exact merchant-scoped lookup of ACTIVE identity only, after authorization. */
+    private Optional<CatalogItemSnapshot> findActiveBarcode(UUID merchantId, String barcode) {
         return barcodes.findByMerchantIdAndBarcode(merchantId, barcode)
             .flatMap(entry -> products.findByIdAndMerchantIdAndActiveTrue(
                 entry.getProductId(), merchantId)
