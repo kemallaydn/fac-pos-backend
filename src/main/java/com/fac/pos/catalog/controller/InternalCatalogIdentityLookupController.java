@@ -1,6 +1,7 @@
 package com.fac.pos.catalog.controller;
 
 import com.fac.pos.catalog.model.CatalogLookupResult;
+import com.fac.pos.catalog.service.InternalCatalogMasterService.ListedProducts;
 import com.fac.pos.catalog.service.InternalCatalogMasterService;
 import com.fac.pos.identity.adapter.CurrentPosIdentity;
 import java.util.UUID;
@@ -49,4 +50,28 @@ public class InternalCatalogIdentityLookupController {
             .body(catalog.lookupForAttestedTerminal(
                 actor, merchantId, storeId, terminalId, barcode));
     }
+
+    /** Fiyatsız/stoğa yetkisiz, terminal kontrollü INTERNAL metin araması. */
+    @GetMapping("/search")
+    public ResponseEntity<ListedProducts> search(
+            Authentication authentication,
+            @RequestParam("merchantId") UUID merchantId,
+            @RequestParam("storeId") UUID storeId,
+            @RequestParam("terminalId") UUID terminalId,
+            @RequestParam("query") String query,
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "limit", defaultValue = "20") int limit) {
+        if (query == null || query.length() < 2 || query.length() > 64 ||
+                !query.equals(query.strip()) ||
+                query.chars().anyMatch(Character::isISOControl) ||
+                page < 0 || page > 1000 || limit < 1 || limit > 20) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Invalid internal identity search");
+        }
+        String actor = identity.requireIdentityId(authentication);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+            .body(catalog.searchForAttestedTerminal(
+                actor, merchantId, storeId, terminalId, query, page, limit));
+    }
+
 }
