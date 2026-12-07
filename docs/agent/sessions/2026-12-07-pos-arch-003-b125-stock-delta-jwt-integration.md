@@ -1,0 +1,9 @@
+# FAC POS B1.25 | HTTP/JWT/PostgreSQL proof for unverified count comparison
+
+State: STARTED 2026-12-07 UTC. ChatGPT connected GitHub editor (no local worktree).
+Repo kemallaydn/fac-pos-backend. Branch test/pos-arch-003-b125-jwt-http-count-delta-20261207. Backend main 5604cd921a77aa824fe1932b3c08c604509a42ce. Mobile main a65ebeb078000b38587ad0ad112a8221820c5c66. Open backend PR 0; mobile PR #358 HEAD 95a70016c1b51b521bd9f5a417459ede778c57db OPEN, CI unavailable on current head, earlier head JS QUEUED. Backend B1.24 PR #248 exact Java25/PostgreSQL16 CI SUCCESS merged. Issues backend #178/mobile #327 OPEN; external authority #207 OPEN.
+
+Goal: test the already merged default-OFF GET /api/v1/internal-stock-count-proposals/compare with real Spring Security JWT, MockMvc, and PostgreSQL16. Prove 200/no-store/10 exact nonfinancial fields, negative signed diff, foreign tenant/sibling store/cashier/auditor/missing JWT/forged identity fail-closed, duplicate/malformed IDs denied, no DB stock/audit mutation. Pure test/docs only, no new route/sale/payments/unit approval/migration/production flag. Reuse existing V47 real SQL fixtures. Tests from companion mobile #358 must remain dependent on read-only endpoint proof; no actual Android/staging/merchant signoff.
+
+CI gating: local Maven/PostgreSQL NOT RUN; require exact PR HEAD full backend FAC POS Backend Verify Java25/PostgreSQL16 Testcontainers SUCCESS prior SHA-locked merge. Keep background project launch blocked on official approvals.
+Next: commit tests and status, PR, inspect CI; fix on branch if needed, merge green.
