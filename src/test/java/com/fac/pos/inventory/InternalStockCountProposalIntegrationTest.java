@@ -177,4 +177,66 @@ class InternalStockCountProposalIntegrationTest {
             SELECT count(*) FROM pos_internal_stock_count_proposals WHERE merchant_id=?
             """, Integer.class, owner.merchant()));
     }
+    @Test
+    void exactStoreUnverifiedComparisonIsReadOnlyAndNeverAuthorizesAvailability() {
+        var owner = scope(MerchantRole.OWNER);
+        UUID product = product(owner), unit = unit(owner);
+        var from = counts.propose(owner.identity(), owner.merchant(), owner.store(),
+            product, unit, 30L);
+        var to = counts.propose(owner.identity(), owner.merchant(), owner.store(),
+            product, unit, 4L);
+        var comparison = counts.compare(owner.identity(), owner.merchant(), owner.store(),
+            from.id(), to.id());
+        assertEquals(-26L, comparison.deltaCountAtoms());
+        assertEquals(30L, comparison.fromCountAtoms());
+        assertEquals(4L, comparison.toCountAtoms());
+        assertEquals(product, comparison.productId());
+        assertEquals(unit, comparison.unitProposalId());
+        assertEquals(InternalStockCountProposalService.ComparisonStatus.COMPARISON_ONLY_UNVERIFIED,
+            comparison.status());
+        assertEquals(26L, counts.compare(owner.identity(), owner.merchant(),
+            owner.store(), to.id(), from.id()).deltaCountAtoms());
+        UUID siblingStore = UUID.randomUUID();
+        stores.saveAndFlush(new Store(siblingStore, owner.merchant(),
+            "COMPARE-SIBLING", "Compare Sibling", Instant.now()));
+        assertThrows(NoSuchElementException.class, () ->
+            counts.compare(owner.identity(), owner.merchant(), siblingStore,
+                from.id(), to.id()));
+        var other = scope(MerchantRole.OWNER);
+        assertThrows(NoSuchElementException.class, () ->
+            counts.compare(other.identity(), other.merchant(), other.store(),
+                from.id(), to.id()));
+        assertEquals(2, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_stock_count_proposals
+            WHERE merchant_id=? AND store_id=?
+            """, Integer.class, owner.merchant(), owner.store()));
+        assertEquals(2, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_audit_events
+            WHERE merchant_id=? AND store_id=?
+            AND action='INTERNAL_STOCK_COUNT_PROPOSED'
+            """, Integer.class, owner.merchant(), owner.store()));
+    }
+
+    @Test
+    void comparisonRejectsDifferentProductsAndManagerOnlyScope() {
+        var owner = scope(MerchantRole.OWNER);
+        UUID unit = unit(owner), productA = product(owner), productB = product(owner);
+        var from = counts.propose(owner.identity(), owner.merchant(), owner.store(),
+            productA, unit, 1);
+        var otherProduct = counts.propose(owner.identity(), owner.merchant(), owner.store(),
+            productB, unit, 10);
+        assertThrows(NoSuchElementException.class, () ->
+            counts.compare(owner.identity(), owner.merchant(), owner.store(),
+                from.id(), otherProduct.id()));
+        var cashier = scope(MerchantRole.CASHIER);
+        assertThrows(AccessDeniedException.class, () ->
+            counts.compare(cashier.identity(), cashier.merchant(), cashier.store(),
+                from.id(), otherProduct.id()));
+        assertEquals(0, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_stock_count_proposals
+            WHERE merchant_id=? AND store_id=?
+            """, Integer.class, cashier.merchant(), cashier.store()));
+    }
+
+
 }

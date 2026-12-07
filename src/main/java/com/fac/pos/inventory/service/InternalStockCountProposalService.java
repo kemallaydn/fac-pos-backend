@@ -95,6 +95,45 @@ public class InternalStockCountProposalService {
             merchantId, storeId);
     }
 
+
+    /**
+     * Compare TWO historical, independently UNVERIFIED store observations.
+     * No availability, reserved quantity, adjustment, approval or sale authority.
+     * Orientation is caller-selected: signed toAtoms - fromAtoms (not stock movement).
+     */
+    @Transactional(readOnly = true)
+    public Comparison compare(String verifiedActor, UUID merchantId, UUID storeId,
+            UUID fromId, UUID toId) {
+        if (merchantId == null || storeId == null || fromId == null || toId == null
+                || fromId.equals(toId)) {
+            throw new IllegalArgumentException("Invalid unverified observation comparison");
+        }
+        authorization.requireStorePermission(
+            verifiedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
+        var from = receiptScoped(observations.findByIdAndMerchantIdAndStoreIdAndStatus(
+            fromId, merchantId, storeId, Status.PROPOSED_UNVERIFIED)
+            .orElseThrow(() -> new NoSuchElementException("Count proposal unavailable")),
+            merchantId, storeId);
+        var to = receiptScoped(observations.findByIdAndMerchantIdAndStoreIdAndStatus(
+            toId, merchantId, storeId, Status.PROPOSED_UNVERIFIED)
+            .orElseThrow(() -> new NoSuchElementException("Count proposal unavailable")),
+            merchantId, storeId);
+        if (!from.productId().equals(to.productId())
+                || !from.unitProposalId().equals(to.unitProposalId())) {
+            // Mismatched product or unapproved unit dimensions cannot be subtracted.
+            throw new NoSuchElementException("Incompatible count proposal identities");
+        }
+        if (from.quantityAtoms() < 0 || to.quantityAtoms() < 0
+                || from.quantityAtoms() > InternalStockCountProposal.MAX_QUANTITY_ATOMS
+                || to.quantityAtoms() > InternalStockCountProposal.MAX_QUANTITY_ATOMS) {
+            throw new IllegalStateException("Invalid persisted observation quantity");
+        }
+        return new Comparison(merchantId, storeId, from.productId(),
+            from.unitProposalId(), fromId, toId, from.quantityAtoms(),
+            to.quantityAtoms(), Math.subtractExact(to.quantityAtoms(),
+                from.quantityAtoms()), ComparisonStatus.COMPARISON_ONLY_UNVERIFIED);
+    }
+
     /** Bounded store-only historical reads; no aggregation into current stock. */
     @Transactional(readOnly = true)
     public Page list(String verifiedActor, UUID merchantId, UUID storeId,
@@ -125,6 +164,13 @@ public class InternalStockCountProposalService {
             proposal.getUnitProposalId(), proposal.getQuantityAtoms(),
             proposal.getStatus());
     }
+
+    /** Not a stock ledger adjustment, reserved stock, quote or certified unit. */
+    public enum ComparisonStatus { COMPARISON_ONLY_UNVERIFIED }
+
+    public record Comparison(UUID merchantId, UUID storeId, UUID productId,
+        UUID unitProposalId, UUID fromId, UUID toId, long fromCountAtoms,
+        long toCountAtoms, long deltaCountAtoms, ComparisonStatus status) {}
 
     /** Explicitly no sellable quantity, balance, availability or approver. */
     public record Receipt(UUID id, UUID merchantId, UUID storeId,
