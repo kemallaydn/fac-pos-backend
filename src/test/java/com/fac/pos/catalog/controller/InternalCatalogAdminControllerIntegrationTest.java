@@ -484,4 +484,40 @@ class InternalCatalogAdminControllerIntegrationTest {
         assertTrue(barcodes.findByMerchantIdAndBarcode(s.merchantId(), "0000000008")
             .isEmpty());
     }
+    @Test
+    void internalBarcodeLookupRequiresActualActivatedTrustedTerminalBeforeIdentityRead()
+            throws Exception {
+        Scope owner = scope(MerchantRole.OWNER), outsider = scope(MerchantRole.OWNER);
+        registerProduct(owner, "SKU-ID", "000005555");
+        String url = "/api/v1/internal-catalog/items/lookup";
+        mvc.perform(get(url)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + owner.bearer())
+                .param("merchantId", owner.merchantId().toString())
+                .param("storeId", owner.storeId().toString())
+                .param("terminalId", UUID.randomUUID().toString())
+                .param("barcode", "000005555"))
+            .andExpect(status().isForbidden());
+        mvc.perform(get(url)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + outsider.bearer())
+                .param("merchantId", owner.merchantId().toString())
+                .param("storeId", owner.storeId().toString())
+                .param("terminalId", UUID.randomUUID().toString())
+                .param("barcode", "000005555"))
+            .andExpect(status().isForbidden());
+        mvc.perform(get(url)
+                .header("X-Identity-Id", "forged-owner")
+                .param("merchantId", owner.merchantId().toString())
+                .param("storeId", owner.storeId().toString())
+                .param("terminalId", UUID.randomUUID().toString())
+                .param("barcode", "000005555"))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(get(url)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + owner.bearer())
+                .param("merchantId", owner.merchantId().toString())
+                .param("storeId", owner.storeId().toString())
+                .param("terminalId", UUID.randomUUID().toString())
+                .param("barcode", "000\\n5555"))
+            .andExpect(status().isBadRequest());
+    }
+
 }

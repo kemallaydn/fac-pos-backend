@@ -1,3 +1,9 @@
+## 2026-12-07 | POS-ARCH-003 B1.21: terminal-verified INTERNAL barcode identity-only lookup
+
+- Partial backend [#178](https://github.com/kemallaydn/fac-pos-backend/issues/178), mobile [#327](https://github.com/kemallaydn/fac-pos-mobile/issues/327). Adds default-OFF `GET /api/v1/internal-catalog/items/lookup` for a verified operator, active scoped merchant/store and independently attested/activated/unexpired SELL terminal. Exact barcode (including leading zeros) resolves only active INTERNAL product identity to FOUND, otherwise NOT_FOUND. No PMS lookup or provider fallback.
+- Reuses current `InternalCatalogMasterService`, enforced authorization before merchant-only barcode/product reads, `Cache-Control: no-store`, restrictive barcode/UUID parsing, 401/403/400 and default-OFF 404. Separate OpenAPI schema exposes only `status,item:{barcode,stockCode,description}`, no published category, tax/price/stock, quote, basket sale or financial privileges. Existing manager-only admin list search and stock/unit proposal routes are unchanged.
+- Controller, service authorization/unknown/retired negatives, contract reflection and actual JWT/Postgres untrusted-terminal denial tests included. Local Java/PostgreSQL NOT RUN; exact-head backend Java25+PostgreSQL16/Testcontainers Verify CI SUCCESS and security review REQUIRED before merge. No Android/scanner/staging/operator acceptance. [Session](docs/agent/sessions/2026-12-07-pos-arch-003-b121-barcode-lookup-backend.md).
+
 ## 2026-12-06 | POS-ARCH-003 B1.19: privileged UNVERIFIED unit proposal submission
 
 - Partial backend [#178](https://github.com/kemallaydn/fac-pos-backend/issues/178); related mobile #327. Adds one default-OFF authenticated `POST /api/v1/internal-unit-proposals` to record merchant-wide operator **PROPOSED_UNVERIFIED** units; read-only B1.18 GET remains unchanged.
