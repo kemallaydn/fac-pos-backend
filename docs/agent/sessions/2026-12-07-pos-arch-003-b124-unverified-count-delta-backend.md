@@ -12,3 +12,9 @@ Build a strictly privileged, independently default-OFF, read-only comparison of 
 Planned: inventory service + existing read-only controller; OpenAPI and security allowlist; JUnit/controller/real PostgreSQL16 tests; PROJECT_STATUS and delivery doc. No mobile UI planned until backend contract proven.
 Local Java25/Maven/PostgreSQL16 NOT RUN. Full exact PR HEAD GitHub FAC POS Backend Verify SUCCESS mandatory before SHA-locked squash; physical Android/staging/scanner/operator NOT RUN.
 NEXT: implement first narrow source/test commit and PR, check exact HEAD CI, fix if needed.
+
+## CHECKPOINT | IN_PROGRESS | 2026-12-07
+
+- Source commit `ac564e05de20773f58844f28ab9784a2914247c8`: store-privileged read-only compare service and controller, JUnit/controller + real PostgreSQL16 integration tests. This commit adds OpenAPI, exact role/security allowlist, contract reflection, PROJECT_STATUS and narrow contract document.
+- Existing inventory proposal flag remains OFF, no SQL writes in compare, no database migration, no price/tax/stock/quote/payment/inventory authority. Backend issue #178, mobile #327 stay OPEN.
+- Local Java/PostgreSQL NOT RUN (GitHub connector only). NEXT open PR; full exact HEAD FAC POS Backend Verify Java25/PostgreSQL16 CI SUCCESS and diff/security review required before SHA-locked squash.
