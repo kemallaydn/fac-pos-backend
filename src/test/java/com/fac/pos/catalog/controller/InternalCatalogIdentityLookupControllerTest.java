@@ -94,7 +94,7 @@ class InternalCatalogIdentityLookupControllerTest {
 
     @Test
     void invalidSearchNeverUsesIdentityOrCatalog() {
-        for (String query : List.of("", "a", " Elma", "Elma ", "El\\nma",
+        for (String query : List.of("", "a", " Elma", "Elma ", "El\nma",
                 "X".repeat(65))) {
             var failure = assertThrows(ResponseStatusException.class, () ->
                 controller.search(authentication, merchant, store, terminal, query, 0, 20));

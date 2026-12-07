@@ -216,7 +216,7 @@ class InternalCatalogMasterServiceTest {
         assertThrows(AccessDeniedException.class, () ->
             service.searchForAttestedTerminal(
                 "foreign", merchant, store, terminal, "Elma", 0, 20));
-        for (String q : List.of("", "a", " Elma", "Elma ", "El\\nma", "X".repeat(65))) {
+        for (String q : List.of("", "a", " Elma", "Elma ", "El\nma", "X".repeat(65))) {
             assertThrows(IllegalArgumentException.class, () ->
                 service.searchForAttestedTerminal(
                     "reader", merchant, store, terminal, q, 0, 20));

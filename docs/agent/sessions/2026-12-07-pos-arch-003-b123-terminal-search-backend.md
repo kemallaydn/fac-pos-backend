@@ -18,3 +18,9 @@ NEXT: service/controller/reflection/OpenAPI/security, positive negative and real
 - Unit tests for positive bounded search and invalid/unauthorized before DB; real MockMvc/JWT/PostgreSQL16 with synthetic trusted terminal positive, foreign merchant denied, revoked terminal denied, unknown/deactivated product invisible, no money/stocks.
 - PROJECT_STATUS and delivery docs updated. No release flag, device key or provider integration changed. Local Maven/Android tests NOT RUN.
 - NEXT: create PR and inspect exact-head full Java25/PostgreSQL16 Testcontainers CI. Never merge on queued/incomplete/failure.
+
+## CI failure + targeted fix | 2026-12-07
+
+- Old exact-head `f1ff1a29372a23ae5aaa4149ab05f3e7b1dc0658` workflow [#47834337248](https://github.com/kemallaydn/fac-pos-backend/actions/runs/47834337248) **FAILURE** in full Java25/PostgreSQL16 Maven Verify: 773 tests, 2 failures, 0 errors. Compile and pure unit gate PASS; full suite must NOT be claimed green.
+- Only failing tests `InternalCatalogIdentityLookupControllerTest.invalidSearchNeverUsesIdentityOrCatalog` and `InternalCatalogMasterServiceTest.unauthorizedOrInvalidTerminalSearchNeverReadsMerchantCatalog`. Both mistakenly passed Java string `"El\\nma"` (a literal backslash plus n), which is **valid** under printable query rules; the expectations asserted malformed. Unconfigured mock led to NPE in one case, while controller accepted the string.
+- Test-only repair: change each source fixture from `"El\\nma"` to `"El\nma"` (the Java escaped newline character). No production endpoint, auth, flag or financial behavior changed. Require NEW head full Java25/PostgreSQL16 Testcontainers SUCCESS before merge. Prior failed run is superseded. Mobile #356 current `0d450c7e7652e38db9e99e151bc1f795a4f1d249` BOTH JS and source contract SUCCESS, but must wait for backend merge.
