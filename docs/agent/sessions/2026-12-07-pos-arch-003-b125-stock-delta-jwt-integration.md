@@ -7,3 +7,8 @@ Goal: test the already merged default-OFF GET /api/v1/internal-stock-count-propo
 
 CI gating: local Maven/PostgreSQL NOT RUN; require exact PR HEAD full backend FAC POS Backend Verify Java25/PostgreSQL16 Testcontainers SUCCESS prior SHA-locked merge. Keep background project launch blocked on official approvals.
 Next: commit tests and status, PR, inspect CI; fix on branch if needed, merge green.
+
+## CHECKPOINT | IN_PROGRESS | 2026-12-07
+- Existing V47 PostgreSQL16 integration class extended with `@AutoConfigureMockMvc`, test-only identity-login JWT sessions and authenticated OWNER/MANAGER positive and CASHIER/AUDITOR/foreign tenant/sibling store/forged-header/invalid-ID negative HTTP routes. No new Spring production code, Flyway version, financial unit or inventory status. Production stock-count proposal flag untouched and default OFF.
+- Status updated. Local Maven/Java25/PostgreSQL NOT RUN, exact HEAD Verify CI required; real device/staging/merchant approval NOT RUN.
+- Next: open PR for B1.25, inspect full CI and repair if needed; only merge same-head green.

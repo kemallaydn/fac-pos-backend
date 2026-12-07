@@ -1,6 +1,18 @@
 package com.fac.pos.inventory;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import com.aes.identitylogin.core.model.IdentityStatus;
+import com.aes.identitylogin.core.model.LoginIdentity;
+import com.aes.identitylogin.core.model.LoginSession;
+import com.aes.identitylogin.core.model.SessionStatus;
+import com.aes.identitylogin.core.model.TokenIssuance;
+import com.aes.identitylogin.core.port.IdentityStore;
+import com.aes.identitylogin.core.port.LoginSessionStore;
+import com.aes.identitylogin.core.port.TokenService;
 
 import com.fac.pos.authorization.entity.MerchantMembership;
 import com.fac.pos.authorization.entity.MerchantRole;
@@ -19,11 +31,16 @@ import com.fac.pos.store.repository.StoreRepository;
 import com.fac.pos.user.entity.PosUser;
 import com.fac.pos.user.repository.PosUserRepository;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
@@ -38,6 +55,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * observations. No live stock balance or checkout authority is exercised.
  */
 @Testcontainers
+@AutoConfigureMockMvc
 @SpringBootTest(properties = {
     "identity.login.jwt.secret=integration-test-secret-longer-than-32-characters",
     "identity.login.web.enabled=false",
@@ -63,6 +81,10 @@ class InternalStockCountProposalIntegrationTest {
     @Autowired PosUserRepository users;
     @Autowired MerchantMembershipRepository memberships;
     @Autowired JdbcTemplate jdbc;
+    @Autowired MockMvc mvc;
+    @Autowired IdentityStore identities;
+    @Autowired LoginSessionStore sessions;
+    @Autowired TokenService tokens;
 
     private record Scope(UUID merchant, UUID store, UUID user, String identity) {}
 
@@ -238,5 +260,157 @@ class InternalStockCountProposalIntegrationTest {
             """, Integer.class, cashier.merchant(), cashier.store()));
     }
 
+
+    /** Test-only real verified JWT session, not a production device/token claim. */
+    private String bearer(Scope scope) {
+        Instant now = Instant.now();
+        identities.save(new LoginIdentity(scope.identity(), IdentityStatus.ACTIVE,
+            now, now, null, Map.of()));
+        String sessionId = UUID.randomUUID().toString();
+        sessions.save(new LoginSession(sessionId, scope.identity(), "test-user",
+            "PASSWORD", List.of(), "ANDROID", "JUnit", "127.0.0.1",
+            SessionStatus.ACTIVE, now, now, now.plusSeconds(3600), null, Map.of()));
+        return tokens.issueTokens(new TokenIssuance(
+            scope.identity(), sessionId, "test-user", "PASSWORD", List.of()))
+            .accessToken();
+    }
+
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
+            compareGet(String jwt, UUID merchant, UUID store, UUID fromId, UUID toId) {
+        return get("/api/v1/internal-stock-count-proposals/compare")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt)
+            .param("merchantId", merchant.toString())
+            .param("storeId", store.toString())
+            .param("fromId", fromId.toString())
+            .param("toId", toId.toString());
+    }
+
+    @Test
+    void realJwtOwnerAndManagerSeeOnlyReadOnlySignedUnverifiedCountDifference()
+            throws Exception {
+        for (MerchantRole role : new MerchantRole[] {
+                MerchantRole.OWNER, MerchantRole.MANAGER}) {
+            var manager = scope(role);
+            UUID productId = product(manager), unitId = unit(manager);
+            var before = counts.propose(manager.identity(), manager.merchant(),
+                manager.store(), productId, unitId, 30L);
+            var after = counts.propose(manager.identity(), manager.merchant(),
+                manager.store(), productId, unitId, 4L);
+            String jwt = bearer(manager);
+            mvc.perform(compareGet(jwt, manager.merchant(), manager.store(),
+                    before.id(), after.id()).header("X-Identity-Id", "forged-admin"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.merchantId")
+                    .value(manager.merchant().toString()))
+                .andExpect(jsonPath("$.storeId")
+                    .value(manager.store().toString()))
+                .andExpect(jsonPath("$.productId").value(productId.toString()))
+                .andExpect(jsonPath("$.unitProposalId").value(unitId.toString()))
+                .andExpect(jsonPath("$.fromId").value(before.id().toString()))
+                .andExpect(jsonPath("$.toId").value(after.id().toString()))
+                .andExpect(jsonPath("$.fromCountAtoms").value(30))
+                .andExpect(jsonPath("$.toCountAtoms").value(4))
+                .andExpect(jsonPath("$.deltaCountAtoms").value(-26))
+                .andExpect(jsonPath("$.status").value("COMPARISON_ONLY_UNVERIFIED"))
+                .andExpect(jsonPath("$.availableStock").doesNotExist())
+                .andExpect(jsonPath("$.stockBalance").doesNotExist())
+                .andExpect(jsonPath("$.reservedQuantity").doesNotExist())
+                .andExpect(jsonPath("$.price").doesNotExist())
+                .andExpect(jsonPath("$.approvedUnit").doesNotExist())
+                .andExpect(jsonPath("$.sale").doesNotExist())
+                .andExpect(jsonPath("$.payment").doesNotExist());
+            mvc.perform(compareGet(jwt, manager.merchant(), manager.store(),
+                    after.id(), before.id()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deltaCountAtoms").value(26));
+            assertEquals(2, jdbc.queryForObject("""
+                SELECT count(*) FROM pos_internal_stock_count_proposals
+                WHERE merchant_id=? AND store_id=?
+                """, Integer.class, manager.merchant(), manager.store()));
+            assertEquals(2, jdbc.queryForObject("""
+                SELECT count(*) FROM pos_audit_events
+                WHERE merchant_id=? AND store_id=?
+                AND action='INTERNAL_STOCK_COUNT_PROPOSED'
+                """, Integer.class, manager.merchant(), manager.store()));
+        }
+    }
+
+    @Test
+    void signedJwtCannotBorrowOtherStoreMerchantOrCashierPrivileges()
+            throws Exception {
+        var owner = scope(MerchantRole.OWNER);
+        UUID productId = product(owner), unitId = unit(owner);
+        var a = counts.propose(owner.identity(), owner.merchant(), owner.store(),
+            productId, unitId, 1);
+        var b = counts.propose(owner.identity(), owner.merchant(), owner.store(),
+            productId, unitId, 100);
+        String ownerJwt = bearer(owner);
+        var sibling = UUID.randomUUID();
+        stores.saveAndFlush(new Store(sibling, owner.merchant(),
+            "COMPARE-HTTP-SIBLING", "HTTP Sibling", Instant.now()));
+        mvc.perform(compareGet(ownerJwt, owner.merchant(), sibling, a.id(), b.id()))
+            .andExpect(status().isNotFound());
+        var unrelated = scope(MerchantRole.OWNER);
+        mvc.perform(compareGet(bearer(unrelated), owner.merchant(), owner.store(),
+                a.id(), b.id()))
+            .andExpect(status().isForbidden());
+        mvc.perform(compareGet(bearer(unrelated), unrelated.merchant(),
+                unrelated.store(), a.id(), b.id()))
+            .andExpect(status().isNotFound());
+        for (MerchantRole role : new MerchantRole[]{
+                MerchantRole.CASHIER, MerchantRole.AUDITOR}) {
+            var rejected = scope(role);
+            mvc.perform(compareGet(bearer(rejected), owner.merchant(), owner.store(),
+                    a.id(), b.id()).header("X-Identity-Id", owner.identity()))
+                .andExpect(status().isForbidden());
+        }
+        mvc.perform(get("/api/v1/internal-stock-count-proposals/compare")
+                .header("X-Identity-Id", owner.identity())
+                .param("merchantId", owner.merchant().toString())
+                .param("storeId", owner.store().toString())
+                .param("fromId", a.id().toString())
+                .param("toId", b.id().toString()))
+            .andExpect(status().isUnauthorized());
+        assertEquals(2, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_stock_count_proposals
+            WHERE merchant_id=? AND store_id=?
+            """, Integer.class, owner.merchant(), owner.store()));
+    }
+
+    @Test
+    void malformedDuplicateOrIncompatibleCountsCannotBeTurnedIntoInventory()
+            throws Exception {
+        var owner = scope(MerchantRole.OWNER);
+        UUID productA = product(owner), productB = product(owner), unitId = unit(owner);
+        var before = counts.propose(owner.identity(), owner.merchant(), owner.store(),
+            productA, unitId, 10);
+        var otherProduct = counts.propose(owner.identity(), owner.merchant(), owner.store(),
+            productB, unitId, 10);
+        String jwt = bearer(owner);
+        mvc.perform(compareGet(jwt, owner.merchant(), owner.store(),
+                before.id(), before.id()))
+            .andExpect(status().isBadRequest());
+        mvc.perform(compareGet(jwt, owner.merchant(), owner.store(),
+                before.id(), otherProduct.id()))
+            .andExpect(status().isNotFound());
+        mvc.perform(compareGet(jwt, owner.merchant(), owner.store(),
+                before.id(), UUID.randomUUID()))
+            .andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/internal-stock-count-proposals/compare")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt)
+                .param("merchantId", owner.merchant().toString())
+                .param("storeId", owner.store().toString())
+                .param("fromId", "NOT-A-UUID")
+                .param("toId", otherProduct.id().toString()))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/v1/internal-stock-count-proposals/compare")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt))
+            .andExpect(status().isForbidden());
+        assertEquals(2, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_stock_count_proposals
+            WHERE merchant_id=? AND store_id=?
+            """, Integer.class, owner.merchant(), owner.store()));
+    }
 
 }
