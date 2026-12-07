@@ -298,6 +298,54 @@ paths:
         '401': { description: Unverified principal. }
         '403': { description: Merchant/store/role denied. }
         '404': { description: Feature disabled. }
+    post:
+      tags: [Catalog]
+      operationId: proposeUnverifiedInternalStockCountObservationV1
+      summary: Append a historical UNVERIFIED store stock count observation
+      description: |
+        Default OFF. Verified OWNER/MANAGER store MANAGE_CATALOG permission,
+        active same-merchant product and PROPOSED_UNVERIFIED same-merchant unit
+        proposal required. Records an audited count observation only, never
+        current, available, reserved or sellable stock. Each submission appends
+        new evidence; clients MUST NOT automatically retry an ambiguous POST.
+      x-fac-feature-flag: fac.pos.inventory.stock-count-proposal-enabled
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [merchantId, storeId, productId, unitProposalId, quantityAtoms]
+              properties:
+                merchantId: { type: string, format: uuid }
+                storeId: { type: string, format: uuid }
+                productId: { type: string, format: uuid }
+                unitProposalId: { type: string, format: uuid }
+                quantityAtoms: { type: integer, format: int64, minimum: 0, maximum: 1000000000000 }
+      responses:
+        '201':
+          description: Unapproved append-only count evidence; Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, merchantId, storeId, productId, unitProposalId, quantityAtoms, status]
+                properties:
+                  id: { type: string, format: uuid }
+                  merchantId: { type: string, format: uuid }
+                  storeId: { type: string, format: uuid }
+                  productId: { type: string, format: uuid }
+                  unitProposalId: { type: string, format: uuid }
+                  quantityAtoms: { type: integer, format: int64, minimum: 0, maximum: 1000000000000 }
+                  status: { type: string, enum: [PROPOSED_UNVERIFIED] }
+        '400': { description: Invalid proposal fields, scope or integer quantity. }
+        '401': { description: Unverified principal. }
+        '403': { description: Merchant/store/role denied. }
+        '404': { description: Active product, proposed unit or feature unavailable. }
   /api/v1/internal-stock-count-proposals/{id}:
     get:
       tags: [Catalog]
