@@ -18,3 +18,6 @@
 - Concurrent #242 stock observation POST branch latest `cca4e64a3a4fc73445b71bbf62640e698e9d052d` has merged main #243 changes in a fast-forward merge commit, now clean diff/mergeable. Exact-head backend workflow #47661499060 still PENDING while prior old-head #47659524573 runs. If #242 merges first, reconcile Security/OpenAPI/contract before merging this branch and require rerun CI.
 - Mobile unit preview PR #351 `ebe41bf05c451ce6ba68b0a2dc175431f01a06f7`, JS #47661741340 running, Source Contracts #47661741347 PASS at latest observation.
 - NEXT: create PR, get exact HEAD Java/PostgreSQL CI, resolve conflicts and only merge successful. Nothing enables certified unit, live stock/price/payments.
+
+## Reconciliation | 2026-12-07
+- Backend #242 merged in main `5ee63bd9291443ea43b5907b80d7fbb36cc24c31`. Security/OpenAPI/contract combined without removing stock-count POST. Previous #244 CI failed at Java compilation, log expired; new exact-head CI mandatory.
