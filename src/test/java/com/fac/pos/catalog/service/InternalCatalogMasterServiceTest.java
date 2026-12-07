@@ -110,4 +110,66 @@ class InternalCatalogMasterServiceTest {
             service.findByBarcode("bad", merchant, store, "000123"));
         verifyNoInteractions(products, barcodes, audit);
     }
+    @Test
+    void terminalScopedLookupReturnsOnlyExactInternalIdentityAfterTrustCheck() {
+        UUID terminal = UUID.randomUUID(), id = UUID.randomUUID();
+        when(auth.requireActiveTerminalForSale("reader", merchant, store, terminal))
+            .thenReturn(new PosAuthorizationService.AuthorizedStore(
+                user, merchant, store, MerchantRole.CASHIER));
+        when(barcodes.findByMerchantIdAndBarcode(merchant, "0000123"))
+            .thenReturn(Optional.of(new InternalCatalogBarcode(
+                UUID.randomUUID(), merchant, id, "0000123", Instant.now())));
+        when(products.findByIdAndMerchantIdAndActiveTrue(id, merchant))
+            .thenReturn(Optional.of(new InternalCatalogProduct(
+                id, merchant, "SKU-X", "Elma", Instant.now())));
+
+        var found = service.lookupForAttestedTerminal(
+            "reader", merchant, store, terminal, "0000123");
+        assertEquals(com.fac.pos.catalog.model.CatalogLookupStatus.FOUND, found.status());
+        assertEquals("0000123", found.item().barcode());
+        assertEquals("SKU-X", found.item().stockCode());
+        assertEquals("Elma", found.item().description());
+        verify(auth).requireActiveTerminalForSale("reader", merchant, store, terminal);
+        verify(barcodes).findByMerchantIdAndBarcode(merchant, "0000123");
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void internalNotFoundOrRetiredProductCannotBecomeZeroPriceOrUnknownProviderFallback() {
+        UUID terminal = UUID.randomUUID(), id = UUID.randomUUID();
+        when(auth.requireActiveTerminalForSale("reader", merchant, store, terminal))
+            .thenReturn(new PosAuthorizationService.AuthorizedStore(
+                user, merchant, store, MerchantRole.CASHIER));
+        var missing = service.lookupForAttestedTerminal(
+            "reader", merchant, store, terminal, "NOTTHERE");
+        assertEquals(com.fac.pos.catalog.model.CatalogLookupStatus.NOT_FOUND, missing.status());
+        assertNull(missing.item());
+        when(barcodes.findByMerchantIdAndBarcode(merchant, "0000799"))
+            .thenReturn(Optional.of(new InternalCatalogBarcode(
+                UUID.randomUUID(), merchant, id, "0000799", Instant.now())));
+        var retired = service.lookupForAttestedTerminal(
+            "reader", merchant, store, terminal, "0000799");
+        assertEquals(com.fac.pos.catalog.model.CatalogLookupStatus.NOT_FOUND, retired.status());
+        assertNull(retired.item());
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void untrustedTerminalCrossStoreOrAuditorCannotReadAnInternalBarcode() {
+        UUID terminal = UUID.randomUUID();
+        for (String deniedActor : new String[] {"reader", "foreign-merchant", "auditor"}) {
+            when(auth.requireActiveTerminalForSale(
+                deniedActor, merchant, store, terminal))
+                .thenThrow(new AccessDeniedException("denied"));
+            assertThrows(AccessDeniedException.class, () ->
+                service.lookupForAttestedTerminal(
+                    deniedActor, merchant, store, terminal, "0000123"));
+        }
+        assertThrows(IllegalArgumentException.class, () ->
+            service.lookupForAttestedTerminal("reader", merchant, store, terminal, " 0000123"));
+        assertThrows(IllegalArgumentException.class, () ->
+            service.lookupForAttestedTerminal("reader", merchant, store, terminal, "000\\n123"));
+        verifyNoInteractions(products, barcodes, audit);
+    }
+
 }

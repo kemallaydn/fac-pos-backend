@@ -12,6 +12,7 @@ import com.fac.pos.sales.controller.FinancialActionReviewController;
 import com.fac.pos.synchronization.controller.ReconciliationReviewController;
 import com.fac.pos.catalog.controller.CatalogLookupController;
 import com.fac.pos.catalog.controller.InternalCatalogAdminController;
+import com.fac.pos.catalog.controller.InternalCatalogIdentityLookupController;
 import com.fac.pos.catalog.controller.InternalCategoryProposalReadController;
 import com.fac.pos.catalog.controller.InternalCategoryProposalWriteController;
 import com.fac.pos.inventory.controller.InternalStockCountProposalReadController;
@@ -81,7 +82,8 @@ class OpenApiV1ContractTest {
         assertEquals(Set.of(
             "/api/v1/system/ping", "/api/v1/auth/me", "/api/v1/auth/context",
             "/api/v1/auth/password-login", "/api/v1/auth/logout",
-            "/api/v1/catalog/items/lookup", "/api/v1/internal-catalog/products",
+            "/api/v1/catalog/items/lookup", "/api/v1/internal-catalog/items/lookup",
+            "/api/v1/internal-catalog/products",
             "/api/v1/internal-category-proposals",
             "/api/v1/internal-category-proposals/products/{productId}",
             "/api/v1/internal-stock-count-proposals",
@@ -100,7 +102,8 @@ class OpenApiV1ContractTest {
             "/api/v1/identity-drafts", "/api/v1/identity-drafts/{id}",
             "/api/v1/identity-drafts/recent"), paths.keySet());
         for (String path : Set.of("/api/v1/system/ping", "/api/v1/auth/me", "/api/v1/auth/context",
-                "/api/v1/catalog/items/lookup", "/api/v1/terminals/eligible",
+                "/api/v1/catalog/items/lookup", "/api/v1/internal-catalog/items/lookup",
+                "/api/v1/terminals/eligible",
                 "/api/v1/internal-stock-count-proposals/{id}",
                 "/api/v1/internal-unit-proposals/{id}",
                 "/api/v1/merchants/{merchantId}/operators",
@@ -109,6 +112,19 @@ class OpenApiV1ContractTest {
             assertEquals(Set.of("get"), operations.keySet());
             assertTrue(map(map(operations.get("get")).get("responses")).containsKey("200"));
         }
+        Map<?, ?> internalLookup = map(map(paths
+            .get("/api/v1/internal-catalog/items/lookup")).get("get"));
+        assertEquals("fac.pos.catalog.internal-master-enabled",
+            internalLookup.get("x-fac-feature-flag"));
+        assertEquals(4, ((java.util.List<?>) internalLookup.get("parameters")).size());
+        assertTrue(map(internalLookup.get("responses")).containsKey("200"));
+        Map<?, ?> internalLookupSchema = map(map(map(contract().get("components"))
+            .get("schemas")).get("InternalCatalogIdentityLookupResult"));
+        assertEquals(Boolean.FALSE, internalLookupSchema.get("additionalProperties"));
+        assertEquals(java.util.List.of("FOUND", "NOT_FOUND"),
+            map(map(internalLookupSchema.get("properties")).get("status")).get("enum"));
+        assertFalse(map(internalLookupSchema.get("properties")).containsKey("price"));
+        assertFalse(map(internalLookupSchema.get("properties")).containsKey("stock"));
         Map<?, ?> unitOps = map(paths.get("/api/v1/internal-unit-proposals"));
         assertEquals(Set.of("get", "post"), unitOps.keySet());
         Map<?, ?> unitRead = map(unitOps.get("get"));
@@ -305,6 +321,15 @@ class OpenApiV1ContractTest {
         assertNotNull(sessionRoot);
         assertNotNull(signIn);
         assertNotNull(logout);
+        RequestMapping internalBarcodeRoot = InternalCatalogIdentityLookupController.class
+            .getAnnotation(RequestMapping.class);
+        GetMapping internalBarcodeGet = InternalCatalogIdentityLookupController.class.getMethod(
+            "lookup", Authentication.class, UUID.class, UUID.class, UUID.class, String.class)
+            .getAnnotation(GetMapping.class);
+        assertNotNull(internalBarcodeRoot);
+        assertNotNull(internalBarcodeGet);
+        assertEquals("/api/v1/internal-catalog/items/lookup",
+            internalBarcodeRoot.value()[0] + internalBarcodeGet.value()[0]);
         RequestMapping adminCatalogRoot = InternalCatalogAdminController.class
             .getAnnotation(RequestMapping.class);
         PostMapping adminCatalogCreate = InternalCatalogAdminController.class.getMethod(
@@ -538,6 +563,7 @@ class OpenApiV1ContractTest {
             sessionRoot.value()[0] + signIn.value()[0],
             sessionRoot.value()[0] + logout.value()[0],
             catalogRoot.value()[0] + catalogLookup.value()[0],
+            internalBarcodeRoot.value()[0] + internalBarcodeGet.value()[0],
             adminCatalogRoot.value()[0],
             categoryProposalRoot.value()[0],
             categoryProposalRoot.value()[0] + categoryProposalAssignments.value()[0],

@@ -41,7 +41,8 @@ public class SecurityConfiguration {
                     "/api/v1/reconciliation/open-cases", "/api/v1/reports/day-sales", "/api/v1/reports/day-sales-with-refunds", "/api/v1/financial-actions/pending", "/api/v1/financial-actions/pending/*", "/api/v1/financial-actions/pending/*/status", "/api/v1/financial-actions/history", "/api/v1/sale-recovery/status", "/api/v1/sale-recovery/reconciliation", "/api/v1/sale-recovery/evidence", "/api/v1/sale-recovery/review-requests", "/api/v1/sale-recovery/review-requests/*").authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/v1/financial-actions/pending/*/reject", "/api/v1/sale-recovery/review-requests/*/submit").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/v1/auth/me", "/api/v1/auth/context",
-                    "/api/v1/catalog/items/lookup", "/api/v1/internal-catalog/products",
+                    "/api/v1/catalog/items/lookup", "/api/v1/internal-catalog/items/lookup",
+                    "/api/v1/internal-catalog/products",
                     "/api/v1/internal-category-proposals",
                     "/api/v1/internal-category-proposals/products/*",
                     "/api/v1/internal-stock-count-proposals",

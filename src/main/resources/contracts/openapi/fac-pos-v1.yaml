@@ -1192,6 +1192,37 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SystemPing'
+  /api/v1/internal-catalog/items/lookup:
+    get:
+      tags: [Catalog]
+      summary: Attested terminal lookup of exact INTERNAL barcode identity, not sale authority
+      operationId: getInternalCatalogBarcodeIdentityV1
+      description: |
+        Default OFF with internal catalog master. Requires verified identity,
+        active same-merchant store, SELL role/store assignment and currently
+        attested, activated, unexpired terminal before any product database read.
+        Only ACTIVE merchant-owned product identities are returned. Exact barcode
+        and leading zeros are preserved. No PMS fallback, published category,
+        price, unit/scale, stock, tax, signed quote, payment or fiscal authority.
+        A NOT_FOUND record is not a free or sellable item.
+      x-fac-feature-flag: fac.pos.catalog.internal-master-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: terminalId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: barcode, in: query, required: true, schema: { type: string, pattern: '^[A-Za-z0-9._-]{1,64}$' } }
+      responses:
+        '200':
+          description: Identity-only FOUND or NOT_FOUND, no-store.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InternalCatalogIdentityLookupResult' }
+        '400': { description: Missing or malformed barcode/UUID. }
+        '401': { description: Missing or unverified bearer. }
+        '403': { description: Forbidden merchant/store/operator or invalid terminal attestation. }
+        '404': { description: Internal catalog feature OFF. }
   /api/v1/catalog/items/lookup:
     get:
       tags: [Catalog]
@@ -2024,6 +2055,18 @@ components:
         barcode: { type: string }
         stockCode: { type: string }
         description: { type: string }
+    InternalCatalogIdentityLookupResult:
+      type: object
+      additionalProperties: false
+      required: [status, item]
+      properties:
+        status:
+          type: string
+          enum: [FOUND, NOT_FOUND]
+        item:
+          oneOf:
+            - $ref: '#/components/schemas/CatalogItemSnapshot'
+            - type: 'null'
     CatalogLookupResult:
       type: object
       additionalProperties: false
