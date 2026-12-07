@@ -10,3 +10,11 @@ Intended route: GET /api/v1/internal-catalog/items/search with merchantId, store
 No upstream ERP/PMS fallback, no transaction/money, no device/issuer/production enabling, no schema migrations or UI hookup. Feature flag default OFF.
 Local Java25/Maven/PostgreSQL NOT RUN; exact PR HEAD full backend Verify Java25/PostgreSQL16 Testcontainers SUCCESS mandatory; no Android/staging/device acceptance.
 NEXT: service/controller/reflection/OpenAPI/security, positive negative and real JWT PostgreSQL tests, PR, CI.
+
+## CHECKPOINT | IN_PROGRESS | 2026-12-07
+
+- Controller `InternalCatalogIdentityLookupController.search`, service `InternalCatalogMasterService.searchForAttestedTerminal`, shared private authorized identity projection, unchanged manager search behavior.
+- Exact default-OFF authenticated GET security, OpenAPI schema for bounded unpriced page and contract reflection inventory updated.
+- Unit tests for positive bounded search and invalid/unauthorized before DB; real MockMvc/JWT/PostgreSQL16 with synthetic trusted terminal positive, foreign merchant denied, revoked terminal denied, unknown/deactivated product invisible, no money/stocks.
+- PROJECT_STATUS and delivery docs updated. No release flag, device key or provider integration changed. Local Maven/Android tests NOT RUN.
+- NEXT: create PR and inspect exact-head full Java25/PostgreSQL16 Testcontainers CI. Never merge on queued/incomplete/failure.
