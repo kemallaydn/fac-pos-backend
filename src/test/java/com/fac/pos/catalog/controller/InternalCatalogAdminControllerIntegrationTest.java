@@ -20,6 +20,14 @@ import com.fac.pos.authorization.repository.MerchantMembershipRepository;
 import com.fac.pos.catalog.repository.InternalCatalogBarcodeRepository;
 import com.fac.pos.catalog.entity.InternalCatalogBarcode;
 import com.fac.pos.catalog.repository.InternalCatalogProductRepository;
+import com.fac.pos.terminal.entity.Terminal;
+import com.fac.pos.terminal.entity.TerminalActivationRecord;
+import com.fac.pos.terminal.entity.TerminalEnrollmentChallenge;
+import com.fac.pos.terminal.entity.TrustedTerminalDeviceKey;
+import com.fac.pos.terminal.repository.TerminalRepository;
+import com.fac.pos.terminal.repository.TerminalActivationRepository;
+import com.fac.pos.terminal.repository.TerminalEnrollmentChallengeRepository;
+import com.fac.pos.terminal.repository.TrustedTerminalDeviceKeyRepository;
 import com.fac.pos.merchant.entity.Merchant;
 import com.fac.pos.merchant.repository.MerchantRepository;
 import com.fac.pos.store.entity.Store;
@@ -73,9 +81,13 @@ class InternalCatalogAdminControllerIntegrationTest {
     @Autowired StoreRepository stores;
     @Autowired MerchantMembershipRepository memberships;
     @Autowired InternalCatalogBarcodeRepository barcodes;
+    @Autowired TerminalRepository terminalRepository;
+    @Autowired TerminalActivationRepository activationRepository;
+    @Autowired TerminalEnrollmentChallengeRepository challengeRepository;
+    @Autowired TrustedTerminalDeviceKeyRepository trustedKeyRepository;
     @Autowired JdbcTemplate jdbc;
 
-    private record Scope(UUID merchantId, UUID storeId, String bearer) {}
+    private record Scope(UUID merchantId, UUID storeId, String bearer, UUID userId) {}
 
     private Scope scope(MerchantRole role) {
         Instant now = Instant.now();
@@ -96,7 +108,7 @@ class InternalCatalogAdminControllerIntegrationTest {
             now, now, now.plusSeconds(3600), null, Map.of()));
         String bearer = tokens.issueTokens(new TokenIssuance(
             identity, sessionId, "test-user", "PASSWORD", List.of())).accessToken();
-        return new Scope(merchantId, storeId, bearer);
+        return new Scope(merchantId, storeId, bearer, userId);
     }
 
     private static String body(Scope s, String sku, String barcode) {
@@ -519,5 +531,121 @@ class InternalCatalogAdminControllerIntegrationTest {
                 .param("barcode", "000\\n5555"))
             .andExpect(status().isBadRequest());
     }
+
+    /**
+     * SYNTHETIC PostgreSQL fixture ONLY: bypasses actual external device and
+     * provider issuance to exercise the already-shipped server authorization.
+     * Must never be presented as hardware/PSP/TMS/fiscal certification.
+     */
+    private TrustedTerminalDeviceKey syntheticTrustedTerminal(Scope scope) {
+        Instant now = Instant.now();
+        UUID terminalId = UUID.randomUUID();
+        var terminal = new Terminal(
+            terminalId, scope.merchantId(), scope.storeId(), "TEST-" + terminalId.toString().substring(0, 8),
+            now.minusSeconds(180));
+        // Test fixture, not a production terminal-activation API.
+        terminal.activateAfterVerifiedEnrollment(now.minusSeconds(30));
+        terminalRepository.saveAndFlush(terminal);
+
+        var challenge = new TerminalEnrollmentChallenge(
+            UUID.randomUUID(), scope.merchantId(), scope.storeId(), terminalId,
+            scope.userId(), "d".repeat(64), now.minusSeconds(120), now.plusSeconds(120));
+        challenge.consume(now.minusSeconds(50), "a".repeat(64));
+        challengeRepository.saveAndFlush(challenge);
+
+        var key = new TrustedTerminalDeviceKey(
+            UUID.randomUUID(), scope.merchantId(), scope.storeId(), terminalId,
+            "MCowBQYDK2VwAyEA", "a".repeat(64), "TEST_ISSUER", "b".repeat(64),
+            scope.userId(), now.minusSeconds(130), now.plusSeconds(3600),
+            now.minusSeconds(125));
+        trustedKeyRepository.saveAndFlush(key);
+        activationRepository.saveAndFlush(new TerminalActivationRecord(
+            UUID.randomUUID(), scope.merchantId(), scope.storeId(), terminalId,
+            challenge.getId(), key.getId(), scope.userId(), "TEST_ISSUER",
+            "c".repeat(64), now.plusSeconds(1800), now.minusSeconds(30)));
+        return key;
+    }
+
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
+            internalLookup(Scope scope, UUID terminalId, String barcode) {
+        return get("/api/v1/internal-catalog/items/lookup")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + scope.bearer())
+            .param("merchantId", scope.merchantId().toString())
+            .param("storeId", scope.storeId().toString())
+            .param("terminalId", terminalId.toString())
+            .param("barcode", barcode);
+    }
+
+    @Test
+    void syntheticAttestedTerminalReturnsOnlyMerchantScopedExactUnpricedIdentity()
+            throws Exception {
+        Scope owner = scope(MerchantRole.OWNER);
+        Scope other = scope(MerchantRole.OWNER);
+        UUID ownerProduct = registerProduct(owner, "SKU-OWNER", "000000000123");
+        registerProduct(other, "SKU-OTHER", "000000000123");
+        var ownerKey = syntheticTrustedTerminal(owner);
+        var otherKey = syntheticTrustedTerminal(other);
+
+        mvc.perform(internalLookup(owner, ownerKey.getTerminalId(), "000000000123")
+                .header("X-Identity-Id", "fake-other-owner"))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.status").value("FOUND"))
+            .andExpect(jsonPath("$.item.barcode").value("000000000123"))
+            .andExpect(jsonPath("$.item.stockCode").value("SKU-OWNER"))
+            .andExpect(jsonPath("$.item.description").value("Elma"))
+            .andExpect(jsonPath("$.item.price").doesNotExist())
+            .andExpect(jsonPath("$.item.stock").doesNotExist())
+            .andExpect(jsonPath("$.item.tax").doesNotExist())
+            .andExpect(jsonPath("$.price").doesNotExist())
+            .andExpect(jsonPath("$.payment").doesNotExist());
+        mvc.perform(internalLookup(other, otherKey.getTerminalId(), "000000000123"))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.status").value("FOUND"))
+            .andExpect(jsonPath("$.item.stockCode").value("SKU-OTHER"));
+
+        // The first owner's scope must not be borrowed by the other owner's JWT.
+        mvc.perform(get("/api/v1/internal-catalog/items/lookup")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + other.bearer())
+                .param("merchantId", owner.merchantId().toString())
+                .param("storeId", owner.storeId().toString())
+                .param("terminalId", ownerKey.getTerminalId().toString())
+                .param("barcode", "000000000123"))
+            .andExpect(status().isForbidden());
+
+        mvc.perform(internalLookup(owner, ownerKey.getTerminalId(), "000000000999"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("NOT_FOUND"))
+            .andExpect(jsonPath("$.item").value(org.hamcrest.Matchers.nullValue()));
+
+        // Retire exact product through the real admin API. No zero-price fallback.
+        mvc.perform(disable(owner, ownerProduct, version(ownerProduct)))
+            .andExpect(status().isOk());
+        mvc.perform(internalLookup(owner, ownerKey.getTerminalId(), "000000000123"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("NOT_FOUND"))
+            .andExpect(jsonPath("$.item").value(org.hamcrest.Matchers.nullValue()));
+        // Same barcode still belongs to other merchant; no tenant-wide tombstone.
+        mvc.perform(internalLookup(other, otherKey.getTerminalId(), "000000000123"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.item.stockCode").value("SKU-OTHER"));
+    }
+
+    @Test
+    void revokingSyntheticTrustedKeyInvalidatesPreviouslySuccessfulLookup()
+            throws Exception {
+        Scope owner = scope(MerchantRole.OWNER);
+        registerProduct(owner, "SKU-REV", "0000000456");
+        var key = syntheticTrustedTerminal(owner);
+        mvc.perform(internalLookup(owner, key.getTerminalId(), "0000000456"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("FOUND"));
+        key.revoke(Instant.now());
+        trustedKeyRepository.saveAndFlush(key);
+        mvc.perform(internalLookup(owner, key.getTerminalId(), "0000000456"))
+            .andExpect(status().isForbidden());
+    }
+
 
 }

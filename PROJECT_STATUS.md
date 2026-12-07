@@ -1,3 +1,8 @@
+## 2026-12-07 | POS-ARCH-003 B1.22: synthetic JWT/HTTP/PostgreSQL internal identity regression
+
+- Partial backend [#178](https://github.com/kemallaydn/fac-pos-backend/issues/178), mobile #327. Builds on merged B1.21 #245, with **test-only synthetic** active terminal, consumed challenge, trusted public key and activation receipt rows in actual PostgreSQL16. New MockMvc tests use verified identity-login JWT to exercise FOUND exact leading-zero identity, distinct same-barcode tenant identities, malicious identity header/cross-tenant denial, explicit NOT_FOUND, disable/retired visibility, cache-control no-store, absence of price/stock/tax/payment and immediate denial following trusted-key revocation.
+- No production application/OpenAPI/DB migration change, no feature flag activation or actual hardware/issuer credential. A synthetic activation record is a regression fixture, NOT certified terminal/proof-of-possession/provider acceptance. Java25/PostgreSQL16 exact PR HEAD CI required; local Maven/Android/staging/device NOT RUN. Parent issues remain OPEN. [Session](docs/agent/sessions/2026-12-07-pos-arch-003-b122-internal-barcode-http-proof-backend.md).
+
 ## 2026-12-07 | POS-ARCH-003 B1.21: terminal-verified INTERNAL barcode identity-only lookup
 
 - Partial backend [#178](https://github.com/kemallaydn/fac-pos-backend/issues/178), mobile [#327](https://github.com/kemallaydn/fac-pos-mobile/issues/327). Adds default-OFF `GET /api/v1/internal-catalog/items/lookup` for a verified operator, active scoped merchant/store and independently attested/activated/unexpired SELL terminal. Exact barcode (including leading zeros) resolves only active INTERNAL product identity to FOUND, otherwise NOT_FOUND. No PMS lookup or provider fallback.
