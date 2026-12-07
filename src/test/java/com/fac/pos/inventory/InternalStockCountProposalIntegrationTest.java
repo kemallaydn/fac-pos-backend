@@ -383,7 +383,12 @@ class InternalStockCountProposalIntegrationTest {
             throws Exception {
         var owner = scope(MerchantRole.OWNER);
         UUID productA = product(owner), productB = product(owner), unitId = unit(owner);
-        UUID otherUnitId = unit(owner);
+        // V44 enforces UNIQUE (merchant_id, unit_code); the first proposal
+        // uses EA. A distinct proposed-unit identity must use another code.
+        UUID otherUnitId = UUID.randomUUID();
+        units.saveAndFlush(new InternalUnitDefinitionProposal(otherUnitId,
+            owner.merchant(), owner.store(), "BOX", Dimension.COUNT,
+            0, owner.user(), Instant.now()));
         var before = counts.propose(owner.identity(), owner.merchant(), owner.store(),
             productA, unitId, 10);
         var otherProduct = counts.propose(owner.identity(), owner.merchant(), owner.store(),
