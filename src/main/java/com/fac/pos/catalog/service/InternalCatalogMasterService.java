@@ -130,6 +130,37 @@ public class InternalCatalogMasterService {
         }
         authorization.requireStorePermission(
             verifiedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
+        return listAuthorizedIdentities(merchantId, storeId, page, limit, query);
+    }
+
+    /**
+     * Store/operator/terminal-verified INTERNAL text search, never pricing
+     * or availability. The terminal is rechecked BEFORE tenant database reads.
+     * Reuses the existing literal SKU/description + exact barcode query and
+     * deterministic bounded identity-only product paging.
+     */
+    @Transactional(readOnly = true)
+    public ListedProducts searchForAttestedTerminal(String verifiedActor,
+            UUID merchantId, UUID storeId, UUID terminalId,
+            String query, int page, int limit) {
+        if (merchantId == null || storeId == null || terminalId == null ||
+                page < 0 || page > 1000 || limit < 1 || limit > 20 ||
+                query == null || query.length() < 2 || query.length() > 64 ||
+                !query.equals(query.strip()) ||
+                query.chars().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("Invalid internal identity search");
+        }
+        authorization.requireActiveTerminalForSale(
+            verifiedActor, merchantId, storeId, terminalId);
+        return listAuthorizedIdentities(merchantId, storeId, page, limit, query);
+    }
+
+    /**
+     * Only call AFTER independent administrator or trusted-terminal authorization.
+     * No provider, monetary fields, inventory balance or category approval.
+     */
+    private ListedProducts listAuthorizedIdentities(UUID merchantId, UUID storeId,
+            int page, int limit, String query) {
         var sort = Sort.by(Sort.Direction.DESC, "createdAt", "id");
         var pageable = PageRequest.of(page, limit, sort);
         var slice = query == null || query.isBlank()

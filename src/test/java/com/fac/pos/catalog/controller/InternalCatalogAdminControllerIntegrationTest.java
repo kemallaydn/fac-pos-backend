@@ -648,4 +648,73 @@ class InternalCatalogAdminControllerIntegrationTest {
     }
 
 
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
+            internalSearch(Scope scope, UUID terminalId, String query, int page, int limit) {
+        return get("/api/v1/internal-catalog/items/search")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + scope.bearer())
+            .param("merchantId", scope.merchantId().toString())
+            .param("storeId", scope.storeId().toString())
+            .param("terminalId", terminalId.toString())
+            .param("query", query)
+            .param("page", String.valueOf(page))
+            .param("limit", String.valueOf(limit));
+    }
+
+    @Test
+    void searchRequiresTrustedTerminalAndNeverReturnsTenantForeignOrMoney()
+            throws Exception {
+        Scope owner = scope(MerchantRole.OWNER), other = scope(MerchantRole.OWNER);
+        UUID visible = registerProduct(owner, "SKU-SEARCH", "000002345");
+        registerProduct(other, "SKU-SEARCH", "000002345");
+        var key = syntheticTrustedTerminal(owner);
+        mvc.perform(internalSearch(owner, key.getTerminalId(), "SKU-SEARCH", 0, 20))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.merchantId").value(owner.merchantId().toString()))
+            .andExpect(jsonPath("$.storeId").value(owner.storeId().toString()))
+            .andExpect(jsonPath("$.products.length()").value(1))
+            .andExpect(jsonPath("$.products[0].id").value(visible.toString()))
+            .andExpect(jsonPath("$.products[0].sku").value("SKU-SEARCH"))
+            .andExpect(jsonPath("$.products[0].barcodes[0]").value("000002345"))
+            .andExpect(jsonPath("$.products[0].price").doesNotExist())
+            .andExpect(jsonPath("$.products[0].stock").doesNotExist())
+            .andExpect(jsonPath("$.products[0].tax").doesNotExist())
+            .andExpect(jsonPath("$.hasNext").value(false));
+        mvc.perform(internalSearch(owner, key.getTerminalId(), "NOT-MATCHING", 0, 20))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.products.length()").value(0));
+
+        mvc.perform(internalSearch(owner, UUID.randomUUID(), "SKU-SEARCH", 0, 20))
+            .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/internal-catalog/items/search")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + other.bearer())
+                .param("merchantId", owner.merchantId().toString())
+                .param("storeId", owner.storeId().toString())
+                .param("terminalId", key.getTerminalId().toString())
+                .param("query", "SKU-SEARCH"))
+            .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/internal-catalog/items/search")
+                .header("X-Identity-Id", "forged-owner")
+                .param("merchantId", owner.merchantId().toString())
+                .param("storeId", owner.storeId().toString())
+                .param("terminalId", key.getTerminalId().toString())
+                .param("query", "SKU-SEARCH"))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(internalSearch(owner, key.getTerminalId(), " SKU-SEARCH", 0, 20))
+            .andExpect(status().isBadRequest());
+        mvc.perform(internalSearch(owner, key.getTerminalId(), "SKU-SEARCH", 0, 21))
+            .andExpect(status().isBadRequest());
+
+        mvc.perform(disable(owner, visible, version(visible)))
+            .andExpect(status().isOk());
+        mvc.perform(internalSearch(owner, key.getTerminalId(), "SKU-SEARCH", 0, 20))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.products.length()").value(0));
+        key.revoke(Instant.now());
+        trustedKeyRepository.saveAndFlush(key);
+        mvc.perform(internalSearch(owner, key.getTerminalId(), "SKU-SEARCH", 0, 20))
+            .andExpect(status().isForbidden());
+    }
+
+
 }

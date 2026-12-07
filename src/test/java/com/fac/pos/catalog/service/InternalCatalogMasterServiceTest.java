@@ -13,6 +13,10 @@ import com.fac.pos.catalog.entity.InternalCatalogProduct;
 import com.fac.pos.catalog.repository.InternalCatalogBarcodeRepository;
 import com.fac.pos.catalog.repository.InternalCatalogProductRepository;
 import java.time.Instant;
+import java.util.List;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.SliceImpl;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -169,6 +173,60 @@ class InternalCatalogMasterServiceTest {
             service.lookupForAttestedTerminal("reader", merchant, store, terminal, " 0000123"));
         assertThrows(IllegalArgumentException.class, () ->
             service.lookupForAttestedTerminal("reader", merchant, store, terminal, "000\\n123"));
+        verifyNoInteractions(products, barcodes, audit);
+    }
+
+    @Test
+    void terminalSearchReturnsBoundedExistingMerchantIdentityOnlyAfterAttestation() {
+        UUID terminal = UUID.randomUUID(), id = UUID.randomUUID();
+        when(auth.requireActiveTerminalForSale("reader", merchant, store, terminal))
+            .thenReturn(new PosAuthorizationService.AuthorizedStore(
+                user, merchant, store, MerchantRole.CASHIER));
+        var product = new InternalCatalogProduct(
+            id, merchant, "SKU-APPLE", "Elma", Instant.now());
+        when(products.searchActiveMerchantIdentity(
+            eq(merchant), eq("Elma"), any(Pageable.class)))
+            .thenReturn(new SliceImpl<>(
+                List.of(product), PageRequest.of(0, 20), false));
+        when(barcodes.findByMerchantIdAndProductIdInOrderByBarcodeAsc(
+            eq(merchant), eq(List.of(id))))
+            .thenReturn(List.of(new InternalCatalogBarcode(
+                UUID.randomUUID(), merchant, id, "000123", Instant.now())));
+        var result = service.searchForAttestedTerminal(
+            "reader", merchant, store, terminal, "Elma", 0, 20);
+        assertEquals(merchant, result.merchantId());
+        assertEquals(store, result.storeId());
+        assertEquals(1, result.products().size());
+        assertFalse(result.hasNext());
+        assertEquals("SKU-APPLE", result.products().getFirst().sku());
+        assertEquals(List.of("000123"), result.products().getFirst().barcodes());
+        assertEquals(4, InternalCatalogMasterService.ListedProduct.class
+            .getRecordComponents().length);
+        verify(auth).requireActiveTerminalForSale("reader", merchant, store, terminal);
+        verify(products).searchActiveMerchantIdentity(
+            eq(merchant), eq("Elma"), any(Pageable.class));
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void unauthorizedOrInvalidTerminalSearchNeverReadsMerchantCatalog() {
+        UUID terminal = UUID.randomUUID();
+        when(auth.requireActiveTerminalForSale("foreign", merchant, store, terminal))
+            .thenThrow(new AccessDeniedException("untrusted terminal"));
+        assertThrows(AccessDeniedException.class, () ->
+            service.searchForAttestedTerminal(
+                "foreign", merchant, store, terminal, "Elma", 0, 20));
+        for (String q : List.of("", "a", " Elma", "Elma ", "El\nma", "X".repeat(65))) {
+            assertThrows(IllegalArgumentException.class, () ->
+                service.searchForAttestedTerminal(
+                    "reader", merchant, store, terminal, q, 0, 20));
+        }
+        for (int[] bounds : new int[][]{{-1, 20}, {1001, 20}, {0, 0}, {0, 21}}) {
+            assertThrows(IllegalArgumentException.class, () ->
+                service.searchForAttestedTerminal(
+                    "reader", merchant, store, terminal, "Elma",
+                    bounds[0], bounds[1]));
+        }
         verifyNoInteractions(products, barcodes, audit);
     }
 

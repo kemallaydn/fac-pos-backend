@@ -83,6 +83,7 @@ class OpenApiV1ContractTest {
             "/api/v1/system/ping", "/api/v1/auth/me", "/api/v1/auth/context",
             "/api/v1/auth/password-login", "/api/v1/auth/logout",
             "/api/v1/catalog/items/lookup", "/api/v1/internal-catalog/items/lookup",
+            "/api/v1/internal-catalog/items/search",
             "/api/v1/internal-catalog/products",
             "/api/v1/internal-category-proposals",
             "/api/v1/internal-category-proposals/products/{productId}",
@@ -112,6 +113,23 @@ class OpenApiV1ContractTest {
             assertEquals(Set.of("get"), operations.keySet());
             assertTrue(map(map(operations.get("get")).get("responses")).containsKey("200"));
         }
+        Map<?, ?> internalSearch = map(map(paths
+            .get("/api/v1/internal-catalog/items/search")).get("get"));
+        assertEquals("fac.pos.catalog.internal-master-enabled",
+            internalSearch.get("x-fac-feature-flag"));
+        assertEquals(6, ((java.util.List<?>) internalSearch.get("parameters")).size());
+        assertTrue(map(internalSearch.get("responses")).containsKey("200"));
+        Map<?, ?> searchPage = map(map(map(contract().get("components"))
+            .get("schemas")).get("InternalCatalogIdentitySearchPage"));
+        assertEquals(Boolean.FALSE, searchPage.get("additionalProperties"));
+        assertEquals(java.util.Set.of("merchantId", "storeId", "page", "limit",
+            "hasNext", "products"),
+            map(searchPage.get("properties")).keySet());
+        Map<?, ?> searchProduct = map(map(map(contract().get("components"))
+            .get("schemas")).get("InternalCatalogIdentitySearchProduct"));
+        assertEquals(Boolean.FALSE, searchProduct.get("additionalProperties"));
+        assertEquals(java.util.Set.of("id", "sku", "description", "barcodes"),
+            map(searchProduct.get("properties")).keySet());
         Map<?, ?> internalLookup = map(map(paths
             .get("/api/v1/internal-catalog/items/lookup")).get("get"));
         assertEquals("fac.pos.catalog.internal-master-enabled",
@@ -330,6 +348,12 @@ class OpenApiV1ContractTest {
         assertNotNull(internalBarcodeGet);
         assertEquals("/api/v1/internal-catalog/items/lookup",
             internalBarcodeRoot.value()[0] + internalBarcodeGet.value()[0]);
+        GetMapping internalSearchGet = InternalCatalogIdentityLookupController.class
+            .getMethod("search", Authentication.class, UUID.class, UUID.class, UUID.class,
+                String.class, int.class, int.class).getAnnotation(GetMapping.class);
+        assertNotNull(internalSearchGet);
+        assertEquals("/api/v1/internal-catalog/items/search",
+            internalBarcodeRoot.value()[0] + internalSearchGet.value()[0]);
         RequestMapping adminCatalogRoot = InternalCatalogAdminController.class
             .getAnnotation(RequestMapping.class);
         PostMapping adminCatalogCreate = InternalCatalogAdminController.class.getMethod(
@@ -564,6 +588,7 @@ class OpenApiV1ContractTest {
             sessionRoot.value()[0] + logout.value()[0],
             catalogRoot.value()[0] + catalogLookup.value()[0],
             internalBarcodeRoot.value()[0] + internalBarcodeGet.value()[0],
+            internalBarcodeRoot.value()[0] + internalSearchGet.value()[0],
             adminCatalogRoot.value()[0],
             categoryProposalRoot.value()[0],
             categoryProposalRoot.value()[0] + categoryProposalAssignments.value()[0],

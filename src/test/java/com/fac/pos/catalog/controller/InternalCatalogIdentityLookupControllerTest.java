@@ -9,6 +9,7 @@ import com.fac.pos.catalog.model.CatalogLookupStatus;
 import com.fac.pos.catalog.service.InternalCatalogMasterService;
 import com.fac.pos.identity.adapter.CurrentPosIdentity;
 import java.util.UUID;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.security.core.Authentication;
@@ -71,4 +72,40 @@ class InternalCatalogIdentityLookupControllerTest {
             controller.lookup(authentication, merchant, store, terminal, "0000123"));
         verifyNoInteractions(catalog);
     }
+    @Test
+    void searchResponseContainsOnlyBoundedUnpricedIdentity() {
+        when(identity.requireIdentityId(authentication)).thenReturn("cashier");
+        var row = new InternalCatalogMasterService.ListedProduct(
+            UUID.randomUUID(), "SKU-1", "Elma", List.of("0000123"));
+        var found = new InternalCatalogMasterService.ListedProducts(
+            merchant, store, 0, 20, false, List.of(row));
+        when(catalog.searchForAttestedTerminal(
+            "cashier", merchant, store, terminal, "Elma", 0, 20))
+            .thenReturn(found);
+        var response = controller.search(
+            authentication, merchant, store, terminal, "Elma", 0, 20);
+        assertEquals(200, response.getStatusCode().value());
+        assertEquals("no-store", response.getHeaders().getCacheControl());
+        assertEquals(found, response.getBody());
+        assertEquals(List.of("0000123"), response.getBody().products().getFirst().barcodes());
+        verify(catalog).searchForAttestedTerminal(
+            "cashier", merchant, store, terminal, "Elma", 0, 20);
+    }
+
+    @Test
+    void invalidSearchNeverUsesIdentityOrCatalog() {
+        for (String query : List.of("", "a", " Elma", "Elma ", "El\nma",
+                "X".repeat(65))) {
+            var failure = assertThrows(ResponseStatusException.class, () ->
+                controller.search(authentication, merchant, store, terminal, query, 0, 20));
+            assertEquals(400, failure.getStatusCode().value());
+        }
+        for (int[] invalid : new int[][]{{-1, 20}, {1001, 20}, {0, 0}, {0, 21}}) {
+            assertEquals(400, assertThrows(ResponseStatusException.class, () ->
+                controller.search(authentication, merchant, store, terminal, "Elma",
+                    invalid[0], invalid[1])).getStatusCode().value());
+        }
+        verifyNoInteractions(identity, catalog);
+    }
+
 }

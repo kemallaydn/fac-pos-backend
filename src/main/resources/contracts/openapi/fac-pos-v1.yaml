@@ -1192,6 +1192,40 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SystemPing'
+  /api/v1/internal-catalog/items/search:
+    get:
+      tags: [Catalog]
+      summary: Bounded identity-only INTERNAL product text search after terminal attestation
+      operationId: searchInternalCatalogIdentitiesV1
+      description: |
+        Default OFF. Requires verified bearer and independent active
+        merchant/store/SELL permission plus currently trusted activated terminal
+        BEFORE merchant-scoped INTERNAL catalog reads. Search only ACTIVE
+        products with case-insensitive literal SKU or description substring,
+        or exact barcode alias; not a full-text index or cross-request snapshot.
+        Trimmed printable query of 2..64 characters, page 0..1000 and limit
+        1..20. No PMS/ERP provider fallback, category approval, price, VAT,
+        stock, unit conversion, reserved quantity, quote, payment or sale.
+      x-fac-feature-flag: fac.pos.catalog.internal-master-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: terminalId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: query, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 64 } }
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 0, maximum: 1000, default: 0 } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 20, default: 20 } }
+      responses:
+        '200':
+          description: Scoped active merchant identity-only page; Cache-Control no-store.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InternalCatalogIdentitySearchPage' }
+        '400': { description: Invalid query, UUID or paging. }
+        '401': { description: Missing or unverified bearer. }
+        '403': { description: Operator/store/terminal attestation denied. }
+        '404': { description: Internal catalog master feature OFF. }
   /api/v1/internal-catalog/items/lookup:
     get:
       tags: [Catalog]
@@ -2055,6 +2089,32 @@ components:
         barcode: { type: string }
         stockCode: { type: string }
         description: { type: string }
+    InternalCatalogIdentitySearchPage:
+      type: object
+      additionalProperties: false
+      required: [merchantId, storeId, page, limit, hasNext, products]
+      properties:
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        page: { type: integer, minimum: 0, maximum: 1000 }
+        limit: { type: integer, minimum: 1, maximum: 20 }
+        hasNext: { type: boolean }
+        products:
+          type: array
+          maxItems: 20
+          items: { $ref: '#/components/schemas/InternalCatalogIdentitySearchProduct' }
+    InternalCatalogIdentitySearchProduct:
+      type: object
+      additionalProperties: false
+      required: [id, sku, description, barcodes]
+      properties:
+        id: { type: string, format: uuid }
+        sku: { type: string, pattern: '^[A-Za-z0-9._-]{1,64}$' }
+        description: { type: string, minLength: 1, maxLength: 200 }
+        barcodes:
+          type: array
+          minItems: 1
+          items: { type: string, pattern: '^[A-Za-z0-9._-]{1,64}$' }
     InternalCatalogIdentityLookupResult:
       type: object
       additionalProperties: false
