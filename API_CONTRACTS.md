@@ -1,3 +1,8 @@
+## POS-ARCH-003 B1.27 | Unverified category -> active product IDs, privileged no-store GET (2026-12-08)
+
+Backend strict source contract `GET /api/v1/internal-category-proposals/{categoryId}/products?merchantId&storeId&page=0&limit=20` (page 0..1000, limit 1..50). Existing `fac.pos.catalog.internal-category-proposal-enabled` default OFF and production OFF. Authentication is required, then service-level `MANAGE_CATALOG` authorization on exact merchant/store before category and product repo reads. Category ID must identify a `PROPOSED_UNVERIFIED` same-merchant proposal or 404. Result no-store and fields exactly:
+`{merchantId,storeId,categoryId,status:"PROPOSED_UNVERIFIED",page,limit,hasNext,products:[{proposalId,originStoreId,productId,sku,description,status:"PROPOSED_UNVERIFIED"}]}`. Entries are only **currently active** same-merchant identity records, filtered before offset pagination and ordered by proposal createdAt DESC / ID DESC. Other-merchant role/store 403, missing bearer 401, bad UUID/page 400, missing/foreign category/disabled route 404; GET only (mutation route denied). V52 adds merchant/category paged history index; no approval, price, KDV, stock, inventory reservations, provider, checkout, quote, PSP or fiscal response fields. Pages are live, not snapshots; never treat as retail category product feed. Java25/PostgreSQL16 signed JWT + JUnit + OpenAPI tests required, device/merchant/staging NOT RUN; mobile LEG-017 #81 and backend #178/#207 remain open.
+
 # Legacy API contract inventory (source-derived draft)
 
 ## POS-BE-061 (PROPOSED, default-off)
