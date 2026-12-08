@@ -627,6 +627,84 @@ paths:
         '403': { description: Merchant/store/role denied. }
         '404': { description: Feature disabled. }
         '409': { description: Category code already proposed. }
+  /api/v1/internal-category-proposals/{categoryId}/reviews:
+    get:
+      tags: [Catalog]
+      operationId: listUnverifiedCategoryOwnerReviewEvidenceV1
+      summary: Read historical OWNER category review recommendations, never taxonomy approval
+      description: |
+        Separate default-OFF review feature requires category proposals enabled.
+        Verified OWNER or MANAGER with MANAGE_CATALOG on exact merchant/store.
+        Reviews are not published categories or approved price/unit/tax/stock.
+        Bounded live history, Cache-Control no-store.
+      x-fac-feature-flag: fac.pos.catalog.internal-category-review-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: categoryId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 0, maximum: 1000, default: 0 } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: No-store unverified owner review evidence.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalCategoryReviewEvidencePage'
+        '400': { description: Invalid identifiers or pagination. }
+        '401': { description: Missing verified principal. }
+        '403': { description: Merchant/store/role denied. }
+        '404': { description: Proposal missing or feature OFF. }
+    post:
+      tags: [Catalog]
+      operationId: recordUnverifiedCategoryOwnerReviewEvidenceV1
+      summary: OWNER maker-checker review recommendation, never approved category
+      description: |
+        Separate default-OFF endpoint, requires authenticated active OWNER,
+        reviewer distinct from proposal author. Immutable append-only version
+        CAS and stable UUID request idempotency: exact replay 200, insert 201,
+        stale or conflicting request 409. No automatic retry or publication.
+        Only READY_FOR_FURTHER_VERIFICATION and NEEDS_REVISION; both are
+        REVIEW_ONLY_UNVERIFIED and have no financial/legal issuer authority.
+      x-fac-feature-flag: fac.pos.catalog.internal-category-review-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: categoryId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [merchantId, storeId, requestId, expectedVersion, decision]
+              properties:
+                merchantId: { type: string, format: uuid }
+                storeId: { type: string, format: uuid }
+                requestId: { type: string, format: uuid }
+                expectedVersion: { type: string, pattern: '^(0|[1-9][0-9]{0,11})$', description: Canonical decimal version below 1e12 }
+                decision: { type: string, enum: [READY_FOR_FURTHER_VERIFICATION, NEEDS_REVISION] }
+      responses:
+        '200':
+          description: Exact matching request replay, no new audit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalCategoryReviewSubmission'
+        '201':
+          description: New immutable unverified review evidence.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalCategoryReviewSubmission'
+        '400': { description: Invalid request or version. }
+        '401': { description: Missing verified principal. }
+        '403': { description: Denied role/store or maker-checker. }
+        '404': { description: Proposal unavailable or feature OFF. }
+        '409': { description: Idempotency or version CAS conflict. }
   /api/v1/internal-category-proposals/{categoryId}/products:
     get:
       tags: [Catalog]
@@ -1833,6 +1911,42 @@ components:
       bearerFormat: JWT
       description: identity-login 1.0.0 access token; token and session are validated server-side.
   schemas:
+    InternalCategoryReviewEvidence:
+      type: object
+      additionalProperties: false
+      required: [requestId, merchantId, storeId, categoryId, version, decision, status, recordedAt]
+      properties:
+        requestId: { type: string, format: uuid }
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        categoryId: { type: string, format: uuid }
+        version: { type: string, pattern: '^[1-9][0-9]{0,12}$', maxLength: 13 }
+        decision: { type: string, enum: [READY_FOR_FURTHER_VERIFICATION, NEEDS_REVISION] }
+        status: { type: string, enum: [REVIEW_ONLY_UNVERIFIED] }
+        recordedAt: { type: string, format: date-time }
+    InternalCategoryReviewSubmission:
+      type: object
+      additionalProperties: false
+      required: [review, replayed]
+      properties:
+        review: { $ref: '#/components/schemas/InternalCategoryReviewEvidence' }
+        replayed: { type: boolean }
+    InternalCategoryReviewEvidencePage:
+      type: object
+      additionalProperties: false
+      required: [merchantId, storeId, categoryId, categoryStatus, page, limit, hasNext, reviews]
+      properties:
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        categoryId: { type: string, format: uuid }
+        categoryStatus: { type: string, enum: [PROPOSED_UNVERIFIED] }
+        page: { type: integer, minimum: 0, maximum: 1000 }
+        limit: { type: integer, minimum: 1, maximum: 50 }
+        hasNext: { type: boolean }
+        reviews:
+          type: array
+          maxItems: 50
+          items: { $ref: '#/components/schemas/InternalCategoryReviewEvidence' }
     UnverifiedUnitConversionCandidate:
       type: object
       additionalProperties: false

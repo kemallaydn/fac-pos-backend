@@ -21,6 +21,9 @@ import com.fac.pos.catalog.entity.InternalCategoryProposal;
 import com.fac.pos.catalog.entity.InternalProductCategoryProposal;
 import com.fac.pos.catalog.repository.InternalCatalogProductRepository;
 import com.fac.pos.catalog.service.InternalProductCategoryProposalService;
+import com.fac.pos.catalog.service.InternalCategoryOwnerReviewService;
+import com.fac.pos.catalog.entity.InternalCategoryReviewEvent;
+import com.fac.pos.catalog.entity.InternalCategoryReviewEvent.Decision;
 import com.fac.pos.merchant.entity.Merchant;
 import com.fac.pos.merchant.repository.MerchantRepository;
 import com.fac.pos.store.entity.Store;
@@ -56,7 +59,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
     "identity.login.jwt.secret=integration-test-secret-longer-than-32-characters",
     "identity.login.web.enabled=false",
     "identity.login.security.filter-enabled=false",
-    "fac.pos.catalog.internal-category-proposal-enabled=true"
+    "fac.pos.catalog.internal-category-proposal-enabled=true",
+    "fac.pos.catalog.internal-category-review-enabled=true"
 })
 class InternalProductCategoryProposalIntegrationTest {
     @Container
@@ -70,6 +74,7 @@ class InternalProductCategoryProposalIntegrationTest {
     }
 
     @Autowired InternalProductCategoryProposalService categories;
+    @Autowired InternalCategoryOwnerReviewService reviews;
     @Autowired MerchantRepository merchants;
     @Autowired StoreRepository stores;
     @Autowired PosUserRepository users;
@@ -95,6 +100,16 @@ class InternalProductCategoryProposalIntegrationTest {
         memberships.saveAndFlush(new MerchantMembership(
             UUID.randomUUID(), merchant, actor, role, now));
         return new Scope(merchant, store, actor, identity);
+    }
+
+    private Scope additionalMember(Scope existing, MerchantRole role) {
+        Instant now = Instant.now();
+        UUID actor = UUID.randomUUID();
+        String identity = "category-owner-review-" + UUID.randomUUID();
+        users.saveAndFlush(new PosUser(actor, identity, role.name(), now));
+        memberships.saveAndFlush(new MerchantMembership(
+            UUID.randomUUID(), existing.merchant(), actor, role, now));
+        return new Scope(existing.merchant(), existing.store(), actor, identity);
     }
 
     private String bearer(Scope owner) {
@@ -379,6 +394,221 @@ class InternalProductCategoryProposalIntegrationTest {
                 .param("merchantId", owner.merchant().toString())
                 .param("storeId", owner.store().toString()))
             .andExpect(status().isForbidden());
+    }
+
+
+    @Test
+    void realJwtOwnerReviewUsesMakerCheckerCASReplayAndNoApproval() throws Exception {
+        var maker = scope(MerchantRole.MANAGER);
+        var owner = additionalMember(maker, MerchantRole.OWNER);
+        var otherOwner = additionalMember(maker, MerchantRole.OWNER);
+        var category = categories.proposeCategory(maker.identity(), maker.merchant(),
+            maker.store(), "FOOD", "Food");
+        var requestId = UUID.randomUUID();
+        String ownerBearer = bearer(owner);
+        String otherOwnerBearer = bearer(otherOwner);
+        String url = "/api/v1/internal-category-proposals/{categoryId}/reviews";
+        String body = """
+            {"merchantId":"%s","storeId":"%s","requestId":"%s",
+             "expectedVersion":"0","decision":"READY_FOR_FURTHER_VERIFICATION"}
+            """.formatted(maker.merchant(), maker.store(), requestId);
+
+        mvc.perform(post(url, category.id())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerBearer)
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .content(body))
+            .andExpect(status().isCreated())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.replayed").value(false))
+            .andExpect(jsonPath("$.review.requestId").value(requestId.toString()))
+            .andExpect(jsonPath("$.review.version").value("1"))
+            .andExpect(jsonPath("$.review.decision").value("READY_FOR_FURTHER_VERIFICATION"))
+            .andExpect(jsonPath("$.review.status").value("REVIEW_ONLY_UNVERIFIED"))
+            .andExpect(jsonPath("$.review.reviewedBy").doesNotExist())
+            .andExpect(jsonPath("$.review.approvedCategory").doesNotExist())
+            .andExpect(jsonPath("$.review.price").doesNotExist())
+            .andExpect(jsonPath("$.review.stock").doesNotExist());
+
+        // Identical replay must return 200 with no additional stored event/audit.
+        mvc.perform(post(url, category.id())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerBearer)
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .content(body))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.replayed").value(true));
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_category_review_events
+            WHERE merchant_id=? AND category_id=?
+            """, Integer.class, maker.merchant(), category.id()));
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_audit_events
+            WHERE merchant_id=? AND action='INTERNAL_CATEGORY_REVIEW_RECORDED'
+            """, Integer.class, maker.merchant()));
+
+        // Same version with another request ID must never overtake a review.
+        String stale = body.replace(requestId.toString(), UUID.randomUUID().toString());
+        mvc.perform(post(url, category.id())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherOwnerBearer)
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .content(stale))
+            .andExpect(status().isConflict());
+        // An idempotency key cannot change decision even by the same OWNER.
+        mvc.perform(post(url, category.id())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerBearer)
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .content(body.replace("READY_FOR_FURTHER_VERIFICATION", "NEEDS_REVISION")))
+            .andExpect(status().isConflict());
+
+        // Distinct OWNER may record a second version; no category publication.
+        String next = """
+            {"merchantId":"%s","storeId":"%s","requestId":"%s",
+             "expectedVersion":"1","decision":"NEEDS_REVISION"}
+            """.formatted(maker.merchant(), maker.store(), UUID.randomUUID());
+        mvc.perform(post(url, category.id())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherOwnerBearer)
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .content(next))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.review.version").value("2"))
+            .andExpect(jsonPath("$.review.decision").value("NEEDS_REVISION"));
+        mvc.perform(get(url, category.id())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerBearer)
+                .param("merchantId", maker.merchant().toString())
+                .param("storeId", maker.store().toString())
+                .param("page", "0").param("limit", "1"))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.categoryStatus").value("PROPOSED_UNVERIFIED"))
+            .andExpect(jsonPath("$.hasNext").value(true))
+            .andExpect(jsonPath("$.reviews.length()").value(1))
+            .andExpect(jsonPath("$.reviews[0].version").value("2"))
+            .andExpect(jsonPath("$.reviews[0].status").value("REVIEW_ONLY_UNVERIFIED"));
+        assertEquals(2, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_audit_events
+            WHERE merchant_id=? AND action='INTERNAL_CATEGORY_REVIEW_RECORDED'
+            """, Integer.class, maker.merchant()));
+    }
+
+    @Test
+    void jwtScopeAndMakerCheckerDenialsNeverCreateReviewOrRevealTenant() throws Exception {
+        var maker = scope(MerchantRole.OWNER);
+        var other = additionalMember(maker, MerchantRole.OWNER);
+        var manager = additionalMember(maker, MerchantRole.MANAGER);
+        var foreign = scope(MerchantRole.OWNER);
+        var category = categories.proposeCategory(maker.identity(), maker.merchant(),
+            maker.store(), "DRINKS", "Drinks");
+        UUID request = UUID.randomUUID();
+        String payload = """
+            {"merchantId":"%s","storeId":"%s","requestId":"%s",
+             "expectedVersion":"0","decision":"NEEDS_REVISION"}
+            """.formatted(maker.merchant(), maker.store(), request);
+        String url = "/api/v1/internal-category-proposals/{categoryId}/reviews";
+        mvc.perform(post(url, category.id())
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(post(url, category.id())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer(manager))
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isForbidden());
+        // Even an active OWNER cannot review their own proposal.
+        mvc.perform(post(url, category.id())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer(maker))
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isForbidden());
+        mvc.perform(post(url, category.id())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer(foreign))
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isForbidden());
+        String goodOwnerToken = bearer(other);
+        mvc.perform(post(url, category.id())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + goodOwnerToken)
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .content(payload.replace(maker.store().toString(), UUID.randomUUID().toString())))
+            .andExpect(status().isForbidden());
+        mvc.perform(post(url, UUID.randomUUID())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + goodOwnerToken)
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isNotFound());
+        mvc.perform(get(url, category.id())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer(manager))
+                .param("merchantId", maker.merchant().toString())
+                .param("storeId", maker.store().toString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.reviews.length()").value(0));
+        mvc.perform(get(url, category.id())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + goodOwnerToken)
+                .param("merchantId", maker.merchant().toString())
+                .param("storeId", maker.store().toString())
+                .param("limit", "51"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post(url, category.id())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + goodOwnerToken)
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .content(payload.replace("NEEDS_REVISION", "APPROVED")))
+            .andExpect(status().isBadRequest());
+        assertEquals(0, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_category_review_events
+            WHERE merchant_id=?
+            """, Integer.class, maker.merchant()));
+    }
+
+    @Test
+    void v53RejectsDirectSqlForgeriesAndAllHistoricalEvidenceMutations() {
+        var maker = scope(MerchantRole.MANAGER);
+        var reviewer = additionalMember(maker, MerchantRole.OWNER);
+        var category = categories.proposeCategory(maker.identity(), maker.merchant(),
+            maker.store(), "DAIRY", "Dairy");
+        var productId = product(maker);
+        categories.proposeProductCategory(maker.identity(), maker.merchant(),
+            maker.store(), productId, category.id());
+        UUID request = UUID.randomUUID();
+        var review = reviews.submit(reviewer.identity(), maker.merchant(), maker.store(),
+            category.id(), request, 0L, Decision.READY_FOR_FURTHER_VERIFICATION);
+        assertEquals("1", review.review().version());
+
+        String insert = """
+            INSERT INTO pos_internal_category_review_events
+              (request_id, merchant_id, store_id, category_id, reviewer_id,
+               review_version, decision, recorded_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, now())
+            """;
+        // Direct SQL cannot bypass owner-only, maker-checker or monotone versions.
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(insert,
+            UUID.randomUUID(), maker.merchant(), maker.store(), category.id(),
+            maker.actor(), 2L, "NEEDS_REVISION"));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(insert,
+            UUID.randomUUID(), maker.merchant(), maker.store(), category.id(),
+            reviewer.actor(), 3L, "NEEDS_REVISION"));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(insert,
+            UUID.randomUUID(), maker.merchant(), maker.store(), category.id(),
+            reviewer.actor(), 2L, "APPROVED"));
+
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(
+            "UPDATE pos_internal_category_proposals SET display_name='tampered' WHERE id=?",
+            category.id()));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(
+            "DELETE FROM pos_internal_category_proposals WHERE id=?", category.id()));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(
+            "UPDATE pos_internal_product_category_proposals SET category_id=? WHERE merchant_id=?",
+            UUID.randomUUID(), maker.merchant()));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(
+            "DELETE FROM pos_internal_product_category_proposals WHERE merchant_id=?",
+            maker.merchant()));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(
+            "UPDATE pos_internal_category_review_events SET decision='NEEDS_REVISION' WHERE request_id=?",
+            request));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(
+            "DELETE FROM pos_internal_category_review_events WHERE request_id=?", request));
+        assertThrows(org.springframework.dao.DataAccessException.class, () ->
+            jdbc.execute("TRUNCATE TABLE pos_internal_category_review_events"));
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_category_review_events
+            WHERE merchant_id=? AND category_id=?
+            """, Integer.class, maker.merchant(), category.id()));
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_audit_events
+            WHERE merchant_id=? AND action='INTERNAL_CATEGORY_REVIEW_RECORDED'
+            """, Integer.class, maker.merchant()));
     }
 
 }

@@ -54,6 +54,8 @@ fac:
       internal-unit-conversion-proposal-enabled: ${FAC_POS_INTERNAL_UNIT_CONVERSION_PROPOSAL_ENABLED:false}
       # Default OFF: unverified merchant categories never control live catalog routing.
       internal-category-proposal-enabled: ${FAC_POS_INTERNAL_CATEGORY_PROPOSAL_ENABLED:false}
+      # An independent OWNER review recommendation is only unverified evidence.
+      internal-category-review-enabled: ${FAC_POS_INTERNAL_CATEGORY_REVIEW_ENABLED:false}
     pricing:
       # Administrative, store-scoped unapproved DRAFT amounts only. No HTTP, quote or payment.
       internal-draft-enabled: ${FAC_POS_INTERNAL_PRICE_DRAFT_ENABLED:false}

@@ -1,0 +1,159 @@
+package com.fac.pos.catalog.service;
+
+import com.fac.pos.audit.service.PosAuditService;
+import com.fac.pos.authorization.entity.MerchantRole;
+import com.fac.pos.authorization.service.PosAuthorizationService;
+import com.fac.pos.authorization.service.PosPermission;
+import com.fac.pos.catalog.entity.InternalCategoryProposal;
+import com.fac.pos.catalog.entity.InternalCategoryReviewEvent;
+import com.fac.pos.catalog.entity.InternalCategoryReviewEvent.Decision;
+import com.fac.pos.catalog.repository.InternalCategoryProposalRepository;
+import com.fac.pos.catalog.repository.InternalCategoryReviewEventRepository;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.NoSuchElementException;
+import java.util.UUID;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Only independent OWNER category review EVIDENCE; no approval or publication.
+ * Business/issuer/price/unit/tax/stock/checkout gates remain separately blocked.
+ */
+@Service
+@ConditionalOnProperty(prefix = "fac.pos.catalog",
+    name = {"internal-category-proposal-enabled", "internal-category-review-enabled"},
+    havingValue = "true")
+public class InternalCategoryOwnerReviewService {
+    private static final String STATUS = "REVIEW_ONLY_UNVERIFIED";
+    private final PosAuthorizationService authorization;
+    private final InternalCategoryProposalRepository categories;
+    private final InternalCategoryReviewEventRepository events;
+    private final PosAuditService audit;
+    private final Clock clock;
+
+    public InternalCategoryOwnerReviewService(PosAuthorizationService authorization,
+            InternalCategoryProposalRepository categories,
+            InternalCategoryReviewEventRepository events, PosAuditService audit) {
+        this.authorization = authorization;
+        this.categories = categories;
+        this.events = events;
+        this.audit = audit;
+        this.clock = Clock.systemUTC();
+    }
+
+    /**
+     * The caller supplies a stable UUID idempotency key and previous version.
+     * Replaying the identical request returns the recorded receipt but creates
+     * no second event or audit. A conflicting request/version is HTTP 409.
+     */
+    @Transactional
+    public Submission submit(String verifiedActor, UUID merchantId, UUID storeId,
+            UUID categoryId, UUID requestId, long expectedVersion, Decision decision) {
+        validateIdentity(merchantId, storeId, categoryId);
+        if (requestId == null || decision == null || expectedVersion < 0
+                || expectedVersion >= 1_000_000_000_000L) {
+            throw new IllegalArgumentException("Invalid unverified category review");
+        }
+        var actor = authorization.requireStorePermission(
+            verifiedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
+        if (actor.role() != MerchantRole.OWNER) {
+            throw new AccessDeniedException("Category review requires OWNER");
+        }
+        var category = category(merchantId, categoryId);
+        if (actor.userId().equals(category.getProposedBy())) {
+            throw new AccessDeniedException("Independent category review required");
+        }
+
+        var replay = events.findByRequestIdAndMerchantId(requestId, merchantId);
+        if (replay.isPresent()) {
+            var previous = replay.orElseThrow();
+            if (!previous.getStoreId().equals(storeId)
+                    || !previous.getCategoryId().equals(categoryId)
+                    || !previous.getReviewerId().equals(actor.userId())
+                    || previous.getVersion() != expectedVersion + 1
+                    || previous.getDecision() != decision) {
+                throw new ReviewConflictException();
+            }
+            return new Submission(receipt(previous, merchantId, categoryId), true);
+        }
+        long current = events.findTopByMerchantIdAndCategoryIdOrderByVersionDesc(
+            merchantId, categoryId).map(InternalCategoryReviewEvent::getVersion).orElse(0L);
+        if (current != expectedVersion) {
+            throw new ReviewConflictException();
+        }
+        var recorded = events.saveAndFlush(new InternalCategoryReviewEvent(
+            requestId, merchantId, storeId, categoryId, actor.userId(),
+            expectedVersion + 1, decision, clock.instant()));
+        audit.record(merchantId, storeId, null, actor.userId(),
+            "INTERNAL_CATEGORY_REVIEW_RECORDED", requestId, null);
+        return new Submission(receipt(recorded, merchantId, categoryId), false);
+    }
+
+    /** History is internal-only. A MANAGER can read, but cannot record a review. */
+    @Transactional(readOnly = true)
+    public ReviewPage list(String verifiedActor, UUID merchantId, UUID storeId,
+            UUID categoryId, int page, int limit) {
+        validateIdentity(merchantId, storeId, categoryId);
+        if (page < 0 || page > 1000 || limit < 1 || limit > 50) {
+            throw new IllegalArgumentException("Invalid category review page");
+        }
+        authorization.requireStorePermission(
+            verifiedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
+        category(merchantId, categoryId);
+        var slice = events.findByMerchantIdAndCategoryId(merchantId, categoryId,
+            PageRequest.of(page, limit, Sort.by(Sort.Direction.DESC, "version")));
+        List<ReviewReceipt> reviews = slice.getContent().stream()
+            .map(entry -> receipt(entry, merchantId, categoryId)).toList();
+        return new ReviewPage(merchantId, storeId, categoryId,
+            InternalCategoryProposal.Status.PROPOSED_UNVERIFIED,
+            page, limit, slice.hasNext(), List.copyOf(reviews));
+    }
+
+    private InternalCategoryProposal category(UUID merchantId, UUID categoryId) {
+        var value = categories.findByIdAndMerchantIdAndStatus(
+            categoryId, merchantId, InternalCategoryProposal.Status.PROPOSED_UNVERIFIED)
+            .orElseThrow(() -> new NoSuchElementException("Category proposal unavailable"));
+        if (!merchantId.equals(value.getMerchantId())
+                || value.getStatus() != InternalCategoryProposal.Status.PROPOSED_UNVERIFIED) {
+            throw new IllegalStateException("Corrupt unverified category proposal");
+        }
+        return value;
+    }
+
+    private static void validateIdentity(UUID merchantId, UUID storeId, UUID categoryId) {
+        if (merchantId == null || storeId == null || categoryId == null) {
+            throw new IllegalArgumentException("Invalid category review scope");
+        }
+    }
+
+    private static ReviewReceipt receipt(InternalCategoryReviewEvent value,
+            UUID merchantId, UUID categoryId) {
+        if (!merchantId.equals(value.getMerchantId())
+                || !categoryId.equals(value.getCategoryId())
+                || value.getVersion() < 1 || value.getVersion() > 1_000_000_000_000L) {
+            throw new IllegalStateException("Inconsistent category review evidence");
+        }
+        return new ReviewReceipt(value.getRequestId(), value.getMerchantId(),
+            value.getStoreId(), value.getCategoryId(), Long.toString(value.getVersion()),
+            value.getDecision(), STATUS, value.getRecordedAt());
+    }
+
+    public record ReviewReceipt(UUID requestId, UUID merchantId, UUID storeId,
+        UUID categoryId, String version, Decision decision,
+        String status, Instant recordedAt) {}
+    public record Submission(ReviewReceipt review, boolean replayed) {}
+    public record ReviewPage(UUID merchantId, UUID storeId, UUID categoryId,
+        InternalCategoryProposal.Status categoryStatus, int page, int limit,
+        boolean hasNext, List<ReviewReceipt> reviews) {}
+    public static class ReviewConflictException extends RuntimeException {
+        public ReviewConflictException() {
+            super("Category review version or request conflict");
+        }
+    }
+}

@@ -108,7 +108,7 @@ class ProductionMigrationBoundaryIntegrationTest {
         // V35 review decisions, V36 catalog, V37 unapproved price DRAFTs
         // and V38 unapproved review proposals. Only migrator applies schema.
         // The separate migrator applies all versions, never app credentials.
-        assertEquals(52, jdbc.queryForObject("""
+        assertEquals(53, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
             """, Integer.class));
@@ -170,6 +170,39 @@ class ProductionMigrationBoundaryIntegrationTest {
         assertEquals(Boolean.FALSE, jdbc.queryForObject(
             "SELECT has_table_privilege('pos_internal_product_category_proposals', 'INSERT')",
             Boolean.class));
+        // V53 records independent owner review recommendations only.
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM information_schema.tables
+            WHERE table_schema=current_schema()
+              AND table_name='pos_internal_category_review_events'
+            """, Integer.class));
+        assertEquals(Boolean.FALSE, environment.getProperty(
+            "fac.pos.catalog.internal-category-review-enabled", Boolean.class));
+        assertTrue(context.getBeansOfType(
+            com.fac.pos.catalog.service.InternalCategoryOwnerReviewService.class).isEmpty());
+        assertTrue(context.getBeansOfType(
+            com.fac.pos.catalog.controller.InternalCategoryOwnerReviewController.class).isEmpty());
+        assertEquals(Boolean.FALSE, jdbc.queryForObject(
+            "SELECT has_table_privilege('pos_internal_category_review_events', 'INSERT')",
+            Boolean.class));
+        assertEquals(Boolean.FALSE, jdbc.queryForObject(
+            "SELECT has_table_privilege('pos_internal_category_review_events', 'UPDATE')",
+            Boolean.class));
+        assertEquals(Boolean.FALSE, jdbc.queryForObject(
+            "SELECT has_table_privilege('pos_internal_category_review_events', 'DELETE')",
+            Boolean.class));
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pg_indexes
+            WHERE schemaname=current_schema()
+              AND tablename='pos_internal_category_review_events'
+              AND indexname='idx_internal_category_review_history'
+            """, Integer.class));
+        assertEquals(3, jdbc.queryForObject("""
+            SELECT count(*) FROM pg_trigger
+            WHERE tgrelid='pos_internal_category_review_events'::regclass
+              AND NOT tgisinternal
+            """, Integer.class));
+
         // V49 candidates are never admitted to production policy routing.
         assertEquals(1, jdbc.queryForObject("""
             SELECT count(*) FROM information_schema.tables
