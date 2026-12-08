@@ -108,7 +108,7 @@ class ProductionMigrationBoundaryIntegrationTest {
         // V35 review decisions, V36 catalog, V37 unapproved price DRAFTs
         // and V38 unapproved review proposals. Only migrator applies schema.
         // The separate migrator applies all versions, never app credentials.
-        assertEquals(51, jdbc.queryForObject("""
+        assertEquals(52, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
             """, Integer.class));
@@ -320,6 +320,12 @@ class ProductionMigrationBoundaryIntegrationTest {
         assertEquals(Boolean.FALSE, jdbc.queryForObject(
             "SELECT has_table_privilege('pos_internal_price_drafts', 'INSERT')",
             Boolean.class));
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pg_indexes
+            WHERE schemaname = current_schema()
+              AND tablename = 'pos_internal_product_category_proposals'
+              AND indexname = 'idx_internal_category_product_history'
+            """, Integer.class));
         assertEquals(1, jdbc.queryForObject("""
             SELECT count(*) FROM pg_indexes
             WHERE schemaname = current_schema()
