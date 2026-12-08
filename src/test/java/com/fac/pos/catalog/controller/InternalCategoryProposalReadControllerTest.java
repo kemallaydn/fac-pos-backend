@@ -10,8 +10,11 @@ import com.fac.pos.catalog.service.InternalProductCategoryProposalService.Assign
 import com.fac.pos.catalog.service.InternalProductCategoryProposalService.AssignmentReceipt;
 import com.fac.pos.catalog.service.InternalProductCategoryProposalService.CategoryPage;
 import com.fac.pos.catalog.service.InternalProductCategoryProposalService.CategoryReceipt;
+import com.fac.pos.catalog.service.InternalProductCategoryProposalService.CategoryProductEntry;
+import com.fac.pos.catalog.service.InternalProductCategoryProposalService.CategoryProductPage;
 import com.fac.pos.identity.adapter.CurrentPosIdentity;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
@@ -78,6 +81,9 @@ class InternalCategoryProposalReadControllerTest {
             assertThrows(ResponseStatusException.class,
                 () -> controller.listAssignments(authentication, merchant, store,
                     product, value[0], value[1]));
+            assertThrows(ResponseStatusException.class,
+                () -> controller.listProposedCategoryProducts(authentication,
+                    merchant, store, category, value[0], value[1]));
         }
         verifyNoInteractions(identity, service);
     }
@@ -96,4 +102,60 @@ class InternalCategoryProposalReadControllerTest {
         assertThrows(AccessDeniedException.class,
             () -> controller.listCategories(authentication, merchant, store, 0, 20));
     }
+
+    @Test
+    void privilegedReverseCategoryReadReturnsNoStoreAndOnlyUnverifiedIdentity() {
+        when(identity.requireIdentityId(authentication)).thenReturn("manager");
+        var productEntry = new CategoryProductEntry(UUID.randomUUID(), store,
+            product, "SKU-01", "Water",
+            InternalProductCategoryProposal.Status.PROPOSED_UNVERIFIED);
+        when(service.listProposedCategoryProducts(
+            "manager", merchant, store, category, 0, 20))
+            .thenReturn(new CategoryProductPage(merchant, store, category,
+                InternalCategoryProposal.Status.PROPOSED_UNVERIFIED, 0, 20,
+                false, List.of(productEntry)));
+
+        var response = controller.listProposedCategoryProducts(authentication,
+            merchant, store, category, 0, 20);
+        assertEquals(200, response.getStatusCode().value());
+        assertEquals("no-store", response.getHeaders().getCacheControl());
+        assertEquals(category, response.getBody().categoryId());
+        assertEquals(InternalCategoryProposal.Status.PROPOSED_UNVERIFIED,
+            response.getBody().status());
+        assertEquals("Water", response.getBody().products().getFirst().description());
+        verify(service).listProposedCategoryProducts(
+            "manager", merchant, store, category, 0, 20);
+    }
+
+    @Test
+    void unknownCategoryReturnsSanitized404AndNoSuccessfulPage() {
+        when(identity.requireIdentityId(authentication)).thenReturn("owner");
+        when(service.listProposedCategoryProducts(
+            "owner", merchant, store, category, 0, 20))
+            .thenThrow(new NoSuchElementException("private database detail"));
+        var error = assertThrows(ResponseStatusException.class,
+            () -> controller.listProposedCategoryProducts(authentication,
+                merchant, store, category, 0, 20));
+        assertEquals(404, error.getStatusCode().value());
+        assertFalse(error.getReason().contains("private database detail"));
+    }
+
+    @Test
+    void anonymousOrDeniedReverseCategoryReadNeverReturnsIdentityDetails() {
+        when(identity.requireIdentityId(authentication))
+            .thenThrow(new AuthenticationCredentialsNotFoundException("anonymous"));
+        assertThrows(AuthenticationCredentialsNotFoundException.class, () ->
+            controller.listProposedCategoryProducts(authentication,
+                merchant, store, category, 0, 20));
+        verifyNoInteractions(service);
+        reset(identity);
+        when(identity.requireIdentityId(authentication)).thenReturn("cashier");
+        when(service.listProposedCategoryProducts(
+            "cashier", merchant, store, category, 0, 20))
+            .thenThrow(new AccessDeniedException("denied"));
+        assertThrows(AccessDeniedException.class, () ->
+            controller.listProposedCategoryProducts(authentication,
+                merchant, store, category, 0, 20));
+    }
+
 }
