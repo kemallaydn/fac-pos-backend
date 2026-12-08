@@ -14,6 +14,8 @@ import java.util.UUID;
  * Does not provide atomic database writes, ownership or payment authority.
  */
 public final class StockMovementReplay {
+    public static final int MAX_EVENTS = 1_000;
+
     private StockMovementReplay() {}
 
     /** Expected version is the state version BEFORE this hypothetical event. */
@@ -46,6 +48,9 @@ public final class StockMovementReplay {
     public static Result evaluate(State initial, long initialVersion, List<Event> events) {
         Objects.requireNonNull(initial);
         Objects.requireNonNull(events);
+        if (events.size() > MAX_EVENTS) {
+            throw new IllegalArgumentException("Too many candidate stock events");
+        }
         if (initialVersion < 0 || initialVersion == Long.MAX_VALUE) {
             throw new IllegalArgumentException("Invalid initial candidate version");
         }
