@@ -206,4 +206,82 @@ class InternalProductCategoryProposalIntegrationTest {
             WHERE merchant_id=?
             """, Integer.class, owner.merchant()));
     }
+
+    @Test
+    void categoryReverseReadIsMerchantScopedPagedAndSkipsInactiveBeforePagination() {
+        var owner = scope(MerchantRole.OWNER);
+        var foreign = scope(MerchantRole.OWNER);
+        var cashier = scope(MerchantRole.CASHIER);
+        UUID p1 = product(owner), p2 = product(owner), p3 = product(owner);
+        var category = categories.proposeCategory(owner.identity(), owner.merchant(),
+            owner.store(), "FOOD", "Foods");
+        var other = categories.proposeCategory(owner.identity(), owner.merchant(),
+            owner.store(), "DRINKS", "Drinks");
+        categories.proposeProductCategory(owner.identity(), owner.merchant(),
+            owner.store(), p1, category.id());
+        categories.proposeProductCategory(owner.identity(), owner.merchant(),
+            owner.store(), p2, category.id());
+        categories.proposeProductCategory(owner.identity(), owner.merchant(),
+            owner.store(), p3, category.id());
+        categories.proposeProductCategory(owner.identity(), owner.merchant(),
+            owner.store(), p1, other.id());
+
+        var inactive = products.findByIdAndMerchantIdAndActiveTrue(p2, owner.merchant())
+            .orElseThrow();
+        inactive.disable(Instant.now());
+        products.saveAndFlush(inactive);
+
+        var first = categories.listProposedCategoryProducts(owner.identity(),
+            owner.merchant(), owner.store(), category.id(), 0, 1);
+        var next = categories.listProposedCategoryProducts(owner.identity(),
+            owner.merchant(), owner.store(), category.id(), 1, 1);
+        assertEquals(InternalCategoryProposal.Status.PROPOSED_UNVERIFIED, first.status());
+        assertEquals(1, first.products().size());
+        assertEquals(1, next.products().size());
+        assertTrue(first.hasNext());
+        assertFalse(next.hasNext());
+        var visible = java.util.Set.of(first.products().getFirst().productId(),
+            next.products().getFirst().productId());
+        assertEquals(java.util.Set.of(p1, p3), visible,
+            "Disabled p2 must not shift a paged active result away");
+        for (var row : java.util.List.of(first.products().getFirst(),
+                next.products().getFirst())) {
+            assertEquals(InternalProductCategoryProposal.Status.PROPOSED_UNVERIFIED,
+                row.status());
+            assertNotNull(row.sku());
+            assertNotNull(row.description());
+        }
+
+        UUID siblingStore = UUID.randomUUID();
+        stores.saveAndFlush(new Store(siblingStore, owner.merchant(),
+            "STORE-C", "Sibling", Instant.now()));
+        var sibling = categories.listProposedCategoryProducts(owner.identity(),
+            owner.merchant(), siblingStore, category.id(), 0, 20);
+        assertEquals(owner.merchant(), sibling.merchantId());
+        assertEquals(siblingStore, sibling.storeId());
+        assertEquals(2, sibling.products().size());
+
+        var otherCategory = categories.listProposedCategoryProducts(owner.identity(),
+            owner.merchant(), owner.store(), other.id(), 0, 20);
+        assertEquals(1, otherCategory.products().size());
+        assertEquals(p1, otherCategory.products().getFirst().productId());
+        assertThrows(java.util.NoSuchElementException.class, () ->
+            categories.listProposedCategoryProducts(foreign.identity(),
+                foreign.merchant(), foreign.store(), category.id(), 0, 20));
+        assertThrows(AccessDeniedException.class, () ->
+            categories.listProposedCategoryProducts(cashier.identity(),
+                cashier.merchant(), cashier.store(), category.id(), 0, 20));
+
+        assertEquals(4, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_product_category_proposals
+            WHERE merchant_id=?
+            """, Integer.class, owner.merchant()));
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pg_indexes
+            WHERE schemaname = current_schema()
+              AND tablename = 'pos_internal_product_category_proposals'
+              AND indexname = 'idx_internal_category_product_history'
+            """, Integer.class));
+    }
+
 }
