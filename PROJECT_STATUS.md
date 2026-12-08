@@ -1,3 +1,9 @@
+## 2026-12-08 | POS-ARCH-003 B1.31 | V54 stock candidate evidence schema (SOURCE ONLY)
+
+- New V54 `pos_internal_stock_candidate_events`: hypothetical, immutable `SIMULATION_ONLY_UNVERIFIED` merchant/store/product/proposed-unit event identity with UUID/unique scoped version, integer bounds, FK guards, UPDATE/DELETE/TRUNCATE denial. NO live stock or reservation authority, API/service/entity/writer, and no app role grants.
+- PostgreSQL Testcontainers integration negative tests exercise cross-scope FK, quantity/version/UUID duplicates, rejected event kind and immutable history. Production-role migration test requires V54 and forbids runtime writes. Document: [B1.31](docs/POS_ARCH_003_B131_STOCK_CANDIDATE_EVENT_EVIDENCE.md).
+- PR exact-head Java25/PostgreSQL16 pending; local Maven/device/staging NOT RUN. Backend #178, mobile #327, issuer/unit #207 stay OPEN. No feature flag enabled.
+
 ## 2026-12-08 | POS-ARCH-003 B1.30 | in-memory event stream proof (SOURCE ONLY)
 
 - Pure `StockMovementReplay` applies hypothetical B1.29 stock movements with exact merchant/store/product/unit scope, unique request UUID, contiguous expected state versions and all-or-nothing result. No duplicate UUID may be applied twice. No persistence, database lock, authorization, price, sellable stock or checkout rights.
