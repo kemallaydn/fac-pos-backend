@@ -108,7 +108,7 @@ class ProductionMigrationBoundaryIntegrationTest {
         // V35 review decisions, V36 catalog, V37 unapproved price DRAFTs
         // and V38 unapproved review proposals. Only migrator applies schema.
         // The separate migrator applies all versions, never app credentials.
-        assertEquals(54, jdbc.queryForObject("""
+        assertEquals(55, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
             """, Integer.class));
@@ -164,7 +164,7 @@ class ProductionMigrationBoundaryIntegrationTest {
         assertEquals(Boolean.FALSE, jdbc.queryForObject(
             "SELECT has_table_privilege('pos_internal_stock_candidate_events', 'DELETE')",
             Boolean.class));
-        assertEquals(2, jdbc.queryForObject("""
+        assertEquals(3, jdbc.queryForObject("""
             SELECT count(*) FROM pg_trigger
             WHERE tgrelid='pos_internal_stock_candidate_events'::regclass
               AND NOT tgisinternal
@@ -173,6 +173,13 @@ class ProductionMigrationBoundaryIntegrationTest {
             SELECT count(*) FROM pg_indexes
             WHERE tablename='pos_internal_stock_candidate_events'
               AND indexname='idx_stock_candidate_scoped_history'
+            """, Integer.class));
+        // V55 protects candidate-only evidence version continuity.
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pg_trigger
+            WHERE tgrelid='pos_internal_stock_candidate_events'::regclass
+              AND tgname='trg_stock_candidate_version_insert'
+              AND NOT tgisinternal
             """, Integer.class));
         // V48 is category proposal history only; production remains fail-closed.
         assertEquals(1, jdbc.queryForObject("""

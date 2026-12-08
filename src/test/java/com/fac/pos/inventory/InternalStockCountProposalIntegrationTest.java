@@ -502,4 +502,53 @@ class InternalStockCountProposalIntegrationTest {
             """, Integer.class, requestId));
     }
 
+    @Test
+    void v55CandidateEvidenceRequiresContiguousRevisionsPerExactStoreProductAndUnit() {
+        var owner = scope(MerchantRole.OWNER);
+        UUID productId = product(owner), unitId = unit(owner);
+        UUID siblingStore = UUID.randomUUID();
+        stores.saveAndFlush(new Store(siblingStore, owner.merchant(),
+            "CANDIDATE-SIBLING", "Candidate Sibling", Instant.now()));
+
+        String insert = """
+            INSERT INTO pos_internal_stock_candidate_events
+              (request_id, merchant_id, store_id, product_id, unit_proposal_id,
+               candidate_version, kind, quantity_atoms, status, recorded_at)
+            VALUES (?, ?, ?, ?, ?, ?, 'RECEIVE', 1,
+                    'SIMULATION_ONLY_UNVERIFIED', now())
+            """;
+
+        // A fresh scope must begin at 1; no invented opening revision.
+        assertThrows(DataIntegrityViolationException.class, () ->
+            jdbc.update(insert, UUID.randomUUID(), owner.merchant(), owner.store(),
+                productId, unitId, 2L));
+        jdbc.update(insert, UUID.randomUUID(), owner.merchant(), owner.store(),
+            productId, unitId, 1L);
+        assertThrows(DataIntegrityViolationException.class, () ->
+            jdbc.update(insert, UUID.randomUUID(), owner.merchant(), owner.store(),
+                productId, unitId, 3L));
+        jdbc.update(insert, UUID.randomUUID(), owner.merchant(), owner.store(),
+            productId, unitId, 2L);
+
+        // Sibling store has an independent sequence on the same product/unit.
+        jdbc.update(insert, UUID.randomUUID(), owner.merchant(), siblingStore,
+            productId, unitId, 1L);
+        assertThrows(DataIntegrityViolationException.class, () ->
+            jdbc.update(insert, UUID.randomUUID(), owner.merchant(), siblingStore,
+                productId, unitId, 3L));
+
+        assertEquals(2, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_stock_candidate_events
+            WHERE merchant_id=? AND store_id=? AND product_id=? AND unit_proposal_id=?
+            """, Integer.class, owner.merchant(), owner.store(), productId, unitId));
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_stock_candidate_events
+            WHERE merchant_id=? AND store_id=? AND product_id=? AND unit_proposal_id=?
+            """, Integer.class, owner.merchant(), siblingStore, productId, unitId));
+        assertEquals(0, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_stock_count_proposals
+            WHERE merchant_id=? AND store_id=?
+            """, Integer.class, owner.merchant(), owner.store()));
+    }
+
 }
