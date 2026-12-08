@@ -2,6 +2,7 @@ package com.fac.pos.catalog.repository;
 
 import com.fac.pos.catalog.entity.InternalCatalogProduct;
 import java.util.Optional;
+import java.util.List;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.Query;
@@ -18,6 +19,10 @@ public interface InternalCatalogProductRepository
     /** Page only currently active products; sort supplied by the trusted service. */
     Slice<InternalCatalogProduct> findByMerchantIdAndActiveTrue(
         UUID merchantId, Pageable pageable);
+
+    /** One bounded, tenant-scoped identity read for a category proposal page. */
+    List<InternalCatalogProduct> findByMerchantIdAndIdInAndActiveTrue(
+        UUID merchantId, List<UUID> productIds);
 
     /** Literal substring SKU/description and exact barcode alias, strictly tenant scoped. */
     @Query("""

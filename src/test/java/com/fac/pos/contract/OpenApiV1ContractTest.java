@@ -88,6 +88,7 @@ class OpenApiV1ContractTest {
             "/api/v1/internal-catalog/products",
             "/api/v1/internal-category-proposals",
             "/api/v1/internal-category-proposals/products/{productId}",
+            "/api/v1/internal-category-proposals/{categoryId}/products",
             "/api/v1/internal-stock-count-proposals",
             "/api/v1/internal-stock-count-proposals/{id}",
             "/api/v1/internal-stock-count-proposals/compare",
@@ -272,6 +273,27 @@ class OpenApiV1ContractTest {
                 .get("content")).get("application/json")).get("schema"))
                 .get("additionalProperties"));
         }
+        var categoryProductPath = "/api/v1/internal-category-proposals/{categoryId}/products";
+        assertEquals(Set.of("get"), map(paths.get(categoryProductPath)).keySet());
+        var categoryProducts = map(map(paths.get(categoryProductPath)).get("get"));
+        assertEquals("fac.pos.catalog.internal-category-proposal-enabled",
+            categoryProducts.get("x-fac-feature-flag"));
+        assertEquals(5, ((java.util.List<?>) categoryProducts.get("parameters")).size());
+        var categoryProductResponse = map(map(map(map(
+            categoryProducts.get("responses")).get("200")).get("content"))
+            .get("application/json"));
+        var categoryProductProperties = map(map(categoryProductResponse.get("schema"))
+            .get("properties"));
+        assertEquals(Set.of("merchantId", "storeId", "categoryId", "status",
+            "page", "limit", "hasNext", "products"), categoryProductProperties.keySet());
+        var categoryProductEntries = map(categoryProductProperties.get("products"));
+        var categoryProductFields = map(map(categoryProductEntries.get("items"))
+            .get("properties"));
+        assertEquals(Set.of("proposalId", "originStoreId", "productId",
+            "sku", "description", "status"), categoryProductFields.keySet());
+        assertFalse(categoryProductFields.containsKey("unitPriceMinor"));
+        assertFalse(categoryProductFields.containsKey("stockBalance"));
+        assertFalse(categoryProductFields.containsKey("approvedCategory"));
         assertEquals(Set.of("get", "post"), map(paths.get("/api/v1/internal-catalog/products")).keySet());
         var listing = map(map(paths.get("/api/v1/internal-catalog/products")).get("get"));
         assertEquals("fac.pos.catalog.internal-master-enabled",
@@ -431,6 +453,12 @@ class OpenApiV1ContractTest {
         assertNotNull(categoryProposalRoot);
         assertNotNull(categoryProposalList);
         assertNotNull(categoryProposalAssignments);
+        GetMapping categoryProposalProducts = InternalCategoryProposalReadController.class
+            .getMethod("listProposedCategoryProducts", Authentication.class, UUID.class,
+                UUID.class, UUID.class, int.class, int.class)
+            .getAnnotation(GetMapping.class);
+        assertNotNull(categoryProposalProducts);
+        assertEquals("/{categoryId}/products", categoryProposalProducts.value()[0]);
         RequestMapping categoryWriteRoot = InternalCategoryProposalWriteController.class
             .getAnnotation(RequestMapping.class);
         PostMapping categoryCreate = InternalCategoryProposalWriteController.class.getMethod(
@@ -668,6 +696,7 @@ class OpenApiV1ContractTest {
             adminCatalogRoot.value()[0],
             categoryProposalRoot.value()[0],
             categoryProposalRoot.value()[0] + categoryProposalAssignments.value()[0],
+            categoryProposalRoot.value()[0] + categoryProposalProducts.value()[0],
             stockRoot.value()[0],
             stockRoot.value()[0] + stockDetail.value()[0],
             stockRoot.value()[0] + stockComparisonGet.value()[0],
