@@ -126,4 +126,27 @@ class StockMovementReplayTest {
         var initial = new State(scope, 1, 0);
         assertEquals(initial, StockMovementReplay.evaluate(initial, 0, List.of()).state());
     }
+    @Test void oversizedUntrustedEventStreamIsRejectedBeforeTraversal() {
+        var initial = new State(scope, 0, 0);
+        var events = new ArrayList<Event>();
+        for (int i = 0; i <= StockMovementReplay.MAX_EVENTS; i++) {
+            events.add(null);
+        }
+        assertThrows(IllegalArgumentException.class,
+            () -> StockMovementReplay.evaluate(initial, 0, events));
+        assertEquals(0L, initial.onHandAtoms());
+    }
+
+    @Test void exactlyAtEventLimitCanBeEvaluatedWithoutOverflow() {
+        var initial = new State(scope, 0, 0);
+        var events = new ArrayList<Event>();
+        for (int i = 0; i < StockMovementReplay.MAX_EVENTS; i++) {
+            events.add(event(i, Kind.RECEIVE, 1));
+        }
+        var result = StockMovementReplay.evaluate(initial, 0, events);
+        assertEquals(StockMovementReplay.MAX_EVENTS, result.appliedCount());
+        assertEquals(StockMovementReplay.MAX_EVENTS, result.version());
+        assertEquals(StockMovementReplay.MAX_EVENTS, result.state().onHandAtoms());
+    }
+
 }
