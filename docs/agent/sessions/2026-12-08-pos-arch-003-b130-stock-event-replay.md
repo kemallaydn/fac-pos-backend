@@ -26,3 +26,6 @@ Local Java/Maven, PostgreSQL, Android, device/staging NOT RUN. Exact PR-head bac
 1. Check exact-head Java25/PostgreSQL16 CI.
 2. Fix failures or SHA-locked squash only after SUCCESS and clean mergeability.
 3. Preserve external approval blockers #178/#327/#207.
+
+## 2026-12-08 follow-up
+Before finishing CI, review found unbounded event-list traversal. Added MAX_EVENTS=1000 fail-closed guard and boundary tests for exactly 1000 vs 1001 events. Previous CI run #48053729365 belongs to an older PR HEAD and must NOT count for the new commit. Requires new exact-head CI SUCCESS; no runtime or production admission.
