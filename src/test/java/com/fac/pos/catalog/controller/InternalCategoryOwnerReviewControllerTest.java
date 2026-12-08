@@ -106,15 +106,15 @@ class InternalCategoryOwnerReviewControllerTest {
             () -> controller.submit(authentication, category, valid()));
         assertEquals(404, notFound.getStatusCode().value());
         assertFalse(notFound.getReason().contains("private"));
-        when(service.submit("owner", merchant, store, category, request, 0L,
-            Decision.READY_FOR_FURTHER_VERIFICATION))
-            .thenThrow(new InternalCategoryOwnerReviewService.ReviewConflictException());
+        doThrow(new InternalCategoryOwnerReviewService.ReviewConflictException())
+            .when(service).submit("owner", merchant, store, category, request, 0L,
+                Decision.READY_FOR_FURTHER_VERIFICATION);
         assertEquals(409, assertThrows(ResponseStatusException.class,
             () -> controller.submit(authentication, category, valid()))
             .getStatusCode().value());
-        when(service.submit("owner", merchant, store, category, request, 0L,
-            Decision.READY_FOR_FURTHER_VERIFICATION))
-            .thenThrow(mock(DataIntegrityViolationException.class));
+        doThrow(mock(DataIntegrityViolationException.class))
+            .when(service).submit("owner", merchant, store, category, request, 0L,
+                Decision.READY_FOR_FURTHER_VERIFICATION);
         assertEquals(409, assertThrows(ResponseStatusException.class,
             () -> controller.submit(authentication, category, valid()))
             .getStatusCode().value());
