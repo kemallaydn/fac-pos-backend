@@ -176,4 +176,118 @@ class InternalProductCategoryProposalServiceTest {
         assertThrows(IllegalStateException.class, () ->
             service.listProductCategories("owner", merchant, store, productId, 0, 10));
     }
+
+    @Test void reverseCategoryReadAuthorizesAndListsOnlyActiveUnpricedIdentities() {
+        allow();
+        var category = category(merchant);
+        var link = new InternalProductCategoryProposal(UUID.randomUUID(),
+            merchant, store, productId, categoryId, actor, Instant.now());
+        var product = new InternalCatalogProduct(productId, merchant,
+            "SKU-01", "Water", Instant.now());
+        when(categories.findByIdAndMerchantIdAndStatus(
+            categoryId, merchant, InternalCategoryProposal.Status.PROPOSED_UNVERIFIED))
+            .thenReturn(Optional.of(category));
+        when(assignments.findActiveProductHistoryForCategory(
+            eq(merchant), eq(categoryId),
+            eq(InternalProductCategoryProposal.Status.PROPOSED_UNVERIFIED), any()))
+            .thenReturn(new SliceImpl<>(List.of(link), PageRequest.of(0, 20), false));
+        when(products.findByMerchantIdAndIdInAndActiveTrue(merchant, List.of(productId)))
+            .thenReturn(List.of(product));
+
+        var result = service.listProposedCategoryProducts(
+            "owner", merchant, store, categoryId, 0, 20);
+        assertEquals(merchant, result.merchantId());
+        assertEquals(store, result.storeId());
+        assertEquals(categoryId, result.categoryId());
+        assertEquals(InternalCategoryProposal.Status.PROPOSED_UNVERIFIED, result.status());
+        assertFalse(result.hasNext());
+        assertEquals(1, result.products().size());
+        var entry = result.products().getFirst();
+        assertEquals(link.getId(), entry.proposalId());
+        assertEquals(productId, entry.productId());
+        assertEquals("SKU-01", entry.sku());
+        assertEquals("Water", entry.description());
+        assertEquals(InternalProductCategoryProposal.Status.PROPOSED_UNVERIFIED, entry.status());
+        verify(auth).requireStorePermission("owner", merchant, store, PosPermission.MANAGE_CATALOG);
+        verify(assignments).findActiveProductHistoryForCategory(
+            eq(merchant), eq(categoryId),
+            eq(InternalProductCategoryProposal.Status.PROPOSED_UNVERIFIED), any());
+        verify(products).findByMerchantIdAndIdInAndActiveTrue(merchant, List.of(productId));
+        verifyNoInteractions(audit);
+    }
+
+    @Test void reverseCategoryReadRequiresPermissionBeforeAnyRepositoryAccess() {
+        when(auth.requireStorePermission("cashier", merchant, store,
+            PosPermission.MANAGE_CATALOG))
+            .thenThrow(new AccessDeniedException("Denied"));
+        assertThrows(AccessDeniedException.class, () ->
+            service.listProposedCategoryProducts("cashier", merchant, store, categoryId, 0, 20));
+        verifyNoInteractions(products, categories, assignments, audit);
+    }
+
+    @Test void reverseCategoryReadRejectsUnknownCategoryBeforeProductQuery() {
+        allow();
+        when(categories.findByIdAndMerchantIdAndStatus(
+            categoryId, merchant, InternalCategoryProposal.Status.PROPOSED_UNVERIFIED))
+            .thenReturn(Optional.empty());
+        assertThrows(NoSuchElementException.class, () ->
+            service.listProposedCategoryProducts("owner", merchant, store, categoryId, 0, 20));
+        verifyNoInteractions(products, assignments, audit);
+    }
+
+    @Test void reverseCategoryReadRejectsCorruptTenantOrDisabledRow() {
+        allow();
+        when(categories.findByIdAndMerchantIdAndStatus(
+            categoryId, merchant, InternalCategoryProposal.Status.PROPOSED_UNVERIFIED))
+            .thenReturn(Optional.of(category(merchant)));
+        var link = new InternalProductCategoryProposal(UUID.randomUUID(),
+            merchant, store, productId, categoryId, actor, Instant.now());
+        when(assignments.findActiveProductHistoryForCategory(
+            eq(merchant), eq(categoryId),
+            eq(InternalProductCategoryProposal.Status.PROPOSED_UNVERIFIED), any()))
+            .thenReturn(new SliceImpl<>(List.of(link), PageRequest.of(0, 20), false));
+        when(products.findByMerchantIdAndIdInAndActiveTrue(merchant, List.of(productId)))
+            .thenReturn(List.of());
+        assertThrows(IllegalStateException.class, () ->
+            service.listProposedCategoryProducts("owner", merchant, store, categoryId, 0, 20));
+        when(products.findByMerchantIdAndIdInAndActiveTrue(merchant, List.of(productId)))
+            .thenReturn(List.of(new InternalCatalogProduct(productId, UUID.randomUUID(),
+                "SKU-WRONG", "Foreign", Instant.now())));
+        assertThrows(IllegalStateException.class, () ->
+            service.listProposedCategoryProducts("owner", merchant, store, categoryId, 0, 20));
+        var wrongCategory = new InternalProductCategoryProposal(UUID.randomUUID(),
+            merchant, store, productId, UUID.randomUUID(), actor, Instant.now());
+        when(assignments.findActiveProductHistoryForCategory(
+            eq(merchant), eq(categoryId),
+            eq(InternalProductCategoryProposal.Status.PROPOSED_UNVERIFIED), any()))
+            .thenReturn(new SliceImpl<>(List.of(wrongCategory), PageRequest.of(0, 20), false));
+        assertThrows(IllegalStateException.class, () ->
+            service.listProposedCategoryProducts("owner", merchant, store, categoryId, 0, 20));
+    }
+
+    @Test void reverseCategoryReadInvalidInputsAndEmptyPageStaySafe() {
+        assertThrows(IllegalArgumentException.class, () ->
+            service.listProposedCategoryProducts("owner", merchant, store, null, 0, 20));
+        assertThrows(IllegalArgumentException.class, () ->
+            service.listProposedCategoryProducts("owner", merchant, store, categoryId, -1, 20));
+        assertThrows(IllegalArgumentException.class, () ->
+            service.listProposedCategoryProducts("owner", merchant, store, categoryId, 0, 51));
+        verifyNoInteractions(auth, products, categories, assignments, audit);
+
+        allow();
+        when(categories.findByIdAndMerchantIdAndStatus(
+            categoryId, merchant, InternalCategoryProposal.Status.PROPOSED_UNVERIFIED))
+            .thenReturn(Optional.of(category(merchant)));
+        when(assignments.findActiveProductHistoryForCategory(
+            eq(merchant), eq(categoryId),
+            eq(InternalProductCategoryProposal.Status.PROPOSED_UNVERIFIED), any()))
+            .thenReturn(new SliceImpl<>(List.of(), PageRequest.of(0, 20), false));
+        var empty = service.listProposedCategoryProducts(
+            "owner", merchant, store, categoryId, 0, 20);
+        assertEquals(List.of(), empty.products());
+        assertFalse(empty.hasNext());
+        verify(products, never()).findByMerchantIdAndIdInAndActiveTrue(
+            any(), anyList());
+    }
+
 }
