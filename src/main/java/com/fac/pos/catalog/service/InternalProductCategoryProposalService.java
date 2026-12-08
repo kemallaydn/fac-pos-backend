@@ -4,12 +4,16 @@ import com.fac.pos.audit.service.PosAuditService;
 import com.fac.pos.authorization.service.PosAuthorizationService;
 import com.fac.pos.authorization.service.PosPermission;
 import com.fac.pos.catalog.entity.InternalCategoryProposal;
+import com.fac.pos.catalog.entity.InternalCatalogProduct;
 import com.fac.pos.catalog.entity.InternalProductCategoryProposal;
 import com.fac.pos.catalog.repository.InternalCatalogProductRepository;
 import com.fac.pos.catalog.repository.InternalCategoryProposalRepository;
 import com.fac.pos.catalog.repository.InternalProductCategoryProposalRepository;
 import java.time.Clock;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.NoSuchElementException;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -133,6 +137,52 @@ public class InternalProductCategoryProposalService {
             slice.hasNext(), List.copyOf(rows));
     }
 
+
+    /**
+     * Reverse category -> active product identity, still only proposal history.
+     * A trusted merchant manager is checked BEFORE category, join or product reads.
+     */
+    @Transactional(readOnly = true)
+    public CategoryProductPage listProposedCategoryProducts(String verifiedActor,
+            UUID merchantId, UUID storeId, UUID categoryId, int page, int limit) {
+        validatePage(merchantId, storeId, page, limit);
+        if (categoryId == null) {
+            throw new IllegalArgumentException("Missing category proposal ID");
+        }
+        authorization.requireStorePermission(
+            verifiedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
+        var category = categories.findByIdAndMerchantIdAndStatus(
+            categoryId, merchantId, InternalCategoryProposal.Status.PROPOSED_UNVERIFIED)
+            .orElseThrow(() -> new NoSuchElementException("Category proposal unavailable"));
+        categoryReceipt(category, merchantId);
+
+        var slice = assignments.findActiveProductHistoryForCategory(
+            merchantId, categoryId, InternalProductCategoryProposal.Status.PROPOSED_UNVERIFIED,
+            PageRequest.of(page, limit, Sort.by(Sort.Direction.DESC, "createdAt", "id")));
+        var links = slice.getContent();
+        var productIds = links.stream().map(InternalProductCategoryProposal::getProductId).toList();
+        Map<UUID, InternalCatalogProduct> found = productIds.isEmpty() ? Map.of() :
+            products.findByMerchantIdAndIdInAndActiveTrue(merchantId, productIds).stream()
+                .collect(Collectors.toMap(InternalCatalogProduct::getId, Function.identity()));
+        var rows = links.stream().map(link -> {
+            if (!merchantId.equals(link.getMerchantId())
+                    || !categoryId.equals(link.getCategoryId())
+                    || link.getStatus()
+                        != InternalProductCategoryProposal.Status.PROPOSED_UNVERIFIED) {
+                throw new IllegalStateException("Inconsistent category proposal identity");
+            }
+            var item = found.get(link.getProductId());
+            if (item == null || !item.isActive() || !merchantId.equals(item.getMerchantId())) {
+                // Fail closed if a product disappears after the bounded page query.
+                throw new IllegalStateException("Category proposal product unavailable");
+            }
+            return new CategoryProductEntry(link.getId(), link.getOriginStoreId(),
+                item.getId(), item.getSku(), item.getDescription(), link.getStatus());
+        }).toList();
+        return new CategoryProductPage(merchantId, storeId, categoryId,
+            category.getStatus(), page, limit, slice.hasNext(), List.copyOf(rows));
+    }
+
     private static void validatePage(UUID merchantId, UUID storeId, int page, int limit) {
         if (merchantId == null || storeId == null || page < 0 || page > 1000
                 || limit < 1 || limit > 50) {
@@ -171,4 +221,10 @@ public class InternalProductCategoryProposalService {
         int page, int limit, boolean hasNext, List<CategoryReceipt> categories) {}
     public record AssignmentPage(UUID merchantId, UUID storeId, UUID productId,
         int page, int limit, boolean hasNext, List<AssignmentReceipt> assignments) {}
+    public record CategoryProductEntry(UUID proposalId, UUID originStoreId,
+        UUID productId, String sku, String description,
+        InternalProductCategoryProposal.Status status) {}
+    public record CategoryProductPage(UUID merchantId, UUID storeId, UUID categoryId,
+        InternalCategoryProposal.Status status, int page, int limit,
+        boolean hasNext, List<CategoryProductEntry> products) {}
 }
