@@ -1,3 +1,9 @@
+## 2026-12-08 | POS-ARCH-003 B1.29 | pure store-scoped stock movement math (SOURCE ONLY)
+
+- Backend epic #178; mobile epic #327, policy #207 remain OPEN. Add `StockMovementArithmetic`: immutable candidate (merchant,store,product,unit) scope, on-hand/reserved conservation, RECEIVE/DISPATCH/RESERVE/RELEASE/FULFILL_RESERVED. Reject cross-scope, negative, zero, overflow, excessive dispatch, reserve, release or fulfillment. Positive atoms only, signed integer math, max 1e12.
+- JUnit tests for exact reversibility, reservation conservation, all four scope dimensions, reserved dispatch boundary, negative/huge values and exact bounds. This is NOT a deployed stock ledger, service bean, database migration, live stock authority, certified units, price, quote, payment or fiscal flow.
+- Design/limits: [B1.29 mathematical-only proof](docs/POS_ARCH_003_B129_STOCK_ARITHMETIC_PROOF.md). Local Maven/Java25/PostgreSQL, Android and staging NOT RUN; exact PR-head Java25+PostgreSQL Testcontainers CI is required before squash. Existing inventory proposals remain PROPOSED_UNVERIFIED and production OFF.
+
 ## 2026-12-08 | POS-ARCH-003 B1.28 — independent OWNER category proposal review evidence, NOT approval
 
 - **Partial implementation only**: backend epic [#178](https://github.com/kemallaydn/fac-pos-backend/issues/178), mobile LEG-017 #81 and #327, external official issuer/legal unit/price/tax #207 remain OPEN. No payment, price, unit conversion, stock, published category, signed quote, provider or checkout activation.
