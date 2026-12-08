@@ -15,6 +15,7 @@ import com.fac.pos.catalog.controller.InternalCatalogAdminController;
 import com.fac.pos.catalog.controller.InternalCatalogIdentityLookupController;
 import com.fac.pos.catalog.controller.InternalCategoryProposalReadController;
 import com.fac.pos.catalog.controller.InternalCategoryProposalWriteController;
+import com.fac.pos.catalog.controller.InternalCategoryOwnerReviewController;
 import com.fac.pos.inventory.controller.InternalStockCountProposalReadController;
 import com.fac.pos.inventory.controller.InternalStockCountProposalWriteController;
 import com.fac.pos.catalog.controller.InternalUnitProposalReadController;
@@ -89,6 +90,7 @@ class OpenApiV1ContractTest {
             "/api/v1/internal-category-proposals",
             "/api/v1/internal-category-proposals/products/{productId}",
             "/api/v1/internal-category-proposals/{categoryId}/products",
+            "/api/v1/internal-category-proposals/{categoryId}/reviews",
             "/api/v1/internal-stock-count-proposals",
             "/api/v1/internal-stock-count-proposals/{id}",
             "/api/v1/internal-stock-count-proposals/compare",
@@ -294,6 +296,35 @@ class OpenApiV1ContractTest {
         assertFalse(categoryProductFields.containsKey("unitPriceMinor"));
         assertFalse(categoryProductFields.containsKey("stockBalance"));
         assertFalse(categoryProductFields.containsKey("approvedCategory"));
+        var categoryReviewPath = "/api/v1/internal-category-proposals/{categoryId}/reviews";
+        assertEquals(Set.of("get", "post"), map(paths.get(categoryReviewPath)).keySet());
+        var reviewRead = map(map(paths.get(categoryReviewPath)).get("get"));
+        var reviewCreate = map(map(paths.get(categoryReviewPath)).get("post"));
+        assertEquals("fac.pos.catalog.internal-category-review-enabled",
+            reviewRead.get("x-fac-feature-flag"));
+        assertEquals("fac.pos.catalog.internal-category-review-enabled",
+            reviewCreate.get("x-fac-feature-flag"));
+        assertEquals(5, ((java.util.List<?>) reviewRead.get("parameters")).size());
+        assertEquals(Set.of("200", "400", "401", "403", "404"),
+            map(reviewRead.get("responses")).keySet());
+        assertEquals(Set.of("200", "201", "400", "401", "403", "404", "409"),
+            map(reviewCreate.get("responses")).keySet());
+        var reviewBody = map(map(map(reviewCreate.get("requestBody"))
+            .get("content")).get("application/json"));
+        var reviewRequestSchema = map(reviewBody.get("schema"));
+        assertEquals(Boolean.FALSE, reviewRequestSchema.get("additionalProperties"));
+        assertEquals(Set.of("merchantId", "storeId", "requestId", "expectedVersion",
+            "decision"), map(reviewRequestSchema.get("properties")).keySet());
+        var reviewSchemas = map(map(contract().get("components")).get("schemas"));
+        var reviewEvidence = map(reviewSchemas.get("InternalCategoryReviewEvidence"));
+        assertEquals(Set.of("requestId", "merchantId", "storeId", "categoryId",
+            "version", "decision", "status", "recordedAt"),
+            map(reviewEvidence.get("properties")).keySet());
+        var reviewStatus = map(map(reviewEvidence.get("properties")).get("status"));
+        assertEquals(java.util.List.of("REVIEW_ONLY_UNVERIFIED"), reviewStatus.get("enum"));
+        assertFalse(map(reviewEvidence.get("properties")).containsKey("approved"));
+        assertFalse(map(reviewEvidence.get("properties")).containsKey("stockBalance"));
+        assertFalse(map(reviewEvidence.get("properties")).containsKey("unitPriceMinor"));
         assertEquals(Set.of("get", "post"), map(paths.get("/api/v1/internal-catalog/products")).keySet());
         var listing = map(map(paths.get("/api/v1/internal-catalog/products")).get("get"));
         assertEquals("fac.pos.catalog.internal-master-enabled",
@@ -459,6 +490,19 @@ class OpenApiV1ContractTest {
             .getAnnotation(GetMapping.class);
         assertNotNull(categoryProposalProducts);
         assertEquals("/{categoryId}/products", categoryProposalProducts.value()[0]);
+        RequestMapping categoryReviewRoot = InternalCategoryOwnerReviewController.class
+            .getAnnotation(RequestMapping.class);
+        GetMapping categoryReviewGet = InternalCategoryOwnerReviewController.class
+            .getMethod("list", Authentication.class, UUID.class, UUID.class, UUID.class,
+                int.class, int.class).getAnnotation(GetMapping.class);
+        PostMapping categoryReviewPost = InternalCategoryOwnerReviewController.class
+            .getMethod("submit", Authentication.class, UUID.class, Map.class)
+            .getAnnotation(PostMapping.class);
+        assertNotNull(categoryReviewRoot);
+        assertNotNull(categoryReviewGet);
+        assertNotNull(categoryReviewPost);
+        assertEquals("/api/v1/internal-category-proposals/{categoryId}/reviews",
+            categoryReviewRoot.value()[0]);
         RequestMapping categoryWriteRoot = InternalCategoryProposalWriteController.class
             .getAnnotation(RequestMapping.class);
         PostMapping categoryCreate = InternalCategoryProposalWriteController.class.getMethod(
@@ -697,6 +741,7 @@ class OpenApiV1ContractTest {
             categoryProposalRoot.value()[0],
             categoryProposalRoot.value()[0] + categoryProposalAssignments.value()[0],
             categoryProposalRoot.value()[0] + categoryProposalProducts.value()[0],
+            categoryReviewRoot.value()[0],
             stockRoot.value()[0],
             stockRoot.value()[0] + stockDetail.value()[0],
             stockRoot.value()[0] + stockComparisonGet.value()[0],
