@@ -1,3 +1,8 @@
+## 2026-12-08 | POS-ARCH-003 B1.33 | two-connection candidate revision race (SOURCE TEST ONLY)
+
+- Stacked on V55 #257. A real PostgreSQL16 integration test opens two independent JDBC connections and races distinct request UUIDs for the same merchant/store/product/proposed-unit candidate version 1; exactly one insert is accepted, one fails with PostgreSQL 23505/23514, final candidate count is 1 and proposed counts remain untouched.
+- This proves only database candidate evidence uniqueness under this test; no authorized stock position, reservation, payment or fiscal route. No migration or runtime code added. Local tests NOT RUN; exact-head CI queued after PR. Backend #178, mobile #327, policy #207 OPEN.
+
 ## 2026-12-08 | POS-ARCH-003 B1.32 | unverified candidate insert-version sequencing (SOURCE ONLY)
 
 - Stacked on backend #256 (V54) until #256 full PostgreSQL16 CI SUCCESS and merge. V55 INSERT trigger uses merchant/product row FOR UPDATE to serialize hypothetical candidate version checks, requiring exact scoped `max(version)+1` starting at 1; V54 request uniqueness, immutable evidence, no production runtime writes remain.
