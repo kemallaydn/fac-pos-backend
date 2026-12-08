@@ -429,4 +429,77 @@ class InternalStockCountProposalIntegrationTest {
             """, Integer.class, owner.merchant(), owner.store()));
     }
 
+    @Test
+    void v54CandidateEvidenceIsScopedUniqueAppendOnlyAndNeverCountedAsStock() {
+        var owner = scope(MerchantRole.OWNER);
+        var foreign = scope(MerchantRole.OWNER);
+        UUID ownProduct = product(owner), ownUnit = unit(owner);
+        UUID foreignProduct = product(foreign), foreignUnit = unit(foreign);
+        UUID requestId = UUID.randomUUID();
+        String insert = """
+            INSERT INTO pos_internal_stock_candidate_events
+              (request_id, merchant_id, store_id, product_id, unit_proposal_id,
+               candidate_version, kind, quantity_atoms, status, recorded_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'SIMULATION_ONLY_UNVERIFIED', now())
+            """;
+        jdbc.update(insert, requestId, owner.merchant(), owner.store(),
+            ownProduct, ownUnit, 1L, "RECEIVE", 10L);
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_stock_candidate_events
+            WHERE merchant_id=? AND store_id=? AND product_id=?
+            AND status='SIMULATION_ONLY_UNVERIFIED'
+            """, Integer.class, owner.merchant(), owner.store(), ownProduct));
+        assertEquals(0, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_stock_count_proposals
+            WHERE merchant_id=? AND store_id=?
+            """, Integer.class, owner.merchant(), owner.store()));
+
+        // Independent request IDs cannot collide on the same candidate revision.
+        assertThrows(DataIntegrityViolationException.class, () ->
+            jdbc.update(insert, UUID.randomUUID(), owner.merchant(), owner.store(),
+                ownProduct, ownUnit, 1L, "RESERVE", 2L));
+        assertThrows(DataIntegrityViolationException.class, () ->
+            jdbc.update(insert, requestId, owner.merchant(), owner.store(),
+                ownProduct, ownUnit, 2L, "RECEIVE", 2L));
+
+        // A merchant/store scoped FK prevents cross-tenant fake inventory.
+        assertThrows(DataIntegrityViolationException.class, () ->
+            jdbc.update(insert, UUID.randomUUID(), owner.merchant(), owner.store(),
+                foreignProduct, ownUnit, 2L, "RECEIVE", 2L));
+        assertThrows(DataIntegrityViolationException.class, () ->
+            jdbc.update(insert, UUID.randomUUID(), owner.merchant(), owner.store(),
+                ownProduct, foreignUnit, 2L, "RECEIVE", 2L));
+        assertThrows(DataIntegrityViolationException.class, () ->
+            jdbc.update(insert, UUID.randomUUID(), owner.merchant(), foreign.store(),
+                ownProduct, ownUnit, 2L, "RECEIVE", 2L));
+
+        for (long atoms : new long[]{0L, -1L, 1_000_000_000_001L}) {
+            assertThrows(DataIntegrityViolationException.class, () ->
+                jdbc.update(insert, UUID.randomUUID(), owner.merchant(), owner.store(),
+                    ownProduct, ownUnit, 2L, "RECEIVE", atoms));
+        }
+        for (long version : new long[]{0L, -1L, 1_000_000_000_001L}) {
+            assertThrows(DataIntegrityViolationException.class, () ->
+                jdbc.update(insert, UUID.randomUUID(), owner.merchant(), owner.store(),
+                    ownProduct, ownUnit, version, "RECEIVE", 1L));
+        }
+        assertThrows(DataIntegrityViolationException.class, () ->
+            jdbc.update(insert, UUID.randomUUID(), owner.merchant(), owner.store(),
+                ownProduct, ownUnit, 2L, "APPROVED_STOCK", 1L));
+        assertThrows(DataIntegrityViolationException.class, () ->
+            jdbc.update("""
+                UPDATE pos_internal_stock_candidate_events SET quantity_atoms=11
+                WHERE request_id=?
+                """, requestId));
+        assertThrows(DataIntegrityViolationException.class, () ->
+            jdbc.update("DELETE FROM pos_internal_stock_candidate_events WHERE request_id=?",
+                requestId));
+        assertThrows(DataIntegrityViolationException.class, () ->
+            jdbc.execute("TRUNCATE pos_internal_stock_candidate_events"));
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_stock_candidate_events
+            WHERE request_id=?
+            """, Integer.class, requestId));
+    }
+
 }

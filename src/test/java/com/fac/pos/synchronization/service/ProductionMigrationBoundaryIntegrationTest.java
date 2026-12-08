@@ -108,7 +108,7 @@ class ProductionMigrationBoundaryIntegrationTest {
         // V35 review decisions, V36 catalog, V37 unapproved price DRAFTs
         // and V38 unapproved review proposals. Only migrator applies schema.
         // The separate migrator applies all versions, never app credentials.
-        assertEquals(53, jdbc.queryForObject("""
+        assertEquals(54, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
             """, Integer.class));
@@ -149,6 +149,31 @@ class ProductionMigrationBoundaryIntegrationTest {
         assertEquals(Boolean.FALSE, jdbc.queryForObject(
             "SELECT has_table_privilege('pos_internal_stock_count_proposals', 'INSERT')",
             Boolean.class));
+        // V54 stock candidate rows are mathematical evidence, never sellable stock.
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM information_schema.tables
+            WHERE table_schema=current_schema()
+              AND table_name='pos_internal_stock_candidate_events'
+            """, Integer.class));
+        assertEquals(Boolean.FALSE, jdbc.queryForObject(
+            "SELECT has_table_privilege('pos_internal_stock_candidate_events', 'INSERT')",
+            Boolean.class));
+        assertEquals(Boolean.FALSE, jdbc.queryForObject(
+            "SELECT has_table_privilege('pos_internal_stock_candidate_events', 'UPDATE')",
+            Boolean.class));
+        assertEquals(Boolean.FALSE, jdbc.queryForObject(
+            "SELECT has_table_privilege('pos_internal_stock_candidate_events', 'DELETE')",
+            Boolean.class));
+        assertEquals(2, jdbc.queryForObject("""
+            SELECT count(*) FROM pg_trigger
+            WHERE tgrelid='pos_internal_stock_candidate_events'::regclass
+              AND NOT tgisinternal
+            """, Integer.class));
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pg_indexes
+            WHERE tablename='pos_internal_stock_candidate_events'
+              AND indexname='idx_stock_candidate_scoped_history'
+            """, Integer.class));
         // V48 is category proposal history only; production remains fail-closed.
         assertEquals(1, jdbc.queryForObject("""
             SELECT count(*) FROM information_schema.tables
