@@ -3,7 +3,9 @@ package com.fac.pos.catalog.controller;
 import com.fac.pos.catalog.service.InternalProductCategoryProposalService;
 import com.fac.pos.catalog.service.InternalProductCategoryProposalService.AssignmentPage;
 import com.fac.pos.catalog.service.InternalProductCategoryProposalService.CategoryPage;
+import com.fac.pos.catalog.service.InternalProductCategoryProposalService.CategoryProductPage;
 import com.fac.pos.identity.adapter.CurrentPosIdentity;
+import java.util.NoSuchElementException;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.CacheControl;
@@ -61,6 +63,26 @@ public class InternalCategoryProposalReadController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
             .body(proposals.listProductCategories(
                 actor, merchantId, storeId, productId, page, limit));
+    }
+
+    @GetMapping("/{categoryId}/products")
+    public ResponseEntity<CategoryProductPage> listProposedCategoryProducts(
+            Authentication authentication,
+            @RequestParam("merchantId") UUID merchantId,
+            @RequestParam("storeId") UUID storeId,
+            @PathVariable("categoryId") UUID categoryId,
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "limit", defaultValue = "20") int limit) {
+        validatePage(page, limit);
+        String actor = identity.requireIdentityId(authentication);
+        try {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(proposals.listProposedCategoryProducts(
+                    actor, merchantId, storeId, categoryId, page, limit));
+        } catch (NoSuchElementException unavailable) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                "Category proposal unavailable");
+        }
     }
 
     private static void validatePage(int page, int limit) {
