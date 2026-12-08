@@ -25,6 +25,8 @@ fac:
       internal-unit-conversion-proposal-enabled: false
       # Category proposals cannot be admitted into production.
       internal-category-proposal-enabled: false
+      # No category review evidence submission in the production process.
+      internal-category-review-enabled: false
     pricing:
       # Unapproved DRAFT pricing administration cannot be enabled in production.
       internal-draft-enabled: false
