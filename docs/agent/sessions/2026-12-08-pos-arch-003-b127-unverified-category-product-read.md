@@ -11,3 +11,12 @@
 - Expected source: catalog repository/service/controller; GET security allowlist; exact OpenAPI + contract tests, JUnit unit and PostgreSQL16 integration; optional non-destructive V52 read index after verifying latest migration; `PROJECT_STATUS.md`, contract documentation and this session. Do not change existing POST/GET DTOs, SDK, external ERP, flags or production activation.
 - Verify exact PR HEAD full Java25/PostgreSQL16 Testcontainers Verify SUCCESS **before** SHA-locked squash; local Java/PostgreSQL/native/merchant/operator E2E NOT RUN in editor. Real approved category and product-by-category cashier browse remain OPEN.
 - Next: implement bounded reverse category/product read; tests/security/migration checks; PR and exact-head CI.
+
+## CHECKPOINT | IN_PROGRESS | 2026-12-08 UTC
+
+- Implemented exact default-OFF `InternalCategoryProposalReadController.listProposedCategoryProducts` authenticated no-store GET `/{categoryId}/products`; service OWNER/MANAGER `MANAGE_CATALOG` before category/DB query and masked missing/foreign category 404.
+- `InternalProductCategoryProposalRepository` filtered **active** merchant products inside correlated EXISTS query before paginating latest proposal createdAt/id; `InternalCatalogProductRepository` performs one bounded merchant+active identity bulk read after page. Every row/status/tenant/product revalidated; no finance/provider fields or external flags.
+- Added V52 additive merchant/category descending history index + production profile max version 52 index integrity check. Updated GET security allowlist only; OpenAPI exact read-only schema and reflection/route test.
+- Extended controller/service JUnit, existing PostgreSQL16 Testcontainers category integration, new signed JWT MockMvc GET/deny/404/400/no-write checks, production migration guard. Local Maven/PostgreSQL, staging, mobile, Android and provider NOT RUN; CI pending after PR.
+- Updated PROJECT_STATUS, API_CONTRACTS, POS_INTERNAL_CATALOG_DELIVERY. As proposed this does NOT complete LEG-017 mobile #81 or backend epic #178, and external issuer #207 remains BLOCKED.
+- Files are committed on branch, most recent docs commit `df3dca0943e165bf660b78cb52be3041860db1be`. NEXT: open PR, verify exact current head full backend Verify Java25+PostgreSQL16; if red, repair and run checks on new HEAD. Merge only clean+green, then issue comment with acceptance remaining and post-merge main CI verification.
