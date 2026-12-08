@@ -45,8 +45,10 @@ class StockMovementArithmeticTest {
             () -> StockMovementArithmetic.simulate(before, scope, Kind.DISPATCH, 21));
         assertThrows(IllegalArgumentException.class,
             () -> StockMovementArithmetic.simulate(before, scope, Kind.RESERVE, 21));
-        assertEquals(20L, StockMovementArithmetic.simulate(before, scope,
-            Kind.DISPATCH, 20).reservedAtoms() == 80L ? 20L : -1L);
+        var dispatched = StockMovementArithmetic.simulate(before, scope, Kind.DISPATCH, 20);
+        assertEquals(80L, dispatched.onHandAtoms());
+        assertEquals(80L, dispatched.reservedAtoms());
+        assertEquals(0L, dispatched.availableAtoms());
         assertEquals(80L, before.reservedAtoms());
     }
 
