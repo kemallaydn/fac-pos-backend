@@ -627,6 +627,64 @@ paths:
         '403': { description: Merchant/store/role denied. }
         '404': { description: Feature disabled. }
         '409': { description: Category code already proposed. }
+  /api/v1/internal-category-proposals/{categoryId}/products:
+    get:
+      tags: [Catalog]
+      operationId: listUnverifiedInternalCategoryProductIdentitiesV1
+      summary: Manager-only active internal product identity list linked to an UNVERIFIED category proposal
+      description: |
+        Default OFF. The request requires authenticated OWNER or MANAGER
+        MANAGE_CATALOG store permission before scoped category and product reads.
+        Category and assignments are PROPOSED_UNVERIFIED, never published
+        retail taxonomy. Only active merchant-owned product identities are
+        included. Stable order createdAt DESC/id DESC, bounded live offset
+        page; not a transactional snapshot. No per-product price, stock,
+        fiscal, payment, approved units or sellable-product authorization.
+        Cache-Control no-store; no provider fallback.
+      x-fac-feature-flag: fac.pos.catalog.internal-category-proposal-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: categoryId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 0, maximum: 1000, default: 0 } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: Unapproved category-link products, merchant-scoped active identities only, no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [merchantId, storeId, categoryId, status, page, limit, hasNext, products]
+                properties:
+                  merchantId: { type: string, format: uuid }
+                  storeId: { type: string, format: uuid }
+                  categoryId: { type: string, format: uuid }
+                  status: { type: string, enum: [PROPOSED_UNVERIFIED] }
+                  page: { type: integer }
+                  limit: { type: integer }
+                  hasNext: { type: boolean }
+                  products:
+                    type: array
+                    maxItems: 50
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [proposalId, originStoreId, productId, sku, description, status]
+                      properties:
+                        proposalId: { type: string, format: uuid }
+                        originStoreId: { type: string, format: uuid }
+                        productId: { type: string, format: uuid }
+                        sku: { type: string, maxLength: 64 }
+                        description: { type: string, maxLength: 200 }
+                        status: { type: string, enum: [PROPOSED_UNVERIFIED] }
+        '400': { description: Invalid pagination or UUID. }
+        '401': { description: Unverified session. }
+        '403': { description: Merchant/store/role denied. }
+        '404': { description: Foreign/missing category proposal or feature OFF. }
   /api/v1/internal-category-proposals/products/{productId}:
     get:
       tags: [Catalog]
