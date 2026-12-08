@@ -18,6 +18,10 @@ This document supersedes the **product direction** in [the withdrawn external ER
 
 **Do not delete or edit deployed historical Flyway V49–V51** solely because external-source runtime modules were removed in backend PR #235/#236. Existing checksums/schema upgrades may depend on them; they do not authorize EXTERNAL/HYBRID behavior.
 
+## POS-ARCH-003 B1.27 | Admin category draft -> active product identity read (2026-12-08)
+
+Partial backend `GET /api/v1/internal-category-proposals/{categoryId}/products`, behind existing `fac.pos.catalog.internal-category-proposal-enabled=false`: only verified OWNER/MANAGER with `MANAGE_CATALOG` can manually inspect **historical `PROPOSED_UNVERIFIED`** associations to currently active merchant-owned internal product identities. No category publication, cashier product discovery, price/stock/tax/quote, barcode provider or payment authority; use the same tenant and bounded page constraints as existing draft category GET. V52 adds a reverse-category read index without changing V48 data. Approved category model, external issuer #207 and physical acceptance remain OPEN.
+
 ## Implementation order and exact gates
 
 1. **Identity-only browse/search**: extend existing authorized internal list with bounded, stable search of SKU/description/barcode if tests and query/index review support it. Maintain permission checks *before* datastore access, tenant+store scope, `page 0..1000`, `limit 1..50`, no-store caching, stale response/duplicate-barcode protection, and missing/denied/invalid states. Keep feature flag OFF. Coordinate mobile consumer contract and Testcontainers coverage. A paginated admin list must not silently become a public/cashier sale authority.
