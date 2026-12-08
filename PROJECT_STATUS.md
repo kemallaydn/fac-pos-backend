@@ -1,3 +1,9 @@
+## 2026-12-08 | POS-ARCH-003 B1.32 | unverified candidate insert-version sequencing (SOURCE ONLY)
+
+- Stacked on backend #256 (V54) until #256 full PostgreSQL16 CI SUCCESS and merge. V55 INSERT trigger uses merchant/product row FOR UPDATE to serialize hypothetical candidate version checks, requiring exact scoped `max(version)+1` starting at 1; V54 request uniqueness, immutable evidence, no production runtime writes remain.
+- PostgreSQL integration negatives: version 2 before version 1 denied, gap from 1 to 3 denied, version 1 and 2 accepted, sibling store starts independently. Production migration check expects V55 and trigger. Documentation: [B1.32](docs/POS_ARCH_003_B132_CANDIDATE_SEQUENCE_GUARD.md).
+- Not a real inventory journal, live stock, reservation, unit approval, quote or sale authority. Local tests NOT RUN; exact PR-head Java25 + PostgreSQL16 CI required. Backend #178, mobile #327, issuer #207 OPEN.
+
 ## 2026-12-08 | POS-ARCH-003 B1.31 | V54 stock candidate evidence schema (SOURCE ONLY)
 
 - New V54 `pos_internal_stock_candidate_events`: hypothetical, immutable `SIMULATION_ONLY_UNVERIFIED` merchant/store/product/proposed-unit event identity with UUID/unique scoped version, integer bounds, FK guards, UPDATE/DELETE/TRUNCATE denial. NO live stock or reservation authority, API/service/entity/writer, and no app role grants.
