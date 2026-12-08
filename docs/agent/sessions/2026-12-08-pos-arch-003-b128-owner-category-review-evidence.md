@@ -1,0 +1,13 @@
+# POS-ARCH-003 B1.28 — OWNER category review evidence, never publication
+
+## START | 2026-12-08T10:21:33.169Z | STARTED
+
+- Agent: ChatGPT connected GitHub editor (no local checkout/Java/Postgres/Android).
+- Backend main `c3cb3eb2a372e6c386171f9da68424ac41fe4103` after PR #252; exact push [Verify #48036108439](https://github.com/kemallaydn/fac-pos-backend/actions/runs/48036108439) SUCCESS, PR verify #48035144835 SUCCESS 802/802. Mobile main `c14ba342ecc9b189961a52146d4b793d5e4c43d4`, push JS #48036778170 and Source Contracts #48036778247 SUCCESS. Both repos 0 open PR at start.
+- Backend epic [#178](https://github.com/kemallaydn/fac-pos-backend/issues/178), mobile [#81](https://github.com/kemallaydn/fac-pos-mobile/issues/81)/#327 and external legal/issuer #207 OPEN. Existing V48 `PROPOSED_UNVERIFIED` category/product links are **not merchant-approved catalogue, pricing or stock**.
+- Narrow deliverable: independent separately default-OFF **OWNER-only**, maker/checker-separated, immutable **review observations** on category proposal: `READY_FOR_VERIFICATION` or `NEEDS_REVISION`; both **REVIEW_ONLY_UNVERIFIED**. Event history CAS version (canonical decimal string), UUID request-id strict replay and 409 on mismatch/duplicate/race; exact merchant/store role authorization BEFORE any repo access; bounded manager read. No approval/publish/stock/price/tax/quote, external issuer or financial flags; never change original V48 `PROPOSED_UNVERIFIED` state.
+- Schema: additive V53 review events with same-merchant proposal/store/reviewer composite FKs, one per version and immutable V48/category-link/review rows (deny UPDATE/DELETE/TRUNCATE); production migrator applies changes, runtime read-only controls remain.
+- API: `POST /api/v1/internal-category-proposals/{categoryId}/reviews` body `{merchantId,storeId,requestId,expectedVersion,decision}`; `GET` same path with query merchant/store, 0..1000 page/1..50 limit. New separate `fac.pos.catalog.internal-category-review-enabled` requires existing category-proposal flag; both forced false in production.
+- Tests: JUnit service/controller/contract and PostgreSQL16/Testcontainers signed JWT, negative tenant/role/maker-checker/replay/CAS/immutable direct SQL. The new review is not a certified business decision and stays invisible to cashier.
+- Baseline current repository editor has no local checkout/uncommitted work; all writes via GitHub branch API. Local Maven/Java25/Postgres/staging/Android/provider NOT RUN. CI exact-head full backend Verify required before squash.
+- Next: V53 + domain/service/controller, OpenAPI/contract security, tests, docs and exact PR HEAD CI. If unresolved external acceptances, keep epics/LEG issues OPEN.
