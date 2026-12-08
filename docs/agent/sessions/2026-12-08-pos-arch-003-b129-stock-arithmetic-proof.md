@@ -1,6 +1,6 @@
 # POS-ARCH-003 B1.29 stock movement mathematical boundary
 
-State: STARTED
+State: PAUSED_CI
 As-of: 2026-12-08 UTC
 Agent: ChatGPT connected GitHub editor
 Repository: kemallaydn/fac-pos-backend
@@ -14,6 +14,12 @@ Create a pure, unconnected candidate mathematical boundary for store-scoped stoc
 
 ## Starting verification
 Mobile PR #367 exact-head source checks SUCCESS, SHA-locked squash merged. Backend last main #253 verify SUCCESS. No local git working tree; GitHub branch created from exact main.
+
+## Committed source and checks
+- Pure non-bean `src/main/java/com/fac/pos/inventory/model/StockMovementArithmetic.java`.
+- Pure JUnit `src/test/java/com/fac/pos/inventory/model/StockMovementArithmeticTest.java`.
+- Exact scope and missing issuer/unit/ledger gates in `docs/POS_ARCH_003_B129_STOCK_ARITHMETIC_PROOF.md` and PROJECT_STATUS.
+- Local Maven/Java25/PostgreSQL16, physical hardware, staging: NOT RUN. CI not yet reported successful; must verify exact PR HEAD after opening.
 
 ## Next
 1. Add side-effect-free math and scoped JUnit tests.
