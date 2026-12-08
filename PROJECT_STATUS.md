@@ -1,3 +1,9 @@
+## 2026-12-08 | POS-ARCH-003 B1.30 | in-memory event stream proof (SOURCE ONLY)
+
+- Pure `StockMovementReplay` applies hypothetical B1.29 stock movements with exact merchant/store/product/unit scope, unique request UUID, contiguous expected state versions and all-or-nothing result. No duplicate UUID may be applied twice. No persistence, database lock, authorization, price, sellable stock or checkout rights.
+- JUnit negative and conservation fixtures for ordered replay, stale/gap/reordered version, tenant/store/product/unit mismatch, duplicates, nulls, over-dispatch, overflow and preservation of initial immutable state.
+- [B1.30 source boundary](docs/POS_ARCH_003_B130_STOCK_EVENT_REPLAY.md). CI exact PR head pending; local Maven/Android/device and staging NOT RUN. Backend #178, mobile #327 and issuer #207 remain OPEN; production flags OFF.
+
 ## 2026-12-08 | POS-ARCH-003 B1.29 | pure store-scoped stock movement math (SOURCE ONLY)
 
 - Backend epic #178; mobile epic #327, policy #207 remain OPEN. Add `StockMovementArithmetic`: immutable candidate (merchant,store,product,unit) scope, on-hand/reserved conservation, RECEIVE/DISPATCH/RESERVE/RELEASE/FULFILL_RESERVED. Reject cross-scope, negative, zero, overflow, excessive dispatch, reserve, release or fulfillment. Positive atoms only, signed integer math, max 1e12.
