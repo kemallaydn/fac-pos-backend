@@ -183,6 +183,26 @@ class ProductionMigrationBoundaryIntegrationTest {
               AND tgname='trg_stock_candidate_version_insert'
               AND NOT tgisinternal
             """, Integer.class));
+
+        // V56 holds are test-only. App role may inspect metadata under
+        // production bootstrap, but MUST NOT be allowed to write candidate
+        // balances or receipts, nor have an active Spring admission bean.
+        assertTrue(context.getBeansOfType(
+            com.fac.pos.inventory.model.InternalStockHoldCandidateAdmission.class).isEmpty());
+        for (String table : java.util.List.of(
+                "pos_internal_stock_hold_candidate_balances",
+                "pos_internal_stock_hold_candidate_receipts")) {
+            assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM information_schema.tables
+                WHERE table_schema=current_schema() AND table_name=?
+                """, Integer.class, table));
+            for (String privilege : java.util.List.of("INSERT", "UPDATE", "DELETE")) {
+                assertEquals(Boolean.FALSE, jdbc.queryForObject(
+                    "SELECT has_table_privilege(?, ?)",
+                    Boolean.class, table, privilege));
+            }
+        }
+
         // V48 is category proposal history only; production remains fail-closed.
         assertEquals(1, jdbc.queryForObject("""
             SELECT count(*) FROM information_schema.tables
