@@ -1,3 +1,10 @@
+## POS-ARCH-003 B1.35 | Prevent the last-item oversell race in PostgreSQL
+
+- [x] Add dormant constrained V56 candidate balance + unique request/hold receipt rows, non-registered JDBC `InternalStockHoldCandidateAdmission` conditional atomic UPDATE under row lock, same-transaction receipt and exact idempotency-key fingerprint replay. Zero or foreign stock never authorizes a sale.
+- [x] Write real PostgreSQL16/Testcontainers concurrency tests: two cashiers for last atom, twenty attempts for five, concurrent same key and restart, altered fingerprint, denied replay, foreign scope/DB constraints. Source-only; no Java synchronized or Redis-only fake guarantee.
+- [ ] Exact PR HEAD complete Java25 + PostgreSQL16 CI SUCCESS and SHA-locked squash. Local tests/hardware NOT RUN.
+- [ ] Merchant-approved opening stock and SKU/unit ownership, trusted actor/terminal rights, server-side quote and **durable per-hold release/fulfill/refund** with payment UNKNOWN reconciliation, deadlock-safe multi-item transaction, independent provider/fiscal staging. #207/#178/#327 remain OPEN. This candidate is NOT live stock authorization.
+
 ## POS-PRICE-008 | Digest-bound quote ordinal allocation candidate (2026-12-09)
 
 - [x] Add pure proposed one-to-many `DraftQuoteLineAllocationWitness`, linking immutable quote digest/draft version, original draft-row index, each distinct quote-row ordinal and exact integer count. No active routes, database write, quantity conversion, financial state or quote issuance.
