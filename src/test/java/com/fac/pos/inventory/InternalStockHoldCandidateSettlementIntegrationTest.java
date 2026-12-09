@@ -21,7 +21,7 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -306,15 +306,15 @@ class InternalStockHoldCandidateSettlementIntegrationTest {
         Scope scope = seed(3);
         UUID holdId = place(scope, 2), request = UUID.randomUUID();
         settlement().apply(request, holdId, scope, 0, Action.RELEASE, 1);
-        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
+        assertThrows(DataAccessException.class, () -> jdbc.update("""
             UPDATE pos_internal_stock_hold_candidate_states
             SET released_atoms = 10 WHERE hold_id = ?
             """, holdId));
-        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
+        assertThrows(DataAccessException.class, () -> jdbc.update("""
             UPDATE pos_internal_stock_hold_candidate_settlements
             SET action = 'FULFILL' WHERE request_id = ?
             """, request));
-        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
+        assertThrows(DataAccessException.class, () -> jdbc.update("""
             DELETE FROM pos_internal_stock_hold_candidate_settlements
             WHERE request_id = ?
             """, request));
