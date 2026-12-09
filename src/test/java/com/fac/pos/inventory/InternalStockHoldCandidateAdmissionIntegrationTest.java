@@ -196,6 +196,43 @@ class InternalStockHoldCandidateAdmissionIntegrationTest {
     }
 
     @Test
+    void concurrentSameRequestAndHoldNeverLeaksTheOtherUniqueIndexConflict()
+            throws Exception {
+        Scope scope = seedHypotheticalBalance(24);
+        var firstInstance = admission();
+        var secondInstance = admission();
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            // The request_id AND hold_id indexes race independently. A
+            // repeated identical request must resolve to the original
+            // receipt regardless of which unique index arbitrates first.
+            for (int attempt = 0; attempt < 24; attempt++) {
+                UUID request = UUID.randomUUID();
+                UUID hold = UUID.randomUUID();
+                var gate = new CountDownLatch(1);
+                Future<InternalStockHoldCandidateAdmission.Receipt> a = pool.submit(() -> {
+                    gate.await();
+                    return firstInstance.place(request, hold, scope, 1);
+                });
+                Future<InternalStockHoldCandidateAdmission.Receipt> b = pool.submit(() -> {
+                    gate.await();
+                    return secondInstance.place(request, hold, scope, 1);
+                });
+                gate.countDown();
+                var first = a.get(30, TimeUnit.SECONDS);
+                var second = b.get(30, TimeUnit.SECONDS);
+                assertEquals(first, second);
+                assertEquals(Outcome.HELD, first.outcome());
+            }
+            assertEquals(24, count(scope, "reserved_atoms"));
+            assertEquals(24, count(scope, "version"));
+            assertEquals(24, receipts(scope));
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
     void sameIdWithChangedHoldQuantityOrScopeFailsWithoutAnySecondDebit() {
         Scope scope = seedHypotheticalBalance(9);
         Scope another = seedHypotheticalBalance(9);
