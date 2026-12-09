@@ -99,6 +99,7 @@ class OpenApiV1ContractTest {
             "/api/v1/internal-unit-conversion-proposals",
             "/api/v1/internal-unit-conversion-proposals/{id}",
             "/api/v1/internal-catalog/products/{productId}",
+            "/api/v1/internal-catalog/products/{productId}/barcodes",
             "/api/v1/internal-catalog/products/{productId}/disable",
             "/api/v1/internal-price-drafts",
             "/api/v1/internal-price-drafts/{draftId}",
@@ -354,6 +355,20 @@ class OpenApiV1ContractTest {
             adminPatch.get("x-fac-feature-flag"));
         assertTrue(map(adminPatch.get("responses")).containsKey("409"));
         assertEquals(Set.of("post"), map(paths.get(
+            "/api/v1/internal-catalog/products/{productId}/barcodes")).keySet());
+        var addBarcode = map(map(paths.get(
+            "/api/v1/internal-catalog/products/{productId}/barcodes")).get("post"));
+        assertEquals("fac.pos.catalog.internal-master-enabled",
+            addBarcode.get("x-fac-feature-flag"));
+        assertEquals(Map.of("bearerAuth", java.util.List.of()),
+            ((java.util.List<?>) addBarcode.get("security")).getFirst());
+        assertTrue(map(addBarcode.get("responses")).containsKey("200"));
+        assertTrue(map(addBarcode.get("responses")).containsKey("409"));
+        assertEquals(Set.of("merchantId", "storeId", "expectedVersion", "barcode"),
+            new java.util.HashSet<>((java.util.List<?>) map(map(
+                map(map(addBarcode.get("requestBody")).get("content"))
+                .get("application/json")).get("schema")).get("required")));
+        assertEquals(Set.of("post"), map(paths.get(
             "/api/v1/internal-catalog/products/{productId}/disable")).keySet());
         var adminDisable = map(map(paths.get(
             "/api/v1/internal-catalog/products/{productId}/disable")).get("post"));
@@ -590,10 +605,15 @@ class OpenApiV1ContractTest {
         PostMapping mutationDisable = InternalCatalogMutationController.class.getMethod(
             "disable", Authentication.class, UUID.class, Map.class)
             .getAnnotation(PostMapping.class);
+        PostMapping mutationAddBarcode = InternalCatalogMutationController.class.getMethod(
+            "addBarcode", Authentication.class, UUID.class, Map.class)
+            .getAnnotation(PostMapping.class);
         assertNotNull(mutationRoot);
         assertNotNull(mutationGet);
         assertNotNull(mutationPatch);
         assertNotNull(mutationDisable);
+        assertNotNull(mutationAddBarcode);
+        assertEquals("/{productId}/barcodes", mutationAddBarcode.value()[0]);
         assertEquals(mutationGet.value()[0], mutationPatch.value()[0]);
         RequestMapping priceDraftRoot = InternalPriceDraftAdminController.class
             .getAnnotation(RequestMapping.class);
@@ -753,6 +773,7 @@ class OpenApiV1ContractTest {
             priceDraftRoot.value()[0] + priceDraftGet.value()[0],
             readinessRoot.value()[0] + readinessGet.value()[0],
             mutationRoot.value()[0] + mutationGet.value()[0],
+            mutationRoot.value()[0] + mutationAddBarcode.value()[0],
             mutationRoot.value()[0] + mutationDisable.value()[0],
             terminalRoot.value()[0] + terminalList.value()[0],
             rosterRoot.value()[0] + rosterList.value()[0],
