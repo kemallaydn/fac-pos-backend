@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
@@ -128,4 +129,56 @@ class InternalCatalogMutationControllerTest {
         assertEquals(409, conflict.getStatusCode().value());
         assertFalse(conflict.getReason().contains("internal table"));
     }
+    private Map<String, Object> barcodeBody() {
+        return Map.of("merchantId", merchant.toString(), "storeId", store.toString(),
+            "expectedVersion", 8, "barcode", "0001234567890");
+    }
+
+    @Test
+    void verifiedManagerCanSubmitOnlyTheExactAdditionalBarcodeShape() {
+        when(identity.requireIdentityId(auth)).thenReturn("verified-manager");
+        when(catalog.addBarcodeAlias("verified-manager", merchant, store, product,
+            8L, "0001234567890")).thenReturn(active);
+        var value = api.addBarcode(auth, product, barcodeBody());
+        assertEquals(HttpStatus.OK, value.getStatusCode());
+        assertEquals("no-store", value.getHeaders().getCacheControl());
+        assertEquals(active, value.getBody());
+        verify(catalog).addBarcodeAlias("verified-manager", merchant, store, product,
+            8L, "0001234567890");
+    }
+
+    @Test
+    void aliasRejectsMoneyAndUnknownFieldsBeforeIdentityOrServiceCall() {
+        for (String key : new String[]{"price", "stock", "actorIdentityId", "sku",
+                "productId", "tax", "quantity", "paymentToken"}) {
+            var extra = new HashMap<>(barcodeBody());
+            extra.put(key, "forged");
+            assertEquals(400, assertThrows(ResponseStatusException.class,
+                () -> api.addBarcode(auth, product, extra)).getStatusCode().value());
+        }
+        for (Object version : new Object[]{-1, 1.5, "8", Boolean.TRUE}) {
+            var wrong = new HashMap<>(barcodeBody());
+            wrong.put("expectedVersion", version);
+            assertEquals(400, assertThrows(ResponseStatusException.class,
+                () -> api.addBarcode(auth, product, wrong)).getStatusCode().value());
+        }
+        var missing = new HashMap<>(barcodeBody());
+        missing.remove("barcode");
+        assertEquals(400, assertThrows(ResponseStatusException.class,
+            () -> api.addBarcode(auth, product, missing)).getStatusCode().value());
+        verifyNoInteractions(identity, catalog);
+    }
+
+    @Test
+    void aliasDuplicateAndStaleErrorsAre409WithoutLeakingDatabaseDetails() {
+        when(identity.requireIdentityId(auth)).thenReturn("verified-manager");
+        when(catalog.addBarcodeAlias("verified-manager", merchant, store, product,
+            8L, "0001234567890"))
+            .thenThrow(new DataIntegrityViolationException("merchant secret barcode"));
+        var conflict = assertThrows(ResponseStatusException.class,
+            () -> api.addBarcode(auth, product, barcodeBody()));
+        assertEquals(409, conflict.getStatusCode().value());
+        assertFalse(conflict.getReason().contains("secret barcode"));
+    }
+
 }

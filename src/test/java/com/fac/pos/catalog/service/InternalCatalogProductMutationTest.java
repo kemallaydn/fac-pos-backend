@@ -156,4 +156,48 @@ class InternalCatalogProductMutationTest {
         verify(products).saveAndFlush(product);
         // @Transactional rollback is proved by PostgreSQL integration; mocks are not DB transactions.
     }
+    @Test
+    void additionalBarcodeRequiresExactVersionAndAuditsOnlyOpaqueProductId() {
+        var result = service.addBarcodeAlias("owner", merchant, store, productId, 4L, "0000012345");
+        assertEquals(productId, result.id());
+        assertEquals("SKU-1", result.sku());
+        assertEquals("Elma", result.description());
+        assertTrue(result.active());
+        verify(products).saveAndFlush(product);
+        verify(barcodes).saveAndFlush(argThat(alias ->
+            alias.getMerchantId().equals(merchant) &&
+            alias.getProductId().equals(productId) &&
+            alias.getBarcode().equals("0000012345")));
+        verify(audit).record(eq(merchant), eq(store), isNull(), eq(actorUser),
+            eq("INTERNAL_CATALOG_BARCODE_ADDED"), eq(productId), isNull());
+    }
+
+    @Test
+    void staleMalformedAndForeignBarcodeAliasesNeverWrite() {
+        assertThrows(OptimisticLockingFailureException.class,
+            () -> service.addBarcodeAlias("owner", merchant, store, productId, 3L, "007"));
+        for (String invalid : new String[]{"", " 007", "A B", "007\\n", "0".repeat(65)}) {
+            assertThrows(IllegalArgumentException.class,
+                () -> service.addBarcodeAlias("owner", merchant, store, productId, 4L, invalid));
+        }
+        assertThrows(IllegalArgumentException.class,
+            () -> service.addBarcodeAlias("owner", merchant, store, productId, -1L, "007"));
+        assertThrows(IllegalArgumentException.class,
+            () -> service.addBarcodeAlias("owner", merchant, store, null, 4L, "007"));
+        verify(barcodes, never()).saveAndFlush(any());
+        verify(products, never()).saveAndFlush(any());
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void cashierCannotAddAliasAndCannotReadMerchantProductBeforePermission() {
+        when(authorization.requireStorePermission("cashier", merchant, store,
+                PosPermission.MANAGE_CATALOG))
+            .thenThrow(new AccessDeniedException("denied"));
+        assertThrows(AccessDeniedException.class,
+            () -> service.addBarcodeAlias("cashier", merchant, store, productId, 4L, "ALIAS"));
+        verify(products, never()).findByIdAndMerchantIdAndActiveTrue(any(), any());
+        verifyNoInteractions(barcodes, audit);
+    }
+
 }

@@ -43,3 +43,9 @@ This admission model does **not** implement RELEASE or FULFILL: those require in
 - Approved initial stock and unit/SKU mappings with trusted source and operational audit; design store/operator authority and high-integrity migrations.
 - Durable hold release/fulfill/cancel CAS, expiry policy, one-time reservation by signed quote, authorization, audit and ordered multi-item transactions with deadlock/concurrency tests.
 - Secure payment UNKNOWN reconciliation, verified success/failure, non-retry processing, hardware and fiscal staging with real merchant acceptance. Only then connect to cashier checkout. Keep #178, #327 and #207 open.
+
+## 2026-12-09 | Concurrent same-request/hold unique-index regression
+
+Post-merge full main CI [#48324407709](https://github.com/kemallaydn/fac-pos-backend/actions/runs/48324407709) exposed a real concurrency bug missed by the first green PR run: PostgreSQL may report the **hold_id** unique index conflict before the `request_id` index for two identical simultaneous submissions. `INSERT ... ON CONFLICT (request_id) DO NOTHING` consequently surfaced SQLSTATE 23505 instead of returning the original receipt. This is not proof of a double debit, but breaks the promised idempotent retry contract.
+
+Correction (pending exact-head CI in combined barcode branch #262): use `ON CONFLICT DO NOTHING` to cover **both** uniqueness constraints, then read and compare the original requestId/holdId/scope/quantity. A collision on a different request using an existing hold ID remains a fail-closed error; only exactly equal request fingerprints replay a durable original outcome. New PostgreSQL test repeats 24 simultaneous identical request+hold pairs across two connection-owning admission objects, asserting one stock increment and one receipt per pair. No real stock endpoint or financial activation.
