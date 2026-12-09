@@ -34,3 +34,7 @@ Require **exact PR HEAD complete FAC POS Backend Verify Java25/PostgreSQL16 SUCC
 ## Still BLOCKED before real POS sales
 
 Official merchant-approved opening stock and unit conversions, separate actor/terminal authorization, signed price/tax quote, transactional multi-line deterministic lock ordering, outbox/audit and refund/stock movement policies, verified provider PSP/TMS/fiscal outcome, explicit UNKNOWN/HOLD reconciliation, offline recovery, hardware acceptance, trusted expiry rules and live deployment approval. An uncertain payment result **must not release** its associated held inventory, and must never be charged twice. No current branch enables any of these.
+
+## 2026-12-09 | Immutable receipt finalization hardening
+
+PostgreSQL `CHECK` accepts NULL/UNKNOWN, so a forged `APPLIED` row with no result version could otherwise slip through without an explicit non-null predicate. V57 now enforces `APPLIED -> result_hold_version IS NOT NULL AND result_hold_version=expected+1` at CHECK and trigger boundaries. The database also forbids **any direct INSERT of APPLIED**, even with a mathematically valid version, by permitting only PENDING at INSERT; all APPLIED rows must pass the PENDING→APPLIED finalization trigger. Real PostgreSQL tests reject direct APPLIED inserts with both NULL and forged non-NULL result versions. These schema guarantees do not turn the candidate simulation into a payment/provider authorization or source of actual stock.
