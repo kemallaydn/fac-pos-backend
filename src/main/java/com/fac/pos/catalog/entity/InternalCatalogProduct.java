@@ -71,6 +71,16 @@ public class InternalCatalogProduct {
         this.updatedAt = Objects.requireNonNull(now);
     }
 
+    /**
+     * An immutable barcode alias was appended to this active product.
+     * Dirty the versioned parent row before alias insertion so two managers
+     * cannot each commit a barcode under the same expected product version.
+     * Never edits the SKU, existing aliases or product identity.
+     */
+    public void markBarcodeAliasAdded(Instant now) {
+        this.updatedAt = Objects.requireNonNull(now);
+    }
+
     /** Disable only; no method silently reactivates an archived product. */
     public void disable(Instant now) {
         this.active = false;
