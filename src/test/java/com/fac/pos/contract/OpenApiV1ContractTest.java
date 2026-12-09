@@ -364,10 +364,12 @@ class OpenApiV1ContractTest {
             ((java.util.List<?>) addBarcode.get("security")).getFirst());
         assertTrue(map(addBarcode.get("responses")).containsKey("200"));
         assertTrue(map(addBarcode.get("responses")).containsKey("409"));
+        var aliasRequestBody = map(addBarcode.get("requestBody"));
+        var aliasContent = map(aliasRequestBody.get("content"));
+        var aliasSchema = map(map(aliasContent.get("application/json")).get("schema"));
+        assertEquals(Boolean.FALSE, aliasSchema.get("additionalProperties"));
         assertEquals(Set.of("merchantId", "storeId", "expectedVersion", "barcode"),
-            new java.util.HashSet<>((java.util.List<?>) map(map(
-                map(map(addBarcode.get("requestBody")).get("content"))
-                .get("application/json")).get("schema")).get("required")));
+            Set.copyOf((java.util.List<?>) aliasSchema.get("required")));
         assertEquals(Set.of("post"), map(paths.get(
             "/api/v1/internal-catalog/products/{productId}/disable")).keySet());
         var adminDisable = map(map(paths.get(
