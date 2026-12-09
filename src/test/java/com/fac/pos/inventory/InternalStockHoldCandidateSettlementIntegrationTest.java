@@ -318,6 +318,15 @@ class InternalStockHoldCandidateSettlementIntegrationTest {
             DELETE FROM pos_internal_stock_hold_candidate_settlements
             WHERE request_id = ?
             """, request));
+        // PostgreSQL CHECK treats NULL as UNKNOWN (accepted) unless the
+        // APPLIED branch explicitly demands result_hold_version IS NOT NULL.
+        // A forged finalized receipt with a missing result version must fail.
+        assertThrows(DataAccessException.class, () -> jdbc.update("""
+            INSERT INTO pos_internal_stock_hold_candidate_settlements
+              (request_id, hold_id, action, requested_atoms,
+               expected_hold_version, outcome, result_hold_version)
+            VALUES (?, ?, 'RELEASE', 1, 25, 'APPLIED', NULL)
+            """, UUID.randomUUID(), holdId));
         assertEquals(1, hold(holdId, "released_atoms"));
         assertEquals(1, eventCount(holdId));
     }
