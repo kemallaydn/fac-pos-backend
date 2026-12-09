@@ -78,7 +78,12 @@ public class InternalCatalogProduct {
      * Never edits the SKU, existing aliases or product identity.
      */
     public void markBarcodeAliasAdded(Instant now) {
-        this.updatedAt = Objects.requireNonNull(now);
+        Objects.requireNonNull(now);
+        // Force a dirty versioned row even when the platform clock returns
+        // the exact previous timestamp. JPA @Version only increments if an
+        // UPDATE is actually issued, and a same-tick alias add must CAS too.
+        this.updatedAt = now.isAfter(updatedAt)
+            ? now : updatedAt.plusNanos(1_000);
     }
 
     /** Disable only; no method silently reactivates an archived product. */
