@@ -37,3 +37,10 @@ NEXT: 1) implement service/controller + tests; 2) update docs, open PR and verif
 - Local tests NOT RUN (GitHub editor has no checked-out JVM/Maven); open PR and require full exact-head Java25/PostgreSQL16 Testcontainers CI SUCCESS. Do NOT merge while absent/queued/failed.
 - Existing aborted reservation branch remains unmerged and outside this scope. No production flag toggles, payment, fiscal, tax, stock authoritative write or SKU mutation.
 - Next 1) open PR and diff-review. 2) inspect exact-head CI and fix proved regressions. 3) merge only on SUCCESS; then start distinct mobile companion PR and CI.
+
+## CHECKPOINT | 2026-12-09T14:40:02.210Z | POST-MERGE STOCK REGRESSION REPAIR
+
+- Stock #263 exact PR-head full run #48321847228 SUCCESS and merged to backend main `00b261e56d70e02b02ea54f4801ea88211d45a8b`. Its *main push* run #48324407709 subsequently FAILED (852 tests, 1 error) under simultaneous identical request+hold inputs: PostgreSQL SQLSTATE 23505 on `hold_id` unique constraint. This is a real idempotency race; we must repair, not dismiss it as flaky test noise.
+- Barcode PR #262 contains a clean two-parent reconciliation of #263 main plus its own feature changes. This branch now includes separate `fix(stock)` change in `InternalStockHoldCandidateAdmission.insertPending`: `ON CONFLICT DO NOTHING` on both indices with strict original-request fingerprint verification, plus **24-pair real PostgreSQL stress regression** in `InternalStockHoldCandidateAdmissionIntegrationTest`.
+- Any previous CI on PR heads `958597...` or `7afef...` is STALE. Require *new exact HEAD* full Java25/PostgreSQL16 Testcontainers SUCCESS after last docs commit before SHA-locked squash. No live stock, stock release, payment, fiscal or provider gate changes. No local Maven; test NOT RUN until GitHub CI completes.
+- Next: 1) verify combined exact-head full CI; 2) inspect stock stress results + all 852+ tests; 3) squash if green and then merge mobile #371 (its own exact-head JS/Source Contracts already green) after compatible backend API verified.
