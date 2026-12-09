@@ -27,3 +27,12 @@ No release/fulfill/payment, no durable live authorizing stock, legal unit normal
 No local Java25/PostgreSQL tests (GitHub connector); require exact PR-head full FAC POS Backend Verify before squash. Keep epic #178 open, blocker #207 OPEN.
 
 NEXT: 1) V56 + pure JDBC admission kernel, 2) actual Postgres concurrency regression tests and docs, 3) exact-head CI SUCCESS before merge; otherwise PAUSED_CI.
+
+## CHECKPOINT | 2026-12-09T14:05:02.816Z | PAUSED_CI
+
+- V56 source-only empty `SIMULATION_ONLY_UNVERIFIED` balance/receipt tables with per-merchant/store/product/unit identity and DB CHECK reserved<=onHand, durable unique request and hold UUID. No application-specific Flyway seeding or runtime writer.
+- `InternalStockHoldCandidateAdmission` uses DataSource transaction + unique PENDING receipt + conditional PostgreSQL UPDATE under row lock + finalized receipt; exact-key replay stable, changed fingerprint/cross-scope/hold reuse rejected, denied outcome persisted. NOT a Spring bean or a real stock ledger.
+- `InternalStockHoldCandidateAdmissionIntegrationTest` with real PG16/Testcontainers independent transactions, 1 atom/2 simultaneous cashiers, 5 atoms/20 concurrent, 2 simultaneous same key, denied/restart/changed payload, forged scope and DB CHECK. Synthetic fixture stock never implies approved opening stock.
+- Documentation `POS_ARCH_003_B135_ATOMIC_HOLD_POSTGRES.md`, project status and implementation plan committed. No local Java/PostgreSQL/Android/provider tests executed; exact PR-head full Backend Verify required.
+- Most urgent missing production tasks: actual validated opening stock/units, merchant/store/terminal authority, durable release/fulfill/cancel and payment UNKNOWN non-release, multi-item sorted lock order, signed price quote, fiscal/PSP staging; KEEP issues #178/#327/#207 OPEN.
+- Next 1) open PR. Next 2) inspect current HEAD complete Java25/PostgreSQL16 CI, fix verified test failures. Next 3) SHA-locked squash only on SUCCESS, no production activation.
