@@ -154,5 +154,26 @@ jobs:
           fi
           echo "Docker engine is healthy; proceeding with PostgreSQL Testcontainers."
       - name: Run complete Maven + PostgreSQL Testcontainers suite
-        run: mvn -B -ntp clean verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v caffeinate >/dev/null 2>&1 || {
+            echo "::error::macOS caffeinate is unavailable on this runner."
+            exit 1
+          }
+          echo "::notice::Full PostgreSQL verification started UTC=$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+          echo "::group::Runner power and disk diagnostics"
+          /usr/sbin/sysctl -n kern.boottime || true
+          /usr/bin/pmset -g assertions || true
+          df -h "$RUNNER_WORKSPACE" || true
+          echo "::endgroup::"
+          report_exit() {
+            result=$?
+            echo "::notice::Full PostgreSQL verification exited status=$result UTC=$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+          }
+          trap report_exit EXIT
+          # Keep the Mac awake while the SAME complete Maven/PostgreSQL gate runs.
+          # Sleep prevention is not protection against lid-close, runner service
+          # termination or lost network; any such event still fails the CI gate.
+          caffeinate -ims mvn -B -ntp clean verify
 

@@ -1,3 +1,9 @@
+## 2026-12-09 | POS-INT-010 | macOS runner idle-sleep guard, diagnostics (CI PROPOSED, NOT VERIFIED)
+
+- Issue [#259](https://github.com/kemallaydn/fac-pos-backend/issues/259): backend `main` and PR verification have intermittently terminated during full PostgreSQL16 Testcontainers execution, often without a completed test step or downloadable GitHub job log. The actual cause is **UNCONFIRMED**. Prior backend PR #257 exact-head full CI eventually succeeded; #258 exact-head attempt 2 subsequently completed SUCCESS and PR #258 was merged to main as `7fedc19ef7fd0a5d64781935a7a6cd04d5c87b22`.
+- Source-only CI change: wrap **unchanged** `mvn -B -ntp clean verify` in macOS `caffeinate -ims` to request an idle-sleep assertion for the duration of the test command, and record sanitized UTC start/exit, boot/power assertions and disk space. An absent exit marker can help identify abrupt runner termination, but cannot prove the cause. This does not prevent lid closure, host shutdown, lost network or forced process termination.
+- Preserve existing Java25/Maven/Docker steps, full PostgreSQL gate, concurrency groups, permissions and job timeout. **No tests skipped, no CI SUCCESS claimed**. Local macOS runner tests NOT RUN; new exact-HEAD CI required before merge. No production financial/inventory flags, runtime stock write privileges, prices, payment, issuer authorization, device or fiscal capabilities changed.
+
 ## 2026-12-08 | POS-ARCH-003 B1.33 | two-connection candidate revision race (SOURCE TEST ONLY)
 
 - Stacked on V55 #257. A real PostgreSQL16 integration test opens two independent JDBC connections and races distinct request UUIDs for the same merchant/store/product/proposed-unit candidate version 1; exactly one insert is accepted, one fails with PostgreSQL 23505/23514, final candidate count is 1 and proposed counts remain untouched.
