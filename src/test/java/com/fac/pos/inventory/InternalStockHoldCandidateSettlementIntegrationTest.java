@@ -323,6 +323,21 @@ class InternalStockHoldCandidateSettlementIntegrationTest {
     }
 
     @Test
+    void insufficientAdmissionNeverProducesASettleableHold() {
+        Scope scope = seed(0);
+        UUID holdId = UUID.randomUUID();
+        assertEquals(InternalStockHoldCandidateAdmission.Outcome.INSUFFICIENT,
+            admission().place(UUID.randomUUID(), holdId, scope, 1).outcome());
+        assertEquals(0, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_stock_hold_candidate_states
+            WHERE hold_id = ?
+            """, Integer.class, holdId));
+        assertThrows(IllegalStateException.class, () -> settlement().apply(
+            UUID.randomUUID(), holdId, scope, 0, Action.RELEASE, 1));
+        assertEquals(0, balance(scope, "reserved_atoms"));
+    }
+
+    @Test
     void malformedInputCannotCreateAnEventOrAdjustStock() {
         Scope scope = seed(2);
         UUID holdId = place(scope, 1);
