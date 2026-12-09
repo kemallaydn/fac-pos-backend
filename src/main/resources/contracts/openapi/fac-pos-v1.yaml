@@ -1040,8 +1040,8 @@ paths:
     post:
       tags: [Catalog]
       operationId: addInternalCatalogProductBarcodeV1
-      summary: Append an immutable barcode alias to one active INTERNAL product
-      description: Default OFF. OWNER/MANAGER MANAGE_CATALOG. Must read the active product version first. No price, VAT, inventory, sale or payment authority. Never rewrites existing aliases.
+      summary: Append immutable barcode alias to active INTERNAL product
+      description: Default OFF, OWNER or MANAGER only, exact version; no price, stock or checkout.
       x-fac-feature-flag: fac.pos.catalog.internal-master-enabled
       security:
         - bearerAuth: []
@@ -1059,7 +1059,30 @@ paths:
                 merchantId: { type: string, format: uuid }
                 storeId: { type: string, format: uuid }
                 expectedVersion: { type: integer, format: int64, minimum: 0 }
-                barcode: { type: string, minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9._-]{1,64}
+                barcode: { type: string, minLength: 1, maxLength: 64 }
+      responses:
+        '200':
+          description: Versioned identity metadata only, Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, merchantId, sku, description, active, version]
+                properties:
+                  id: { type: string, format: uuid }
+                  merchantId: { type: string, format: uuid }
+                  sku: { type: string }
+                  description: { type: string }
+                  active: { type: boolean }
+                  version: { type: integer, format: int64, minimum: 0 }
+        '400': { description: Malformed barcode, version or unknown request fields. }
+        '401': { description: No verified bearer JWT. }
+        '403': { description: Denied merchant, store or role. }
+        '404': { description: Inactive, missing product or feature disabled. }
+        '409': { description: Duplicate barcode or stale optimistic version. }
+  /api/v1/internal-catalog/products/{productId}/disable:
+    post:
       tags: [Catalog]
       operationId: disableInternalCatalogProductV1
       summary: Versioned irreversible soft-disable, barcode identities reserved
