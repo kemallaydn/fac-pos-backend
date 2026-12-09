@@ -24,3 +24,12 @@ Current tests: NOT RUN; require exact HEAD GitHub Java25 Maven + PostgreSQL16 Te
 2. Implement V58 batch schema, unregistered JDBC helper and defensive test coverage.
 3. Update migration production-role boundary, docs, project status and implementation plan; open linked PR; wait exact-head CI and fix failures before merge.
 4. END / PAUSE checkpoint on branch with outcomes, PR, blocking external gates.
+
+## CHECKPOINT 2026-12-09T17:45:14.743Z | IN_PROGRESS / SOURCE READY
+
+- V58 proposed-only migration: `src/main/resources/db/migration/V58__stock_hold_candidate_atomic_basket.sql`, unique batch/request and immutable batch line snapshots; triggers reject forged final results or partial V56/V57 HELD line coverage. Never grants app DML.
+- Pure unregistered JDBC `src/main/java/com/fac/pos/inventory/model/InternalStockHoldCandidateBasketAdmission.java`: exact merchant/store, product/unit scope and unique holds; normalized product/unit UUID locking; one JDBC transaction for all V56 receipts, V57 states, and balance increments; SAVEPOINT rolls back partial holds before committing durable INSUFFICIENT batch, idempotent retry compares all lines/UUIDs/amounts.
+- Actual PG16 tests authored `src/test/java/com/fac/pos/inventory/InternalStockHoldCandidateBasketAdmissionIntegrationTest.java`: 2-cashier reverse-order last-unit race, same request concurrency/restart, second-line failure and denial replay, single-product admission coexistence, malformed/foreign scope, unique batch collision, forged terminal event and finalized line tamper, absent proposed balance.
+- Production boundary `src/test/java/com/fac/pos/synchronization/service/ProductionMigrationBoundaryIntegrationTest.java`: V58, no Spring candidate bean, no production app INSERT/UPDATE/DELETE on either table, both finality triggers present.
+- `docs/POS_ARCH_003_B137_ATOMIC_BASKET_HOLD_POSTGRES.md`, `PROJECT_STATUS.md`, `IMPLEMENTATION_PLAN.md` updated. No local Java/PG runtime and **CI NOT RUN** as of this checkpoint. Actual source/merchant stock/unit/price/PSP/TMS/fiscal and terminal/Android approval blocked.
+- Next: open PR linked to active LEG-034 #104, inspect exact-head CI, patch failures without faking PASS, merge only on complete SUCCESS. Do not reopen closed #178.
