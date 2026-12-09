@@ -106,7 +106,11 @@ public final class InternalStockHoldCandidateAdmission {
                     (request_id, hold_id, merchant_id, store_id, product_id,
                      unit_id, requested_atoms, outcome, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', CURRENT_TIMESTAMP)
-                ON CONFLICT (request_id) DO NOTHING
+                -- Both request_id and hold_id are unique. Concurrent
+                -- identical retries may encounter either constraint first;
+                -- handle all uniqueness conflicts by reading/validating the
+                -- original request_id receipt, never by reserving twice.
+                ON CONFLICT DO NOTHING
                 RETURNING request_id
                 """)) {
             statement.setObject(1, requestId);
