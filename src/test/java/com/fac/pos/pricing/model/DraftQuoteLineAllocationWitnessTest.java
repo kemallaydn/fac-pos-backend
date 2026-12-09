@@ -113,10 +113,9 @@ class DraftQuoteLineAllocationWitnessTest {
         assertThrows(IllegalArgumentException.class, () -> requireExact(draft(), q,
             witness(q, new Slice(0, 0, 2),
                 new Slice(1, 1, 2), new Slice(0, 2, 4))));
-        assertThrows(IllegalArgumentException.class, () -> requireExact(draft(),
-            quote(List.of(priced("000123", "SKU-A", 5, 100, 0))),
-            witness(quote(List.of(priced("000123", "SKU-A", 5, 100, 0))),
-                new Slice(0, 0, 5))));
+        var missingDraftRow = quote(List.of(priced("000123", "SKU-A", 5, 100, 0)));
+        assertThrows(IllegalArgumentException.class, () -> requireExact(
+            draft(), missingDraftRow, witness(missingDraftRow, new Slice(0, 0, 5))));
         assertThrows(IllegalArgumentException.class, () -> new Slice(-1, 0, 1));
         assertThrows(IllegalArgumentException.class, () -> new Slice(0, -1, 1));
         assertThrows(IllegalArgumentException.class, () -> new Slice(0, 0, 0));
