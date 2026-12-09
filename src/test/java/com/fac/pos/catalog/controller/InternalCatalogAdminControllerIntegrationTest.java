@@ -776,8 +776,16 @@ class InternalCatalogAdminControllerIntegrationTest {
         long initial = version(productId);
         mvc.perform(addAlias(outsider, productId, initial, "0000000022"))
             .andExpect(status().isNotFound());
-        mvc.perform(addAlias(owner, productId, initial, "0000000033")
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + cashier.bearer()))
+        // Build a request with ONLY the cashier's bearer. Appending a second
+        // Authorization header to addAlias(owner, ...) leaves the first OWNER
+        // token active and is not a valid negative security test.
+        mvc.perform(post("/api/v1/internal-catalog/products/" + productId + "/barcodes")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + cashier.bearer())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"merchantId":"%s","storeId":"%s","expectedVersion":%d,
+                     "barcode":"0000000033"}
+                    """.formatted(owner.merchantId(), owner.storeId(), initial)))
             .andExpect(status().isForbidden());
         mvc.perform(addAlias(owner, productId, initial, "bad barcode"))
             .andExpect(status().isBadRequest());
