@@ -148,8 +148,5 @@ ON pos_internal_stock_hold_candidate_batches
 FOR EACH ROW
 EXECUTE FUNCTION pos_candidate_batch_finality();
 
-CREATE INDEX idx_stock_batch_lines_hold
-ON pos_internal_stock_hold_candidate_batch_lines (hold_id);
-
 -- Nothing seeds on-hand stock, creates payment authority, or authorizes
 -- release on uncertain/UNKNOWN processor outcomes.
