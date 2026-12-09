@@ -28,3 +28,12 @@ Parent: https://github.com/kemallaydn/fac-pos-backend/issues/178
 - Local checkout/Maven/Java25/PostgreSQL not available through this GitHub connector: NOT RUN.
 - Require exact PR HEAD full FAC POS Backend Verify SUCCESS including PostgreSQL Testcontainers and pure JUnit tests before SHA-locked squash.
 - At END/PAUSE append source commits, head/run results and next 1-3 actions; keep #159 open for business/vendor acceptance.
+
+## CHECKPOINT | 2026-12-09 | PAUSED_CI
+
+- Production-inert proposed `src/main/java/com/fac/pos/pricing/model/DraftQuoteLineAllocationWitness.java` committed `d126aba65536e21cfe27b4e1304c0457c282bcb0`.
+- Synthetic JUnit `src/test/java/com/fac/pos/pricing/model/DraftQuoteLineAllocationWitnessTest.java` committed `865dd2f22393d05aeee91b6c4df3b914deecb6fa`, with isolated omitted-draft-row regression repair `d081e47c903644b399d451891adc0d416bae5c25`.
+- Document `docs/POS_PRICE_008_DRAFT_QUOTE_LINE_WITNESS.md` committed `ee7b12de3dff0614a1559f023066abaef030bae9`; `PROJECT_STATUS.md` `e7a9b2ab5aab2bd6933b234f3907c16a157c6bdd`; `IMPLEMENTATION_PLAN.md` `f58250a17c9c8b714cdaced2f80c836bcedaaabc`.
+- No local Java/Node/Maven, PostgreSQL or physical hardware tests run. Open scoped PR and require exact-head complete Backend Verify Java25/PostgreSQL16 SUCCESS before merge. No provider, issuer, stock, priced checkout or fiscal approval.
+- Any future active archive/checkout integration requires independently approved one-to-many split and signed evidence; this PR leaves the strict positional archive unchanged. Keep parent #159 open.
+- Next 1: open PR and inspect source diff. Next 2: verify exact PR-head CI and fix only proved failures. Next 3: squash if full gate SUCCESS; record merge on issue/PR.
