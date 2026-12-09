@@ -1036,6 +1036,51 @@ paths:
         '403': { description: Denied active merchant/store or role. }
         '404': { description: Product not active, unknown or feature disabled. }
         '409': { description: Stale optimistic expectedVersion conflict. }
+  /api/v1/internal-catalog/products/{productId}/barcodes:
+    post:
+      tags: [Catalog]
+      operationId: addInternalCatalogProductBarcodeV1
+      summary: Append immutable barcode alias to active INTERNAL product
+      description: Default OFF, OWNER or MANAGER only, exact version; no price, stock or checkout.
+      x-fac-feature-flag: fac.pos.catalog.internal-master-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [merchantId, storeId, expectedVersion, barcode]
+              properties:
+                merchantId: { type: string, format: uuid }
+                storeId: { type: string, format: uuid }
+                expectedVersion: { type: integer, format: int64, minimum: 0 }
+                barcode: { type: string, minLength: 1, maxLength: 64 }
+      responses:
+        '200':
+          description: Versioned identity metadata only, Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, merchantId, sku, description, active, version]
+                properties:
+                  id: { type: string, format: uuid }
+                  merchantId: { type: string, format: uuid }
+                  sku: { type: string }
+                  description: { type: string }
+                  active: { type: boolean }
+                  version: { type: integer, format: int64, minimum: 0 }
+        '400': { description: Malformed barcode, version or unknown request fields. }
+        '401': { description: No verified bearer JWT. }
+        '403': { description: Denied merchant, store or role. }
+        '404': { description: Inactive, missing product or feature disabled. }
+        '409': { description: Duplicate barcode or stale optimistic version. }
   /api/v1/internal-catalog/products/{productId}/disable:
     post:
       tags: [Catalog]

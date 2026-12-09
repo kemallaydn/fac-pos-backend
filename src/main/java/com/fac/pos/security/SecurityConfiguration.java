@@ -27,6 +27,7 @@ public class SecurityConfiguration {
                 "/api/v1/identity-drafts", "/api/v1/identity-drafts/*",
                 "/api/v1/internal-catalog/products", "/api/v1/internal-catalog/products/*",
                 "/api/v1/internal-catalog/products/*/disable",
+                "/api/v1/internal-catalog/products/*/barcodes",
                 "/api/v1/internal-category-proposals",
                 "/api/v1/internal-category-proposals/products/*",
                 "/api/v1/internal-category-proposals/*/reviews",
@@ -73,7 +74,8 @@ public class SecurityConfiguration {
                     "/api/v1/internal-catalog/products/*",
                     "/api/v1/internal-price-drafts/*").authenticated()
                 .requestMatchers(HttpMethod.POST,
-                    "/api/v1/internal-catalog/products/*/disable").authenticated()
+                    "/api/v1/internal-catalog/products/*/disable",
+                    "/api/v1/internal-catalog/products/*/barcodes").authenticated()
                 .requestMatchers(HttpMethod.PUT, "/api/v1/identity-drafts/*").authenticated()
                 .requestMatchers(HttpMethod.DELETE, "/api/v1/identity-drafts/*").authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/v1/auth/password-login").permitAll()

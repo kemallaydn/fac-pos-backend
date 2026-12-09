@@ -71,6 +71,21 @@ public class InternalCatalogProduct {
         this.updatedAt = Objects.requireNonNull(now);
     }
 
+    /**
+     * An immutable barcode alias was appended to this active product.
+     * Dirty the versioned parent row before alias insertion so two managers
+     * cannot each commit a barcode under the same expected product version.
+     * Never edits the SKU, existing aliases or product identity.
+     */
+    public void markBarcodeAliasAdded(Instant now) {
+        Objects.requireNonNull(now);
+        // Force a dirty versioned row even when the platform clock returns
+        // the exact previous timestamp. JPA @Version only increments if an
+        // UPDATE is actually issued, and a same-tick alias add must CAS too.
+        this.updatedAt = now.isAfter(updatedAt)
+            ? now : updatedAt.plusNanos(1_000);
+    }
+
     /** Disable only; no method silently reactivates an archived product. */
     public void disable(Instant now) {
         this.active = false;

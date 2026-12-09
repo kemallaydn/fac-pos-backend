@@ -234,6 +234,37 @@ public class InternalCatalogMasterService {
         return toAdminProduct(saved);
     }
 
+    /**
+     * Append one immutable barcode alias for an active internal product.
+     * The existing (merchant,barcode) unique constraint forbids assigning a
+     * barcode to another product or re-adding an old/disabled product's alias.
+     * A dirty @Version parent row serializes concurrent edits using the exact
+     * product version returned by an authenticated detail read.
+     *
+     * Neither this alias nor its receipt is sellable price or stock evidence.
+     */
+    @Transactional
+    public AdminProduct addBarcodeAlias(String verifiedActor, UUID merchantId,
+            UUID storeId, UUID productId, Long expectedVersion, String barcode) {
+        validateProductMutation(productId, expectedVersion);
+        validateCode(barcode);
+        var scope = authorization.requireStorePermission(
+            verifiedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
+        var product = requireActiveProduct(merchantId, productId);
+        requireExpectedVersion(product, expectedVersion);
+
+        var now = clock.instant();
+        product.markBarcodeAliasAdded(now);
+        var saved = products.saveAndFlush(product);
+        // Never change or replace an old alias. Transaction rollback includes
+        // the version bump when the merchant-scoped unique insert fails.
+        barcodes.saveAndFlush(new InternalCatalogBarcode(
+            UUID.randomUUID(), merchantId, productId, barcode, now));
+        audit.record(merchantId, storeId, null, scope.userId(),
+            "INTERNAL_CATALOG_BARCODE_ADDED", productId, null);
+        return toAdminProduct(saved);
+    }
+
     /** Soft-disable retains merchant SKU and every exact barcode reservation. */
     @Transactional
     public AdminProduct disableProduct(String verifiedActor, UUID merchantId,

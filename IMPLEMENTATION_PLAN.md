@@ -5,6 +5,14 @@
 - [ ] Reconcile against latest backend main (PR #262 includes fixes to V56 admission unique-index retry) and run exact new PR HEAD full Java25/PostgreSQL16 Testcontainers CI SUCCESS; squash only afterward. Current code has no approval for live stock.
 - [ ] Independently approved merchant opening stock, SKU/unit authority and per-terminal rights; signed quote, refund/audit/outbox, per-cart sorted lock order, PSP/TMS/fiscal reconciliation and device staging. UNKNOWN payment never auto-releases stock. Blocked issues #178/#207/#327 stay OPEN.
 
+## POS-ARCH-003 | Real INTERNAL extra barcode administration
+
+- [x] Add versioned OWNER/MANAGER `POST /api/v1/internal-catalog/products/{productId}/barcodes` using already-existing merchant-scoped barcode uniqueness, active product and JPA CAS, opaque audit and transaction rollback. Keep old SKU/aliases immutable, production flag OFF, no financial side effects.
+- [x] Update strict OpenAPI and bearer-only CSRF/route allowlist. Add Java unit + real JWT/MockMvc/PostgreSQL16 tests for valid alias, duplicate/retired alias, stale version, wrong tenant/role and malformed request. See [contract](docs/POS_ARCH_003_INTERNAL_BARCODE_ALIAS_WRITE.md).
+- [ ] Exact PR-head full Java25 + PostgreSQL16 Testcontainers CI and SHA-locked squash; local tests NOT RUN.
+- [ ] Mobile companion explicit alias entry, non-retry on unknown outcome, and product-list refresh after response; default-OFF remains.
+- [ ] Real stock balance and approved currency/KDV/price/quote/payment/fiscal rules need independent authorization (#207). No automatic checkout from barcode identity.
+
 ## POS-ARCH-003 B1.35 | Prevent the last-item oversell race in PostgreSQL
 
 - [x] Add dormant constrained V56 candidate balance + unique request/hold receipt rows, non-registered JDBC `InternalStockHoldCandidateAdmission` conditional atomic UPDATE under row lock, same-transaction receipt and exact idempotency-key fingerprint replay. Zero or foreign stock never authorizes a sale.
