@@ -1,3 +1,10 @@
+## POS-ARCH-003 B1.36 | Hold-scoped candidate settlement lifecycle
+
+- [x] Design test-only V57 state per HELD receipt, immutable original vs remaining/released/fulfilled with SQL CHECK and trigger-based same-transaction opening, plus append-only unique settlement events.
+- [x] Pure, unregistered PostgreSQL JDBC candidate `InternalStockHoldCandidateSettlement`: per-hold+scope+version CAS, RELEASE reserved only, FULFILL reserved+onHand, immutable request receipt, all-or-nothing rollback and exact replay. Real PG16 tests include final-atom concurrent RELEASE/FULFILL, changed request fingerprints, stale versions and wrong hold, corrupted aggregate rollback and production app denial.
+- [ ] Reconcile against latest backend main (PR #262 includes fixes to V56 admission unique-index retry) and run exact new PR HEAD full Java25/PostgreSQL16 Testcontainers CI SUCCESS; squash only afterward. Current code has no approval for live stock.
+- [ ] Independently approved merchant opening stock, SKU/unit authority and per-terminal rights; signed quote, refund/audit/outbox, per-cart sorted lock order, PSP/TMS/fiscal reconciliation and device staging. UNKNOWN payment never auto-releases stock. Blocked issues #178/#207/#327 stay OPEN.
+
 ## POS-ARCH-003 B1.35 | Prevent the last-item oversell race in PostgreSQL
 
 - [x] Add dormant constrained V56 candidate balance + unique request/hold receipt rows, non-registered JDBC `InternalStockHoldCandidateAdmission` conditional atomic UPDATE under row lock, same-transaction receipt and exact idempotency-key fingerprint replay. Zero or foreign stock never authorizes a sale.
