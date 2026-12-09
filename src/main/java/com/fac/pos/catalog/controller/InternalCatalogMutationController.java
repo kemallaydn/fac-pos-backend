@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -25,8 +26,9 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Optional backend-managed identity metadata only. Never edits SKU/barcodes,
- * supplies price/stock, invokes external PMS or grants checkout authority.
+ * Optional backend-managed identity metadata only. Existing SKU/barcode
+ * aliases stay immutable; additional aliases may be appended with exact
+ * version/role checks. No price, stock, PMS or checkout authority.
  */
 @RestController
 @RequestMapping("/api/v1/internal-catalog/products")
@@ -37,6 +39,8 @@ public class InternalCatalogMutationController {
         Set.of("merchantId", "storeId", "expectedVersion", "description");
     private static final Set<String> DISABLE_FIELDS =
         Set.of("merchantId", "storeId", "expectedVersion");
+    private static final Set<String> ADD_BARCODE_FIELDS =
+        Set.of("merchantId", "storeId", "expectedVersion", "barcode");
     private final CurrentPosIdentity identity;
     private final InternalCatalogMasterService catalog;
 
@@ -73,6 +77,24 @@ public class InternalCatalogMutationController {
             merchantId, storeId, productId, expected, description));
     }
 
+    /**
+     * Explicit additive barcode identity only. Never edit/reassign existing
+     * aliases and never infer stock, price or checkout rights.
+     */
+    @PostMapping("/{productId}/barcodes")
+    public ResponseEntity<AdminProduct> addBarcode(
+            Authentication authentication, @PathVariable("productId") UUID productId,
+            @RequestBody Map<String, Object> body) {
+        requireFields(body, ADD_BARCODE_FIELDS);
+        UUID merchantId = uuid(body, "merchantId");
+        UUID storeId = uuid(body, "storeId");
+        long expected = expectedVersion(body);
+        String barcode = text(body, "barcode");
+        String actor = identity.requireIdentityId(authentication);
+        return respond(() -> catalog.addBarcodeAlias(actor,
+            merchantId, storeId, productId, expected, barcode));
+    }
+
     /** Intentional soft-disable. No retry if request outcome is unknown. */
     @PostMapping("/{productId}/disable")
     public ResponseEntity<AdminProduct> disable(
@@ -97,6 +119,9 @@ public class InternalCatalogMutationController {
         } catch (OptimisticLockingFailureException stale) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Internal product version conflict");
+        } catch (DataIntegrityViolationException duplicate) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Internal product identity already in use");
         } catch (IllegalArgumentException malformed) {
             throw invalid();
         }
