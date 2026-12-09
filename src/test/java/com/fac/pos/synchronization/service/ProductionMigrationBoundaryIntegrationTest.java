@@ -108,7 +108,9 @@ class ProductionMigrationBoundaryIntegrationTest {
         // V35 review decisions, V36 catalog, V37 unapproved price DRAFTs
         // and V38 unapproved review proposals. Only migrator applies schema.
         // The separate migrator applies all versions, never app credentials.
-        assertEquals(55, jdbc.queryForObject("""
+        // V56 adds dormant, unverified candidate stock balance/receipt
+        // tables. This is schema existence, NOT runtime write authority.
+        assertEquals(56, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
             """, Integer.class));
