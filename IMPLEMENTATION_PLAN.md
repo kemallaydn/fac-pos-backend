@@ -1,3 +1,11 @@
+## POS-ARCH-003 | Real INTERNAL extra barcode administration
+
+- [x] Add versioned OWNER/MANAGER `POST /api/v1/internal-catalog/products/{productId}/barcodes` using already-existing merchant-scoped barcode uniqueness, active product and JPA CAS, opaque audit and transaction rollback. Keep old SKU/aliases immutable, production flag OFF, no financial side effects.
+- [x] Update strict OpenAPI and bearer-only CSRF/route allowlist. Add Java unit + real JWT/MockMvc/PostgreSQL16 tests for valid alias, duplicate/retired alias, stale version, wrong tenant/role and malformed request. See [contract](docs/POS_ARCH_003_INTERNAL_BARCODE_ALIAS_WRITE.md).
+- [ ] Exact PR-head full Java25 + PostgreSQL16 Testcontainers CI and SHA-locked squash; local tests NOT RUN.
+- [ ] Mobile companion explicit alias entry, non-retry on unknown outcome, and product-list refresh after response; default-OFF remains.
+- [ ] Real stock balance and approved currency/KDV/price/quote/payment/fiscal rules need independent authorization (#207). No automatic checkout from barcode identity.
+
 ## POS-PRICE-008 | Digest-bound quote ordinal allocation candidate (2026-12-09)
 
 - [x] Add pure proposed one-to-many `DraftQuoteLineAllocationWitness`, linking immutable quote digest/draft version, original draft-row index, each distinct quote-row ordinal and exact integer count. No active routes, database write, quantity conversion, financial state or quote issuance.
