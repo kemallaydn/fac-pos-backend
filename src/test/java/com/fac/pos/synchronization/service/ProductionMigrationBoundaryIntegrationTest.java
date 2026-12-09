@@ -110,7 +110,7 @@ class ProductionMigrationBoundaryIntegrationTest {
         // The separate migrator applies all versions, never app credentials.
         // V56 adds dormant, unverified candidate stock balance/receipt
         // tables. This is schema existence, NOT runtime write authority.
-        assertEquals(56, jdbc.queryForObject("""
+        assertEquals(57, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
             """, Integer.class));
@@ -202,6 +202,35 @@ class ProductionMigrationBoundaryIntegrationTest {
                     Boolean.class, table, privilege));
             }
         }
+
+        // V57 is candidate per-hold settlement evidence, never live stock.
+        assertTrue(context.getBeansOfType(
+            com.fac.pos.inventory.model.InternalStockHoldCandidateSettlement.class).isEmpty());
+        for (String table : java.util.List.of(
+                "pos_internal_stock_hold_candidate_states",
+                "pos_internal_stock_hold_candidate_settlements")) {
+            assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM information_schema.tables
+                WHERE table_schema=current_schema() AND table_name=?
+                """, Integer.class, table));
+            for (String privilege : java.util.List.of("INSERT", "UPDATE", "DELETE")) {
+                assertEquals(Boolean.FALSE, jdbc.queryForObject(
+                    "SELECT has_table_privilege(?, ?)",
+                    Boolean.class, table, privilege));
+            }
+        }
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pg_trigger
+            WHERE tgrelid='pos_internal_stock_hold_candidate_receipts'::regclass
+              AND tgname='trg_stock_candidate_hold_open'
+              AND NOT tgisinternal
+            """, Integer.class));
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pg_trigger
+            WHERE tgrelid='pos_internal_stock_hold_candidate_settlements'::regclass
+              AND tgname='trg_stock_candidate_settlement_finality'
+              AND NOT tgisinternal
+            """, Integer.class));
 
         // V48 is category proposal history only; production remains fail-closed.
         assertEquals(1, jdbc.queryForObject("""
