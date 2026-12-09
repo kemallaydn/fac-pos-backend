@@ -31,6 +31,12 @@ import com.fac.pos.store.repository.StoreRepository;
 import com.fac.pos.user.entity.PosUser;
 import com.fac.pos.user.repository.PosUserRepository;
 import java.time.Instant;
+import java.sql.SQLException;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import javax.sql.DataSource;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -81,6 +87,7 @@ class InternalStockCountProposalIntegrationTest {
     @Autowired PosUserRepository users;
     @Autowired MerchantMembershipRepository memberships;
     @Autowired JdbcTemplate jdbc;
+    @Autowired DataSource dataSource;
     @Autowired MockMvc mvc;
     @Autowired IdentityStore identities;
     @Autowired LoginSessionStore sessions;
@@ -549,6 +556,71 @@ class InternalStockCountProposalIntegrationTest {
             SELECT count(*) FROM pos_internal_stock_count_proposals
             WHERE merchant_id=? AND store_id=?
             """, Integer.class, owner.merchant(), owner.store()));
+    }
+
+    @Test
+    void v55ConcurrentCandidateInsertSameScopeAndRevisionAllowsExactlyOneCommit()
+            throws Exception {
+        var owner = scope(MerchantRole.OWNER);
+        UUID productId = product(owner), unitId = unit(owner);
+        String insert = """
+            INSERT INTO pos_internal_stock_candidate_events
+              (request_id, merchant_id, store_id, product_id, unit_proposal_id,
+               candidate_version, kind, quantity_atoms, status, recorded_at)
+            VALUES (?, ?, ?, ?, ?, 1, 'RECEIVE', 1,
+                    'SIMULATION_ONLY_UNVERIFIED', now())
+            """;
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch ready = new CountDownLatch(2);
+        Callable<Boolean> writer = () -> {
+            try (var connection = dataSource.getConnection();
+                 var statement = connection.prepareStatement(insert)) {
+                statement.setObject(1, UUID.randomUUID());
+                statement.setObject(2, owner.merchant());
+                statement.setObject(3, owner.store());
+                statement.setObject(4, productId);
+                statement.setObject(5, unitId);
+                ready.countDown();
+                if (!start.await(10, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Candidate race did not start");
+                }
+                try {
+                    return statement.executeUpdate() == 1;
+                } catch (SQLException rejected) {
+                    // Either the V55 revision guard or V54 unique key must deny
+                    // the loser. Any unrelated SQL error remains a test failure.
+                    if ("23514".equals(rejected.getSQLState())
+                            || "23505".equals(rejected.getSQLState())) {
+                        return false;
+                    }
+                    throw rejected;
+                }
+            }
+        };
+
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            var first = executor.submit(writer);
+            var second = executor.submit(writer);
+            assertTrue(ready.await(10, TimeUnit.SECONDS));
+            start.countDown();
+            int accepted = (first.get(20, TimeUnit.SECONDS) ? 1 : 0)
+                + (second.get(20, TimeUnit.SECONDS) ? 1 : 0);
+            assertEquals(1, accepted);
+            assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM pos_internal_stock_candidate_events
+                WHERE merchant_id=? AND store_id=? AND product_id=?
+                  AND unit_proposal_id=? AND candidate_version=1
+                """, Integer.class, owner.merchant(), owner.store(), productId, unitId));
+            assertEquals(0, jdbc.queryForObject("""
+                SELECT count(*) FROM pos_internal_stock_count_proposals
+                WHERE merchant_id=? AND store_id=?
+                """, Integer.class, owner.merchant(), owner.store()));
+        } finally {
+            start.countDown();
+            executor.shutdownNow();
+            assertTrue(executor.awaitTermination(10, TimeUnit.SECONDS));
+        }
     }
 
 }
