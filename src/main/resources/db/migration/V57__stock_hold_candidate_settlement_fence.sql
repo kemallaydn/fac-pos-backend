@@ -96,6 +96,16 @@ BEGIN
   IF TG_OP = 'DELETE' THEN
     RAISE EXCEPTION 'candidate settlement receipt deletion denied';
   END IF;
+  -- A CHECK constraint alone permits a forged APPLIED insert when a caller
+  -- supplies a mathematically consistent result version. Only the original
+  -- PENDING receipt can be created; one permitted UPDATE finalizes it.
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.outcome IS DISTINCT FROM 'PENDING'
+        OR NEW.result_hold_version IS NOT NULL THEN
+      RAISE EXCEPTION 'candidate settlement receipt must begin PENDING';
+    END IF;
+    RETURN NEW;
+  END IF;
   IF OLD.outcome <> 'PENDING'
       OR NEW.outcome <> 'APPLIED'
       OR NEW.result_hold_version IS NULL
@@ -114,7 +124,7 @@ END;
 $$;
 
 CREATE TRIGGER trg_stock_candidate_settlement_finality
-BEFORE UPDATE OR DELETE ON pos_internal_stock_hold_candidate_settlements
+BEFORE INSERT OR UPDATE OR DELETE ON pos_internal_stock_hold_candidate_settlements
 FOR EACH ROW
 EXECUTE FUNCTION pos_stock_candidate_settlement_finality();
 
