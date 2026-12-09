@@ -45,3 +45,9 @@ The production migration boundary must verify V58 was migrated separately from a
 ## Future actual POS integration remains blocked
 
 An authorized merchant stock opening event/ledger, trusted unit and store scope, active role/terminal/session validation, immutable signed quote, payment UNKNOWN reconciliation, refund/expiry policy, audit/outbox, Android scanner/scale/printer and fiscal/PSP/TMS provider acceptance must exist independently. This PR does not close LEG-034 #104, mobile #327, or issuer blocker #207.
+
+## PostgreSQL integration finding: absent balance FK boundary (2026-12-09)
+
+The first exact-head full CI [#48365533963](https://github.com/kemallaydn/fac-pos-backend/actions/runs/48365533963) executed 885 tests, with one **real error** (not a race assertion failure): `knownProductWithoutSyntheticScopedBalanceIsDeniedNotInventedStock`. V56 receipt insertion has an FK to a scoped candidate balance, so attempting INSERT before the conditional balance UPDATE raises a foreign key exception when no balance row exists.
+
+The fix checks **only existence** of the four-column scoped balance row before attempting the V56 receipt insert. Absence returns INSUFFICIENT, triggering the same V58 whole-basket SAVEPOINT rollback and immutable denial receipt. There is still **no SELECT of available quantity before write**: concurrency and actual stock admission remain guarded by the original conditional `UPDATE ... WHERE on_hand_atoms-reserved_atoms >= requested`, which rechecks after concurrent commits. A concurrent row delete after the existence check remains a fail-closed FK/transaction rollback, not a successful reservation. Extended real PostgreSQL test asserts denial is permanently replayable after an absent synthetic balance is later inserted. Full re-run against the **latest head** is required.
