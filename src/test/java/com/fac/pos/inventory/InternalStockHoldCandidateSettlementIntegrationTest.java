@@ -327,6 +327,14 @@ class InternalStockHoldCandidateSettlementIntegrationTest {
                expected_hold_version, outcome, result_hold_version)
             VALUES (?, ?, 'RELEASE', 1, 25, 'APPLIED', NULL)
             """, UUID.randomUUID(), holdId));
+        // A mathematically valid non-NULL result must also NOT be allowed
+        // to bypass the mandatory PENDING->APPLIED transition on INSERT.
+        assertThrows(DataAccessException.class, () -> jdbc.update("""
+            INSERT INTO pos_internal_stock_hold_candidate_settlements
+              (request_id, hold_id, action, requested_atoms,
+               expected_hold_version, outcome, result_hold_version)
+            VALUES (?, ?, 'RELEASE', 1, 25, 'APPLIED', 26)
+            """, UUID.randomUUID(), holdId));
         assertEquals(1, hold(holdId, "released_atoms"));
         assertEquals(1, eventCount(holdId));
     }
