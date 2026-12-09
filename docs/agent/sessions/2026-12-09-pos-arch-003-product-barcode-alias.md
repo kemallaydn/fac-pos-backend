@@ -29,3 +29,11 @@ Companion issue: https://github.com/kemallaydn/fac-pos-mobile/issues/327
 Local Java/Maven/Android: NOT RUN. Only exact PR HEAD full Backend Verify SUCCESS (incl Java25/PostgreSQL16) authorizes squash. No CI claims until run results checked.
 
 NEXT: 1) implement service/controller + tests; 2) update docs, open PR and verify exact-head CI; 3) merge only upon SUCCESS; add mobile companion separately.
+
+## CHECKPOINT | 2026-12-09 | PAUSED_CI
+
+- Code: `InternalCatalogProduct.markBarcodeAliasAdded` forces JPA parent version bump on a new immutable alias. `InternalCatalogMasterService.addBarcodeAlias` is transactional, exact version+store/tenant+OWNER/MANAGER+active product, uses existing merchant barcode unique DB constraint and audit. `InternalCatalogMutationController.addBarcode` POST /products/{productId}/barcodes validates exact body and maps both DB uniqueness and concurrent version changes to HTTP 409. `SecurityConfiguration` adds exact authenticated route and CSRF exemption.
+- OpenAPI 3.1 `fac-pos-v1.yaml` and `OpenApiV1ContractTest` updated with only this real guarded endpoint. New JUnit cases in `InternalCatalogProductMutationTest`, `InternalCatalogMutationControllerTest` and `InternalCatalogAdminControllerIntegrationTest` include signed JWT/PostgreSQL, two aliases + old original, 409 rollback, foreign tenant/role, disabled barcode, malicious fields. Backend docs `POS_ARCH_003_INTERNAL_BARCODE_ALIAS_WRITE.md`, `PROJECT_STATUS.md`, `IMPLEMENTATION_PLAN.md` updated.
+- Local tests NOT RUN (GitHub editor has no checked-out JVM/Maven); open PR and require full exact-head Java25/PostgreSQL16 Testcontainers CI SUCCESS. Do NOT merge while absent/queued/failed.
+- Existing aborted reservation branch remains unmerged and outside this scope. No production flag toggles, payment, fiscal, tax, stock authoritative write or SKU mutation.
+- Next 1) open PR and diff-review. 2) inspect exact-head CI and fix proved regressions. 3) merge only on SUCCESS; then start distinct mobile companion PR and CI.
