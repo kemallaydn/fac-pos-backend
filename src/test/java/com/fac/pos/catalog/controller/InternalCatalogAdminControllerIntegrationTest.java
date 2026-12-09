@@ -717,4 +717,106 @@ class InternalCatalogAdminControllerIntegrationTest {
     }
 
 
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder addAlias(
+            Scope caller, UUID productId, long expectedVersion, String barcode) {
+        return post("/api/v1/internal-catalog/products/" + productId + "/barcodes")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + caller.bearer())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {"merchantId":"%s","storeId":"%s","expectedVersion":%d,
+                 "barcode":"%s"}
+                """.formatted(caller.merchantId(), caller.storeId(), expectedVersion, barcode));
+    }
+
+    @Test
+    void ownerAddsImmutableSecondBarcodeWithVersionedAuditAndListVisibility()
+            throws Exception {
+        Scope owner = scope(MerchantRole.OWNER);
+        UUID productId = registerProduct(owner, "SKU-ALIAS", "0000001234");
+        long initial = version(productId);
+
+        mvc.perform(addAlias(owner, productId, initial, "0000005678"))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.id").value(productId.toString()))
+            .andExpect(jsonPath("$.sku").value("SKU-ALIAS"))
+            .andExpect(jsonPath("$.version").value(initial + 1))
+            .andExpect(jsonPath("$.price").doesNotExist())
+            .andExpect(jsonPath("$.stock").doesNotExist());
+        assertEquals(productId, barcodes.findByMerchantIdAndBarcode(
+            owner.merchantId(), "0000005678").orElseThrow().getProductId());
+        assertEquals(productId, barcodes.findByMerchantIdAndBarcode(
+            owner.merchantId(), "0000001234").orElseThrow().getProductId());
+        mvc.perform(list(owner, 0, 20))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.products[0].barcodes.length()").value(2))
+            .andExpect(jsonPath("$.products[0].barcodes[0]").value("0000001234"))
+            .andExpect(jsonPath("$.products[0].barcodes[1]").value("0000005678"));
+
+        mvc.perform(addAlias(owner, productId, initial, "0000009999"))
+            .andExpect(status().isConflict());
+        mvc.perform(addAlias(owner, productId, initial + 1, "0000005678"))
+            .andExpect(status().isConflict());
+        assertTrue(barcodes.findByMerchantIdAndBarcode(
+            owner.merchantId(), "0000009999").isEmpty());
+        assertEquals(initial + 1, version(productId));
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_audit_events WHERE merchant_id = ?
+              AND subject_id = ? AND action = 'INTERNAL_CATALOG_BARCODE_ADDED'
+            """, Integer.class, owner.merchantId(), productId));
+    }
+
+    @Test
+    void aliasRejectsOtherTenantCashierDisabledProductAndMalformedFields()
+            throws Exception {
+        Scope owner = scope(MerchantRole.OWNER);
+        Scope outsider = scope(MerchantRole.OWNER);
+        Scope cashier = scope(MerchantRole.CASHIER);
+        UUID productId = registerProduct(owner, "SKU-LOCKED", "0000000011");
+        long initial = version(productId);
+        mvc.perform(addAlias(outsider, productId, initial, "0000000022"))
+            .andExpect(status().isNotFound());
+        mvc.perform(addAlias(owner, productId, initial, "0000000033")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + cashier.bearer()))
+            .andExpect(status().isForbidden());
+        mvc.perform(addAlias(owner, productId, initial, "bad barcode"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(addAlias(owner, productId, -1, "0000000033"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/v1/internal-catalog/products/" + productId + "/barcodes")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + owner.bearer())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"merchantId":"%s","storeId":"%s","expectedVersion":%d,
+                     "barcode":"0000000033","price":5}
+                    """.formatted(owner.merchantId(), owner.storeId(), initial)))
+            .andExpect(status().isBadRequest());
+        assertEquals(initial, version(productId));
+        assertTrue(barcodes.findByMerchantIdAndBarcode(
+            owner.merchantId(), "0000000033").isEmpty());
+
+        mvc.perform(disable(owner, productId, initial)).andExpect(status().isOk());
+        mvc.perform(addAlias(owner, productId, initial + 1, "0000000044"))
+            .andExpect(status().isNotFound());
+        assertTrue(barcodes.findByMerchantIdAndBarcode(
+            owner.merchantId(), "0000000044").isEmpty());
+    }
+
+    @Test
+    void managerCannotStealBarcodeEvenAfterItsOriginalProductWasDisabled()
+            throws Exception {
+        Scope manager = scope(MerchantRole.MANAGER);
+        UUID original = registerProduct(manager, "SKU-ORIGINAL", "012345678");
+        UUID other = registerProduct(manager, "SKU-OTHER", "987654321");
+        long firstVersion = version(original);
+        mvc.perform(disable(manager, original, firstVersion))
+            .andExpect(status().isOk());
+        long otherVersion = version(other);
+        mvc.perform(addAlias(manager, other, otherVersion, "012345678"))
+            .andExpect(status().isConflict());
+        assertEquals(otherVersion, version(other));
+        assertEquals(original, barcodes.findByMerchantIdAndBarcode(
+            manager.merchantId(), "012345678").orElseThrow().getProductId());
+    }
+
 }
