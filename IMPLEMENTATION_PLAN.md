@@ -1,3 +1,11 @@
+## LEG-034 B1.37 | Multi-line candidate stock contention safety
+
+- [x] Source/test-only V58 immutable batch and scoped line receipts, outcome/line-count/HELD-completeness trigger and default-denied production DB role.
+- [x] Unregistered atomic PostgreSQL `InternalStockHoldCandidateBasketAdmission`: 1..16 unique product/unit candidate scopes per store, deterministic row lock ordering, single-transaction V56/V57 HELD per line, SAVEPOINT all-or-nothing rollback on insufficient line and persisted idempotent rejection, exact fingerprint replay or denial.
+- [x] Java25 + real PG16 integration tests authored: inverted A/B two-cashier final-item contention, partial rollback, stale denial replay, cross-tenant/duplicate/invalid input, same request concurrent race, single-item overlap, DB immutable finality and production app DML denial.
+- [ ] Create linked partial LEG-034 #104 PR, run **exact current PR HEAD** FAC POS Backend Verify full Java25/PostgreSQL16 Testcontainers, inspect/repair failures, squash only on complete SUCCESS, recheck new main CI. This is NOT live approved stock.
+- [ ] Independently merchant-approved opening stock, active terminal scope, legal unit/tax/price, payment UNKNOWN reconciliation, signed quote, live ledger/correction, fiscal/PSP/TMS integration and Android acceptance (issues #104/#207/mobile #327 remain OPEN). Historic backend epic #178 was closed by owner; no reopening or false acceptance.
+
 ## POS-ARCH-003 B1.36 | Hold-scoped candidate settlement lifecycle
 
 - [x] Design test-only V57 state per HELD receipt, immutable original vs remaining/released/fulfilled with SQL CHECK and trigger-based same-transaction opening, plus append-only unique settlement events.
