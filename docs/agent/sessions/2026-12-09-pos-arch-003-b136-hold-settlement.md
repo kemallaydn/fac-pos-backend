@@ -29,3 +29,10 @@ NEXT: 1) V57 + JDBC class + concurrent JUnit. 2) docs and PR. 3) reconcile with 
 - `src/test/java/com/fac/pos/synchronization/service/ProductionMigrationBoundaryIntegrationTest.java`: expected V57 with production runtime no INSERT/UPDATE/DELETE on new tables and no settlement Spring bean.
 - Design doc `docs/POS_ARCH_003_B136_HOLD_SETTLEMENT_POSTGRES.md`, PROJECT_STATUS, IMPLEMENTATION_PLAN updated. Local Java25/Postgres/Android/provider tests **NOT RUN**. This source-only candidate is NOT authorized real stock or checkout.
 - NEXT: reconcile to backend main bbcc1423 without losing combined docs or V56 idempotency fix; open PR; require exact-head full Java25/PostgreSQL16 CI SUCCESS. Issue #178/#207 remains OPEN, as do hardware/PSP/fiscal gates.
+
+## CHECKPOINT | 2026-12-09T14:52:20.493Z | NULL FINALITY HARDENING / PAUSED_CI
+
+- On final PostgreSQL schema review, discovered CHECK expressions with NULL are UNKNOWN, not FALSE; the V57 `APPLIED` branch's missing `result_hold_version` could evade a CHECK and PL/pgSQL comparison. Added explicit `result_hold_version IS NOT NULL` in APPLIED CHECK and trigger in commit `47cfcaafc52b755c2e7023a1087b5c2afabfa35a`.
+- Added adversarial real PostgreSQL direct INSERT test asserting `APPLIED` with NULL result version is refused (commit `c74164dd6f1024cdfa8c41b03c1e0ac423a46daa`). This is not local test proof: **local Java/PG NOT RUN**, full PR-head Java25/PostgreSQL16/Testcontainers CI required SUCCESS after latest commit.
+- No production stock source, authorization, Spring wiring, payment/PSP/TMS/fiscal, unknown settlement auto-release or external unit/issuer rights. Keep #178/#207/#327 OPEN.
+- Next: check exact head new full CI, inspect failures, repair if proved; only SHA-lock squash after complete success, report post-merge main CI separately.
