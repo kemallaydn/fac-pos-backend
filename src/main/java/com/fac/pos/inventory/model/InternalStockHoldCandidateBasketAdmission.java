@@ -214,6 +214,14 @@ public final class InternalStockHoldCandidateBasketAdmission {
         // change that order when adding stock locks or a provider adapter.
         for (StoredLine stored : storedLines) {
             Line line = stored.line();
+            // A V56 receipt has a composite FK to the candidate balance.
+            // An ABSENT scoped balance must yield a persisted whole-basket
+            // denial, not a FK exception before the guarded UPDATE runs.
+            // This checks only ROW EXISTENCE, never available quantity:
+            // the conditional UPDATE below remains the concurrency gate.
+            if (!scopedBalanceExists(connection, line.scope())) {
+                return false;
+            }
             if (!insertAdmissionPending(connection,
                     stored.admissionRequestId(), line)) {
                 // A hold ID collides with another request. Never silently
@@ -227,6 +235,24 @@ public final class InternalStockHoldCandidateBasketAdmission {
             finalizeAdmission(connection, stored.admissionRequestId());
         }
         return true;
+    }
+
+    private static boolean scopedBalanceExists(Connection connection,
+            Scope scope) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement("""
+                SELECT 1 FROM pos_internal_stock_hold_candidate_balances
+                WHERE merchant_id = ? AND store_id = ?
+                  AND product_id = ? AND unit_id = ?
+                """)) {
+            bindScope(statement, 1, scope);
+            try (ResultSet result = statement.executeQuery()) {
+                if (!result.next()) return false;
+                if (result.next()) {
+                    throw new IllegalStateException("Nonunique candidate balance scope");
+                }
+                return true;
+            }
+        }
     }
 
     private static boolean insertAdmissionPending(Connection connection,
