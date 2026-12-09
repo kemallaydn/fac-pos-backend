@@ -75,8 +75,9 @@ CREATE TABLE pos_internal_stock_hold_candidate_settlements (
   ),
   CONSTRAINT ck_stock_candidate_settlement_outcome CHECK (
     (outcome = 'PENDING' AND result_hold_version IS NULL)
-    OR (outcome = 'APPLIED' AND
-        result_hold_version = expected_hold_version + 1)
+    OR (outcome = 'APPLIED'
+        AND result_hold_version IS NOT NULL
+        AND result_hold_version = expected_hold_version + 1)
   ),
   CONSTRAINT ck_stock_candidate_settlement_unverified
     CHECK (authority = 'SIMULATION_ONLY_UNVERIFIED')
@@ -97,6 +98,7 @@ BEGIN
   END IF;
   IF OLD.outcome <> 'PENDING'
       OR NEW.outcome <> 'APPLIED'
+      OR NEW.result_hold_version IS NULL
       OR NEW.result_hold_version <> OLD.expected_hold_version + 1
       OR NEW.request_id IS DISTINCT FROM OLD.request_id
       OR NEW.hold_id IS DISTINCT FROM OLD.hold_id
