@@ -409,10 +409,23 @@ class InternalStockHoldCandidateBasketAdmissionIntegrationTest {
             WHERE merchant_id=? AND store_id=? AND product_id=? AND unit_id=?
             """, pair.b().merchantId(), pair.b().storeId(),
                 pair.b().productId(), pair.b().unitId());
-        var result = batcher().place(UUID.randomUUID(), UUID.randomUUID(), lines(pair));
+        UUID request = UUID.randomUUID(), batch = UUID.randomUUID();
+        var inputs = lines(pair);
+        var result = batcher().place(request, batch, inputs);
         assertEquals(Outcome.INSUFFICIENT, result.outcome());
         assertEquals(0, balance(pair.a(), "reserved_atoms"));
         assertEquals(0, receipts(pair.a()));
         assertEquals(0, receipts(pair.b()));
+        assertEquals(1, batches(pair));
+
+        // Even if synthetic stock arrives later, the SAME request remains
+        // durably denied. A fresh request is needed; never replay as HELD.
+        putBalance(pair.b(), 2);
+        assertEquals(result, new InternalStockHoldCandidateBasketAdmission(dataSource)
+            .place(request, batch, List.of(inputs.get(1), inputs.get(0))));
+        assertEquals(0, balance(pair.a(), "reserved_atoms"));
+        assertEquals(0, balance(pair.b(), "reserved_atoms"));
+        assertEquals(Outcome.HELD, batcher().place(
+            UUID.randomUUID(), UUID.randomUUID(), lines(pair)).outcome());
     }
 }
