@@ -36,3 +36,10 @@ NEXT: 1) V57 + JDBC class + concurrent JUnit. 2) docs and PR. 3) reconcile with 
 - Added adversarial real PostgreSQL direct INSERT test asserting `APPLIED` with NULL result version is refused (commit `c74164dd6f1024cdfa8c41b03c1e0ac423a46daa`). This is not local test proof: **local Java/PG NOT RUN**, full PR-head Java25/PostgreSQL16/Testcontainers CI required SUCCESS after latest commit.
 - No production stock source, authorization, Spring wiring, payment/PSP/TMS/fiscal, unknown settlement auto-release or external unit/issuer rights. Keep #178/#207/#327 OPEN.
 - Next: check exact head new full CI, inspect failures, repair if proved; only SHA-lock squash after complete success, report post-merge main CI separately.
+
+## CHECKPOINT | 2026-12-09T14:54:58.498Z | FORGED FINAL RECEIPT CLOSED / PAUSED_CI
+
+- In addition to APPLIED non-null check `47cfcaaf...` and null-version negative test `c74164dd...`, V57 finality trigger now forbids **direct APPLIED INSERT** even with a valid forged result version (commit `7d2a0ec132df4ddba99974b82ddf5289bc8953ca`). Real PG negative test added `9fbaba1dda7ff2308a3320b759c316be96ca8601`.
+- Only PENDING event insert and unchanged-identity PENDING→APPLIED UPDATE can create completed settlement evidence. This is still unverified candidate data and not a signed/authorized provider receipt.
+- Previous exact-head CI #48329207598 was for OLD head `3bb8f736...` and is STALE; require current exact-head full FAC POS Backend Verify Java25+PG16 SUCCESS, not simply compile or pure unit. No local JVM/PG. No checkout/PSP/fiscal/UNKNOWN automatic release.
+- NEXT: verify newest PR head CI, inspect failures, squash merge only with complete SUCCESS; record final main or leave PAUSED_CI. Production approval blockers #178/#207 remain OPEN.
