@@ -1,3 +1,10 @@
+## POS-PRICE-008 | Digest-bound quote ordinal allocation candidate (2026-12-09)
+
+- [x] Add pure proposed one-to-many `DraftQuoteLineAllocationWitness`, linking immutable quote digest/draft version, original draft-row index, each distinct quote-row ordinal and exact integer count. No active routes, database write, quantity conversion, financial state or quote issuance.
+- [x] Add adversarial synthetic JUnit for exact quantity conservation, mixed price/VAT/evidence on one barcode, wrong source identity, repeated/missing/out-of-range ordinals, wrong scope/digest/draft version and no source mutation; document in [POS-PRICE-008](docs/POS_PRICE_008_DRAFT_QUOTE_LINE_WITNESS.md). These check implementation code, not verified vendor behavior.
+- [ ] Same exact PR HEAD full Java25/PostgreSQL16/Testcontainers CI SUCCESS then SHA-locked squash merge; local tests and native staging NOT RUN at authoring.
+- [ ] Official source/issuer and legally competent price/tax/unit authorization; inventory reservations, split allocation business rules, signed quote, refund ordinal/replay policy, PSP/TMS/fiscal/hardware staging. #159 / #207 / #178 and LEG-033/034/035/036 remain OPEN; **DO NOT wire the proposed witness into `SaleQuoteArchive.store` or payment.**
+
 ## LEG-143 | HTTP request ID (source-only partial)
 
 - [x] New server-owned UUIDv4 response header and request MDC with exception-safe restore/cleanup; ignore inbound IDs.
