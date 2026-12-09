@@ -110,7 +110,7 @@ class ProductionMigrationBoundaryIntegrationTest {
         // The separate migrator applies all versions, never app credentials.
         // V56 adds dormant, unverified candidate stock balance/receipt
         // tables. This is schema existence, NOT runtime write authority.
-        assertEquals(57, jdbc.queryForObject("""
+        assertEquals(58, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
             """, Integer.class));
@@ -231,6 +231,35 @@ class ProductionMigrationBoundaryIntegrationTest {
               AND tgname='trg_stock_candidate_settlement_finality'
               AND NOT tgisinternal
             """, Integer.class));
+
+        // V58 is a source-only, all-or-nothing basket stock proof. Runtime
+        // must neither register its JDBC helper nor WRITE either new table.
+        assertTrue(context.getBeansOfType(
+            com.fac.pos.inventory.model.InternalStockHoldCandidateBasketAdmission.class)
+            .isEmpty());
+        for (String table : java.util.List.of(
+                "pos_internal_stock_hold_candidate_batches",
+                "pos_internal_stock_hold_candidate_batch_lines")) {
+            assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM information_schema.tables
+                WHERE table_schema=current_schema() AND table_name=?
+                """, Integer.class, table));
+            for (String privilege : java.util.List.of("INSERT", "UPDATE", "DELETE")) {
+                assertEquals(Boolean.FALSE, jdbc.queryForObject(
+                    "SELECT has_table_privilege(?, ?)",
+                    Boolean.class, table, privilege));
+            }
+        }
+        for (String tableAndTrigger : java.util.List.of(
+                "pos_internal_stock_hold_candidate_batches|trg_stock_batch_finality",
+                "pos_internal_stock_hold_candidate_batch_lines|trg_stock_batch_line_finality")) {
+            String[] parts = tableAndTrigger.split("\\|");
+            assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM pg_trigger
+                WHERE tgrelid = ?::regclass AND tgname=?
+                  AND NOT tgisinternal
+                """, Integer.class, parts[0], parts[1]));
+        }
 
         // V48 is category proposal history only; production remains fail-closed.
         assertEquals(1, jdbc.queryForObject("""
