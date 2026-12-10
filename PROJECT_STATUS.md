@@ -1,3 +1,7 @@
+## 2026-12-10 | LEG-035 #105 basket VAT observation
+
+- #269 main CI #48545649095 SUCCESS. Frozen Logging.js:143–154 sums included VAT before rounding. Added exact rational basket VAT helper with explicit rounding, separate from existing per-line quote. Three regression tests authored; exact-head CI pending. No fiscal approval, fractional quantities, discount allocation or runtime wiring.
+
 ## 2026-12-10 | LEG-033 #103 price-list missing-reference correction
 
 - #268 merged as `7e9d8390467d82ddf03d5299d8c05beb7a8eee23`; main CI #48535223745 SUCCESS.
