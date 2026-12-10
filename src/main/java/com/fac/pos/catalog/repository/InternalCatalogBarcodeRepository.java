@@ -13,6 +13,8 @@ public interface InternalCatalogBarcodeRepository
     Optional<InternalCatalogBarcode> findByMerchantIdAndBarcode(
         UUID merchantId, String barcode);
 
+    long countByMerchantIdAndProductId(UUID merchantId, UUID productId);
+
     /** Fetch all exact barcode aliases for this page in one scoped query. */
     List<InternalCatalogBarcode> findByMerchantIdAndProductIdInOrderByBarcodeAsc(
         UUID merchantId, Collection<UUID> productIds);
