@@ -35,6 +35,7 @@ import com.fac.pos.store.repository.StoreRepository;
 import com.fac.pos.user.entity.PosUser;
 import com.fac.pos.user.repository.PosUserRepository;
 import java.time.Instant;
+import javax.sql.DataSource;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -89,6 +90,7 @@ class InternalCatalogAdminControllerIntegrationTest {
     @Autowired TerminalEnrollmentChallengeRepository challengeRepository;
     @Autowired TrustedTerminalDeviceKeyRepository trustedKeyRepository;
     @Autowired JdbcTemplate jdbc;
+    @Autowired DataSource dataSource;
 
     private record Scope(UUID merchantId, UUID storeId, String bearer, UUID userId) {}
 
@@ -177,6 +179,83 @@ class InternalCatalogAdminControllerIntegrationTest {
         return jdbc.queryForObject(
             "SELECT row_version FROM pos_internal_catalog_products WHERE id = ?",
             Long.class, productId);
+    }
+
+    @Test
+    void catalogPageKeepsProductAndAliasesInOneSnapshotAcrossConcurrentCommit() throws Exception {
+        Scope owner = scope(MerchantRole.OWNER);
+        UUID productId = registerProduct(owner, "SKU-SNAPSHOT", "000123");
+        var executor = Executors.newSingleThreadExecutor();
+        try (var writer = dataSource.getConnection()) {
+            writer.setAutoCommit(false);
+            try {
+                // Synthetic fixture only. Block the batched alias SELECT, not
+                // the first product Slice, until both identity changes commit.
+                try (var lock = writer.createStatement()) {
+                    lock.execute("LOCK TABLE pos_internal_catalog_barcodes IN ACCESS EXCLUSIVE MODE");
+                }
+                var reading = executor.submit(() -> mvc.perform(list(owner, 0, 20)));
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                boolean blocked = false;
+                try (var waiting = writer.prepareStatement("""
+                    SELECT EXISTS (
+                      SELECT 1 FROM pg_locks l
+                      WHERE l.relation = 'pos_internal_catalog_barcodes'::regclass
+                        AND NOT l.granted
+                        AND pg_backend_pid() = ANY(pg_blocking_pids(l.pid))
+                    )
+                    """)) {
+                    do {
+                        try (var rows = waiting.executeQuery()) {
+                            assertTrue(rows.next());
+                            blocked = rows.getBoolean(1);
+                        }
+                        if (!blocked) Thread.sleep(25);
+                    } while (!blocked && !reading.isDone() && System.nanoTime() < deadline);
+                }
+                assertTrue(blocked, "Reader reached the blocked alias query");
+                try (var rename = writer.prepareStatement("""
+                    UPDATE pos_internal_catalog_products
+                    SET description = 'Yeni Elma', row_version = row_version + 1,
+                        updated_at = clock_timestamp()
+                    WHERE id = ? AND merchant_id = ?
+                    """)) {
+                    rename.setObject(1, productId);
+                    rename.setObject(2, owner.merchantId());
+                    assertEquals(1, rename.executeUpdate());
+                }
+                try (var add = writer.prepareStatement("""
+                    INSERT INTO pos_internal_catalog_barcodes
+                      (id, merchant_id, product_id, barcode, created_at)
+                    VALUES (?, ?, ?, '000124', clock_timestamp())
+                    """)) {
+                    add.setObject(1, UUID.randomUUID());
+                    add.setObject(2, owner.merchantId());
+                    add.setObject(3, productId);
+                    assertEquals(1, add.executeUpdate());
+                }
+                writer.commit();
+
+                reading.get(20, TimeUnit.SECONDS)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.products[0].id").value(productId.toString()))
+                    .andExpect(jsonPath("$.products[0].description").value("Elma"))
+                    .andExpect(jsonPath("$.products[0].barcodes.length()").value(1))
+                    .andExpect(jsonPath("$.products[0].barcodes[0]").value("000123"));
+            } finally {
+                // Also releases the table lock if any test assertion fails.
+                writer.rollback();
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+        mvc.perform(list(owner, 0, 20))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.products[0].id").value(productId.toString()))
+            .andExpect(jsonPath("$.products[0].description").value("Yeni Elma"))
+            .andExpect(jsonPath("$.products[0].barcodes.length()").value(2))
+            .andExpect(jsonPath("$.products[0].barcodes[0]").value("000123"))
+            .andExpect(jsonPath("$.products[0].barcodes[1]").value("000124"));
     }
 
     @Test
