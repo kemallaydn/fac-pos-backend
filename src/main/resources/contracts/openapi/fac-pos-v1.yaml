@@ -1439,6 +1439,29 @@ paths:
         '401': { description: Missing verified JWT. }
         '403': { description: Disabled or unauthorized. }
         '500': { description: Report unavailable, inconsistent or exceeds cohort bound. No partial totals. }
+  /api/v1/reports/day-sales-with-refunds-and-cash:
+    get:
+      tags: [Day Sales]
+      operationId: getDaySalesRefundCashReportV1
+      summary: Gated reservation-day sales, refund and recorded cash cohort
+      description: Default and production disabled. VIEW_REPORTS required. Europe/Istanbul, previous 90 days inclusive of today, max 200 bound sales. Unbound reservations excluded from monetary totals and explicitly counted. Refunds reflect the original reservation cohort, not refund day. Cash details distinguish recorded gross receipts/change from missing historical evidence; not fiscal close, drawer balance or settlement.
+      x-fac-feature-flag: fac.pos.sales.day-report-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: day, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Scoped bounded current cohort, Cache-Control no-store.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DaySalesCashReport' }
+        '400': { description: Invalid day or scope. }
+        '401': { description: Missing verified JWT. }
+        '403': { description: Disabled or unauthorized. }
+        '500': { description: Report unavailable, inconsistent or exceeds cohort bound. No partial totals. }
   /api/v1/reconciliation/open-cases:
     get:
       tags: [Reconciliation Review]
@@ -2132,6 +2155,617 @@ components:
           type: array
           maxItems: 200
           items: { $ref: '#/components/schemas/DayRefundCurrencyTotals' }
+    DaySalesCashReport:
+      type: object
+      additionalProperties: false
+      required: [sales, refunds, cashFunding]
+      properties:
+        sales: { $ref: '#/components/schemas/DaySalesReport' }
+        refunds:
+          type: array
+          maxItems: 200
+          items: { $ref: '#/components/schemas/DayRefundCurrencyTotals' }
+        cashFunding:
+          type: array
+          maxItems: 600
+          items: { $ref: '#/components/schemas/DayCashCurrencyTotals' }
+    DayCashCurrencyTotals:
+      type: object
+      additionalProperties: false
+      required: [currency, minorDigits, bucket, recordedCount, missingCount, recordedAppliedMinor, missingAppliedMinor, recordedReceivedMinor, recordedChangeMinor, detailComplete]
+      properties:
+        currency: { type: string, pattern: '^[A-Z]{3}      type: object
+      additionalProperties: false
+      required: [currency, minorDigits, refundReviewSaleCount, excludedReviewSaleCount, confirmedRefundMinor, refundedCashMinor, refundedCardMinor, retainedCompletedMinor, unresolvedRefundRequestedMinor, excludedConfirmedRefundMinor, excludedUnresolvedRefundMinor]
+      properties:
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        minorDigits: { type: integer, minimum: 0, maximum: 3 }
+        refundReviewSaleCount: { type: integer, minimum: 0, maximum: 200 }
+        excludedReviewSaleCount: { type: integer, minimum: 0, maximum: 200 }
+        confirmedRefundMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+        refundedCashMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+        refundedCardMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+        retainedCompletedMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+        unresolvedRefundRequestedMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+        excludedConfirmedRefundMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+        excludedUnresolvedRefundMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+    FinancialReviewPage:
+      type: object
+      additionalProperties: false
+      required: [merchantId, storeId, page, hasNext, entries]
+      properties:
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        page: { type: integer, minimum: 0, maximum: 1000 }
+        hasNext: { type: boolean }
+        entries:
+          type: array
+          maxItems: 50
+          items: { $ref: '#/components/schemas/FinancialReviewEntry' }
+    FinancialReviewEntry:
+      type: object
+      additionalProperties: false
+      required: [requestId, kind, requestedAt, expiresAt, currency, minorDigits, requestedAmountMinor, lineCount, quantity]
+      properties:
+        requestId: { type: string, format: uuid }
+        kind: { type: string, enum: [LOCAL_CANCEL, ITEM_REFUND] }
+        requestedAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        minorDigits: { type: integer, minimum: 0, maximum: 3 }
+        requestedAmountMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+        lineCount: { type: integer, minimum: 0, maximum: 500 }
+        quantity: { type: integer, minimum: 0, maximum: 50000000 }
+    FinancialReviewDetail:
+      type: object
+      additionalProperties: false
+      required: [merchantId, storeId, preview, lines]
+      properties:
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        preview: { $ref: '#/components/schemas/FinancialReviewEntry' }
+        lines:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            additionalProperties: false
+            required: [lineIndex, barcode, stockCode, soldQuantity, requestedQuantity]
+            properties:
+              lineIndex: { type: integer, minimum: 0, maximum: 499 }
+              barcode: { type: string, maxLength: 64 }
+              stockCode: { type: string, maxLength: 128 }
+              soldQuantity: { type: integer, minimum: 1, maximum: 100000 }
+              requestedQuantity: { type: integer, minimum: 1, maximum: 100000 }
+    SaleRecoveryReviewRequestReceipt:
+      type: object
+      additionalProperties: false
+      required: [merchantId, storeId, terminalId, clientTransactionId, caseId, evidenceId, requestId, expiresAt, duplicate]
+      properties:
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        terminalId: { type: string, format: uuid }
+        clientTransactionId: { type: string, format: uuid }
+        caseId: { type: string, format: uuid }
+        evidenceId: { type: string, format: uuid }
+        requestId: { type: string, format: uuid }
+        expiresAt: { type: string, format: date-time }
+        duplicate: { type: boolean }
+    SaleRecoveryReviewRequestStatus:
+      type: object
+      additionalProperties: false
+      required: [merchantId, storeId, terminalId, clientTransactionId, caseId, entry]
+      properties:
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        terminalId: { type: string, format: uuid }
+        clientTransactionId: { type: string, format: uuid }
+        caseId: { type: string, format: uuid }
+        entry:
+          type: object
+          additionalProperties: false
+          required: [requestId, evidenceId, ownRequest, requestedAt, expiresAt, state, decidedAt]
+          properties:
+            requestId: { type: string, format: uuid }
+            evidenceId: { type: string, format: uuid }
+            ownRequest: { type: boolean }
+            requestedAt: { type: string, format: date-time }
+            expiresAt: { type: string, format: date-time }
+            state: { type: string, enum: [PENDING, EXPIRED, HOLD_APPROVED, REJECTED] }
+            decidedAt: { type: string, format: date-time, nullable: true }
+    SaleRecoveryReviewRequestPage:
+      type: object
+      additionalProperties: false
+      required: [merchantId, storeId, terminalId, clientTransactionId, caseId, page, hasNext, entries]
+      properties:
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        terminalId: { type: string, format: uuid }
+        clientTransactionId: { type: string, format: uuid }
+        caseId: { type: string, format: uuid }
+        page: { type: integer, minimum: 0, maximum: 1000 }
+        hasNext: { type: boolean }
+        entries:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [requestId, evidenceId, ownRequest, requestedAt, expiresAt, state, decidedAt]
+            properties:
+              requestId: { type: string, format: uuid }
+              evidenceId: { type: string, format: uuid }
+              ownRequest: { type: boolean }
+              requestedAt: { type: string, format: date-time }
+              expiresAt: { type: string, format: date-time }
+              state: { type: string, enum: [PENDING, EXPIRED, HOLD_APPROVED, REJECTED] }
+              decidedAt: { type: string, format: date-time, nullable: true }
+    SaleRecoveryEvidencePage:
+      type: object
+      additionalProperties: false
+      required: [merchantId, storeId, terminalId, clientTransactionId, caseId, page, hasNext, entries]
+      properties:
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        terminalId: { type: string, format: uuid }
+        clientTransactionId: { type: string, format: uuid }
+        caseId: { type: string, format: uuid }
+        page: { type: integer, minimum: 0, maximum: 1000 }
+        hasNext: { type: boolean }
+        entries:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [evidenceId, providerKind, observation, observedAt, recordedAt, disposition]
+            properties:
+              evidenceId: { type: string, format: uuid }
+              providerKind: { type: string, enum: [ACQUIRER, TMS] }
+              observation: { type: string, enum: [CAPTURED, DECLINED, RECORDED, REJECTED, PENDING] }
+              observedAt: { type: string, format: date-time }
+              recordedAt: { type: string, format: date-time }
+              disposition: { type: string, enum: [HOLD] }
+    SaleRecoveryReconciliation:
+      type: object
+      additionalProperties: false
+      required: [merchantId, storeId, terminalId, clientTransactionId, caseId, reason, status, openedAt]
+      properties:
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        terminalId: { type: string, format: uuid }
+        clientTransactionId: { type: string, format: uuid }
+        caseId: { type: string, format: uuid }
+        reason: { type: string, enum: [PAYMENT_UNCERTAIN, TMS_UNCERTAIN, TMS_REJECTED, LOCAL_ACK_LOST, DEVICE_RECOVERY, RECEIPT_UNCERTAIN, RECEIPT_REJECTED, SYNC_UNCERTAIN, SYNC_REJECTED] }
+        status: { type: string, enum: [OPEN] }
+        openedAt: { type: string, format: date-time }
+    SaleRecoveryStatus:
+      type: object
+      additionalProperties: false
+      required: [merchantId, storeId, terminalId, clientTransactionId, quoteBound, tenderJournalPresent, lifecycleJournalPresent, localCancellationRecorded, openReconciliation]
+      properties:
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        terminalId: { type: string, format: uuid }
+        clientTransactionId: { type: string, format: uuid }
+        quoteBound: { type: boolean }
+        tenderJournalPresent: { type: boolean }
+        lifecycleJournalPresent: { type: boolean }
+        localCancellationRecorded: { type: boolean }
+        openReconciliation: { type: boolean }
+    FinancialDecisionHistoryPage:
+      type: object
+      additionalProperties: false
+      required: [merchantId, storeId, page, hasNext, entries]
+      properties:
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        page: { type: integer, minimum: 0, maximum: 1000 }
+        hasNext: { type: boolean }
+        entries:
+          type: array
+          maxItems: 50
+          items: { $ref: '#/components/schemas/FinancialDecisionHistoryEntry' }
+    FinancialDecisionHistoryEntry:
+      type: object
+      additionalProperties: false
+      required: [requestId, kind, requestedAt, state]
+      properties:
+        requestId: { type: string, format: uuid }
+        kind: { type: string, enum: [LOCAL_CANCEL, ITEM_REFUND] }
+        requestedAt: { type: string, format: date-time }
+        state: { type: string, enum: [PENDING, EXPIRED, APPROVED, REJECTED] }
+    FinancialDecisionStatus:
+      type: object
+      additionalProperties: false
+      required: [merchantId, storeId, requestId, state]
+      properties:
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        requestId: { type: string, format: uuid }
+        state: { type: string, enum: [PENDING, EXPIRED, APPROVED, REJECTED] }
+    FinancialRejection:
+      type: object
+      additionalProperties: false
+      required: [requestId, duplicate]
+      properties:
+        requestId: { type: string, format: uuid }
+        duplicate: { type: boolean }
+    ReconciliationReviewPage:
+      type: object
+      additionalProperties: false
+      required: [merchantId, storeId, page, hasNext, entries]
+      properties:
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        page: { type: integer, minimum: 0, maximum: 1000 }
+        hasNext: { type: boolean }
+        entries:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [caseId, reason, status, openedAt]
+            properties:
+              caseId: { type: string, format: uuid }
+              reason:
+                type: string
+                enum: [PAYMENT_UNCERTAIN, TMS_UNCERTAIN, TMS_REJECTED, LOCAL_ACK_LOST, DEVICE_RECOVERY,
+                  RECEIPT_UNCERTAIN, RECEIPT_REJECTED, SYNC_UNCERTAIN, SYNC_REJECTED]
+              status: { type: string, const: OPEN }
+              openedAt: { type: string, format: date-time }
+    OwnerAuditHistoryResponse:
+      type: object
+      additionalProperties: false
+      required: [merchantId, events, nextBeforeAt, nextBeforeId]
+      properties:
+        merchantId: { type: string, format: uuid }
+        events:
+          type: array
+          maxItems: 50
+          items: { $ref: '#/components/schemas/OwnerAuditHistoryEntry' }
+        nextBeforeAt: { type: [string, 'null'], format: date-time }
+        nextBeforeId: { type: [string, 'null'], format: uuid }
+    OwnerAuditHistoryEntry:
+      type: object
+      additionalProperties: false
+      required: [eventId, action, occurredAt, actorUserId, subjectId, storeId, terminalId]
+      properties:
+        eventId: { type: string, format: uuid }
+        action:
+          type: string
+          enum: [MEMBERSHIP_GRANTED, MEMBERSHIP_ROLE_CHANGED, MEMBERSHIP_DEACTIVATED,
+            OPERATOR_PROVISIONED, STORE_ASSIGNED, TERMINAL_REGISTERED, TERMINAL_SUSPENDED,
+            TERMINAL_REVOKED, TERMINAL_ACTIVATED, DEVICE_KEY_ADMITTED, DEVICE_KEY_REVOKED]
+        occurredAt: { type: string, format: date-time }
+        actorUserId: { type: [string, 'null'], format: uuid }
+        subjectId: { type: string, format: uuid }
+        storeId: { type: [string, 'null'], format: uuid }
+        terminalId: { type: [string, 'null'], format: uuid }
+    OperatorRosterResponse:
+      type: object
+      additionalProperties: false
+      required: [merchantId, operators, nextAfterUserId]
+      properties:
+        merchantId: { type: string, format: uuid }
+        operators:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/OperatorRosterEntry'
+        nextAfterUserId: { type: [string, 'null'], format: uuid }
+    OperatorRosterEntry:
+      type: object
+      additionalProperties: false
+      required: [userId, displayName, role, posUserActive, allActiveStores, assignedStoreIds]
+      properties:
+        userId: { type: string, format: uuid }
+        displayName: { type: string, minLength: 1, maxLength: 160 }
+        role: { type: string, enum: [OWNER, MANAGER, CASHIER, AUDITOR] }
+        posUserActive: { type: boolean }
+        allActiveStores: { type: boolean }
+        assignedStoreIds:
+          type: array
+          maxItems: 1000
+          uniqueItems: true
+          items: { type: string, format: uuid }
+    CatalogItemSnapshot:
+      type: object
+      additionalProperties: false
+      required: [barcode, stockCode, description]
+      properties:
+        barcode: { type: string }
+        stockCode: { type: string }
+        description: { type: string }
+    InternalCatalogIdentitySearchPage:
+      type: object
+      additionalProperties: false
+      required: [merchantId, storeId, page, limit, hasNext, products]
+      properties:
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        page: { type: integer, minimum: 0, maximum: 1000 }
+        limit: { type: integer, minimum: 1, maximum: 20 }
+        hasNext: { type: boolean }
+        products:
+          type: array
+          maxItems: 20
+          items: { $ref: '#/components/schemas/InternalCatalogIdentitySearchProduct' }
+    InternalCatalogIdentitySearchProduct:
+      type: object
+      additionalProperties: false
+      required: [id, sku, description, barcodes]
+      properties:
+        id: { type: string, format: uuid }
+        sku: { type: string, pattern: '^[A-Za-z0-9._-]{1,64}$' }
+        description: { type: string, minLength: 1, maxLength: 200 }
+        barcodes:
+          type: array
+          minItems: 1
+          items: { type: string, pattern: '^[A-Za-z0-9._-]{1,64}$' }
+    InternalCatalogIdentityLookupResult:
+      type: object
+      additionalProperties: false
+      required: [status, item]
+      properties:
+        status:
+          type: string
+          enum: [FOUND, NOT_FOUND]
+        item:
+          oneOf:
+            - $ref: '#/components/schemas/CatalogItemSnapshot'
+            - type: 'null'
+    CatalogLookupResult:
+      type: object
+      additionalProperties: false
+      required: [status, item]
+      properties:
+        status:
+          type: string
+          enum: [FOUND, NOT_FOUND, UNKNOWN]
+        item:
+          oneOf:
+            - $ref: '#/components/schemas/CatalogItemSnapshot'
+            - type: 'null'
+    EligibleTerminalResponse:
+      type: object
+      additionalProperties: false
+      required: [terminals]
+      properties:
+        terminals:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/EligibleTerminalSummary'
+    EligibleTerminalSummary:
+      type: object
+      additionalProperties: false
+      required: [id, code]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string, maxLength: 40 }
+    IdentityDraftLine:
+      type: object
+      additionalProperties: false
+      required: [barcode, stockCode, description, quantity]
+      properties:
+        barcode: { type: string, pattern: '^[A-Za-z0-9._-]{1,64}$' }
+        stockCode: { type: string, minLength: 1, maxLength: 100 }
+        description: { type: string, minLength: 1, maxLength: 300 }
+        quantity: { type: integer, minimum: 1, maximum: 999 }
+    IdentityDraftCommand:
+      type: object
+      additionalProperties: false
+      required: [merchantId, storeId, terminalId, items]
+      properties:
+        draftId: { type: string, format: uuid }
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        terminalId: { type: string, format: uuid }
+        expectedVersion: { type: [integer, 'null'], minimum: 1 }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 80
+          items:
+            $ref: '#/components/schemas/IdentityDraftLine'
+    IdentityDraftHistoryResponse:
+      type: object
+      additionalProperties: false
+      required: [drafts]
+      properties:
+        drafts:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/IdentityDraftSummary'
+    IdentityDraftSummary:
+      type: object
+      additionalProperties: false
+      required: [draftId, version, itemCount, status, updatedAt]
+      properties:
+        draftId: { type: string, format: uuid }
+        version: { type: integer, minimum: 1 }
+        itemCount: { type: integer, minimum: 1, maximum: 80 }
+        status: { type: string, const: UNPRICED }
+        updatedAt: { type: string, format: date-time }
+    IdentityDraftResponse:
+      type: object
+      additionalProperties: false
+      required: [draftId, merchantId, storeId, terminalId, version, status, items, updatedAt]
+      properties:
+        draftId: { type: string, format: uuid }
+        merchantId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        terminalId: { type: string, format: uuid }
+        version: { type: integer, minimum: 1 }
+        status: { type: string, const: UNPRICED }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 80
+          items:
+            $ref: '#/components/schemas/IdentityDraftLine'
+        updatedAt: { type: string, format: date-time }
+    SystemPing:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          const: UP
+          example: UP
+    CurrentPosUser:
+      type: object
+      additionalProperties: false
+      required: [id, displayName]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: POS-local user UUID, not the external identity-login string ID.
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 160
+    CurrentPosContext:
+      type: object
+      additionalProperties: false
+      required: [userId, merchants]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        merchants:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuthorizedMerchant'
+    AuthorizedMerchant:
+      type: object
+      additionalProperties: false
+      required: [id, name, role, stores]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        role:
+          type: string
+          enum: [OWNER, MANAGER, CASHIER, AUDITOR]
+          description: Provisional business role. NOT proof of terminal activation.
+        stores:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuthorizedStore'
+    AuthorizedStore:
+      type: object
+      additionalProperties: false
+      required: [id, code, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          minLength: 1
+          maxLength: 40
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+    PosPasswordLoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          minLength: 1
+          maxLength: 256
+          writeOnly: true
+    PosPasswordLoginResponse:
+      type: object
+      additionalProperties: false
+      required: [accessToken, accessTokenExpiresAt, user]
+      properties:
+        accessToken:
+          type: string
+          description: Short-lived access token, not stored persistently by mobile.
+        accessTokenExpiresAt:
+          type: string
+          format: date-time
+        user:
+          $ref: '#/components/schemas/CurrentPosUser'
+    ApiError:
+      x-fac-lifecycle: PROPOSED
+      description: |
+        Proposed future error envelope ONLY. Currently implemented 401/403
+        responses do not promise this JSON shape. Do not generate production
+        expectations for this schema until a separate implementation PR passes.
+      type: object
+      additionalProperties: false
+      required: [code, message, retryable]
+      properties:
+        code:
+          type: string
+          enum:
+            - AUTHENTICATION_REQUIRED
+            - ACCESS_DENIED
+            - VALIDATION_FAILED
+            - RESOURCE_NOT_FOUND
+            - CONFLICT
+            - EXTERNAL_OUTCOME_UNKNOWN
+            - RECONCILIATION_REQUIRED
+            - INTERNAL_ERROR
+        message:
+          type: string
+        retryable:
+          type: boolean
+          description: Advisory only; never authorizes repeating a money-moving operation.
+        requestId:
+          type: string
+          description: Correlation identifier, not a credential or financial transaction ID.
+    ExternalOutcome:
+      x-fac-lifecycle: PROPOSED
+      description: |
+        Conceptual normalized external-provider response. UNKNOWN must not
+        imply the provider declined or it is safe to charge again.
+      type: string
+      enum: [SUCCESS, REJECTED, PENDING, UNKNOWN]
+    FinancialOperationState:
+      x-fac-lifecycle: PROPOSED
+      description: |
+        Planned internal ledger state for future sales/payment use cases;
+        no money-moving endpoint or state machine is implemented by this API.
+      type: string
+      enum:
+        - CREATED
+        - PAYMENT_PENDING
+        - PAYMENT_CONFIRMED
+        - RECORD_PENDING
+        - RECORDED
+        - RECEIPT_PENDING
+        - COMPLETE
+        - RECONCILIATION_REQUIRED
+ }
+        minorDigits: { type: integer, minimum: 0, maximum: 3 }
+        bucket: { type: string, enum: [COMPLETED, PENDING, RECONCILIATION] }
+        recordedCount: { type: integer, minimum: 0, maximum: 4000 }
+        missingCount: { type: integer, minimum: 0, maximum: 4000 }
+        recordedAppliedMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+        missingAppliedMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+        recordedReceivedMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+        recordedChangeMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+        detailComplete: { type: boolean }
     DayRefundCurrencyTotals:
       type: object
       additionalProperties: false
