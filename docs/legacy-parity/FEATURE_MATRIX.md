@@ -198,3 +198,7 @@ Partial backend issue [#146](https://github.com/kemallaydn/fac-pos-backend/issue
 ### LEG-046 | backend cash-detail source checkpoint (2026-12-10)
 
 Companion mobile #372 provides exact cash preview. V61 dormant cash detail stores received/applied/change against a scoped confirmed cash attempt; source-only, exact-head CI pending. Existing generic histories are not evidence of physical cash, and no settlement/checkout/production authority or grants are provided. LEG-046 and LEG-045 acceptance remain open (mobile #101/#100).
+
+### LEG-102 | recorded cash funding cohort checkpoint (2026-12-10)
+
+Frozen Logging.js:2370–2410 maps payment amount/type, Payment/utils.js:444–472 and 1184–1204 distinguishes change, Reports/index.js delegates X/Z to a remote closure service. Internal day reader now separates recorded and missing V61 detail within the quote-bound reservation-day cohort, not official X/Z parity. Exact-head CI pending; public API unchanged, no fiscal/provider acceptance.
