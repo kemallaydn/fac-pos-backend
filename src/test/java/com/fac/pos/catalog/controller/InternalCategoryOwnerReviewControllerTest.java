@@ -136,4 +136,34 @@ class InternalCategoryOwnerReviewControllerTest {
         assertThrows(AccessDeniedException.class,
             () -> controller.submit(authentication, category, valid()));
     }
+
+    @Test void exactOwnReceiptUsesVerifiedActorAndNoStore() {
+        when(identity.requireIdentityId(authentication)).thenReturn("owner");
+        when(service.getOwnReceipt("owner", merchant, store, category, request))
+            .thenReturn(receipt());
+        var response = controller.ownReceipt(authentication, category, request, merchant, store);
+        assertEquals(200, response.getStatusCode().value());
+        assertEquals("no-store", response.getHeaders().getCacheControl());
+        assertEquals(request, response.getBody().requestId());
+        assertEquals("REVIEW_ONLY_UNVERIFIED", response.getBody().status());
+        verify(service).getOwnReceipt("owner", merchant, store, category, request);
+        verifyNoMoreInteractions(service);
+    }
+
+    @Test void exactReceiptMissingIsSanitizedAndAnonymousNeverReachesService() {
+        when(identity.requireIdentityId(authentication))
+            .thenThrow(new AuthenticationCredentialsNotFoundException("anonymous"));
+        assertThrows(AuthenticationCredentialsNotFoundException.class, () ->
+            controller.ownReceipt(authentication, category, request, merchant, store));
+        verifyNoInteractions(service);
+        reset(identity);
+        when(identity.requireIdentityId(authentication)).thenReturn("owner");
+        when(service.getOwnReceipt("owner", merchant, store, category, request))
+            .thenThrow(new NoSuchElementException("private scope"));
+        var missing = assertThrows(ResponseStatusException.class, () ->
+            controller.ownReceipt(authentication, category, request, merchant, store));
+        assertEquals(404, missing.getStatusCode().value());
+        assertFalse(missing.getReason().contains("private"));
+    }
+
 }
