@@ -110,7 +110,7 @@ class ProductionMigrationBoundaryIntegrationTest {
         // The separate migrator applies all versions, never app credentials.
         // V56 adds dormant, unverified candidate stock balance/receipt
         // tables. This is schema existence, NOT runtime write authority.
-        assertEquals(59, jdbc.queryForObject("""
+        assertEquals(60, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
             """, Integer.class));
@@ -261,11 +261,20 @@ class ProductionMigrationBoundaryIntegrationTest {
                 """, Integer.class, parts[0], parts[1]));
         }
 
-        // V59 is a dormant candidate-only explicit whole-basket release proof.
+        // V59/V60 are dormant candidate-only whole-basket settlement proofs.
         // Production must not register a release bean or grant any DML.
         assertTrue(context.getBeansOfType(
             com.fac.pos.inventory.model.InternalStockHoldCandidateBasketRelease.class)
             .isEmpty());
+        assertTrue(context.getBeansOfType(
+            com.fac.pos.inventory.model.InternalStockHoldCandidateBasketSettlement.class)
+            .isEmpty());
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM information_schema.columns
+            WHERE table_schema=current_schema()
+              AND table_name='pos_internal_stock_hold_candidate_batch_releases'
+              AND column_name='action' AND is_nullable='NO'
+            """, Integer.class));
         for (String table : java.util.List.of(
                 "pos_internal_stock_hold_candidate_batch_releases",
                 "pos_internal_stock_hold_candidate_batch_release_lines")) {
