@@ -1,3 +1,8 @@
+## 2026-12-11 | LEG-017 | Independent OWNER review preflight before durable intent
+
+- Backend #287 and mobile #393/#394/#395 merged after exact-head required CI SUCCESS. Native bridge #396 remains pending. New GET-only preflight under existing default-OFF review flags shares independent OWNER/store authorization with POST and exact receipt recovery; returns scoped current version without author identity or review/audit write. Self-review and non-OWNER are denied before version access. Exhausted version returns 409. Existing contracts/POST checks preserved.
+- Four service tests, two controller tests, JWT/PostgreSQL integration and OpenAPI path/schema assertions authored. Local Java/PostgreSQL tests NOT RUN; exact-head full CI required. Mobile preflight client/coordinator wiring and UI, device and staging acceptance remain open; no flags activated. [Session](docs/agent/sessions/2026-12-11-leg-017-category-review-preflight.md).
+
 ## 2026-12-11 | LEG-143 #146 server-owned diagnostic response header
 
 - Preserve the generated UUIDv4 X-Request-Id through synchronous servlet response reset; prevent ordinary downstream string/integer/date header replacement or duplication under any case. Other headers, response body/status and MDC cleanup remain delegated/preserved. Two mock servlet regressions authored. Local tests NOT RUN; exact-head Java25/PostgreSQL16 CI required. Async/container/proxy behavior and provider/device/fiscal acceptance remain unverified. No API shape, payment, database or production flag change. #146 remains open.
