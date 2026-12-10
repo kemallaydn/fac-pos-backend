@@ -23,10 +23,13 @@ public final class InternalStockHoldCandidateBasketRelease {
         this.dataSource = Objects.requireNonNull(dataSource);
     }
 
-    public record Released(UUID requestId, UUID batchId, int lineCount) {
+    public record Released(UUID requestId, UUID batchId, UUID merchantId, UUID storeId,
+            int lineCount) {
         public Released {
             Objects.requireNonNull(requestId);
             Objects.requireNonNull(batchId);
+            Objects.requireNonNull(merchantId);
+            Objects.requireNonNull(storeId);
             if (lineCount < 1 || lineCount > 16) {
                 throw new IllegalArgumentException("Invalid candidate release count");
             }
@@ -36,19 +39,24 @@ public final class InternalStockHoldCandidateBasketRelease {
     private record Line(int number, UUID holdId, Scope scope, long atoms) {}
 
     /**
-     * Only explicit RELEASE is modeled. No payment status is accepted.
+     * Only explicit, exact merchant/store scoped RELEASE is modeled.
+     * No payment status is accepted and the scope is not actor authorization.
      * All holds must still be complete/unsettled at version zero. A prior
      * partial RELEASE/FULFILL, stale scope or racing settlement rejects
      * the whole transaction, preserving all quantities and receipts.
      */
-    public Released release(UUID requestId, UUID batchId) {
+    public Released release(UUID requestId, UUID batchId, UUID merchantId, UUID storeId) {
         Objects.requireNonNull(requestId, "Candidate release request required");
         Objects.requireNonNull(batchId, "Candidate basket required");
+        Objects.requireNonNull(merchantId, "Candidate merchant required");
+        Objects.requireNonNull(storeId, "Candidate store required");
         try (Connection connection = dataSource.getConnection()) {
             connection.setAutoCommit(false);
             try {
                 Released result;
-                List<Line> lines = readOriginalLines(connection, batchId);
+                // Explicit caller scope must match the immutable V58 parent before
+                // inserting even a PENDING release receipt or replaying one.
+                List<Line> lines = readOriginalLines(connection, batchId, merchantId, storeId);
                 if (insertPending(connection, requestId, batchId, lines.size())) {
                     for (Line line : lines) {
                         // One new event per line, with all writes in the SAME transaction.
@@ -60,10 +68,13 @@ public final class InternalStockHoldCandidateBasketRelease {
                         insertReleasedLine(connection, requestId, event, line);
                     }
                     finalizeBatch(connection, requestId);
-                    result = new Released(requestId, batchId, lines.size());
+                    result = new Released(requestId, batchId, merchantId, storeId, lines.size());
                 } else {
                     result = readExisting(connection, requestId);
-                    if (!result.batchId().equals(batchId)) {
+                    if (!result.batchId().equals(batchId)
+                            || !result.merchantId().equals(merchantId)
+                            || !result.storeId().equals(storeId)
+                            || result.lineCount() != lines.size()) {
                         throw new IllegalArgumentException("Candidate request ID reused");
                     }
                 }
@@ -97,24 +108,29 @@ public final class InternalStockHoldCandidateBasketRelease {
         }
     }
 
-    private static List<Line> readOriginalLines(Connection connection, UUID batchId)
-            throws SQLException {
+    private static List<Line> readOriginalLines(Connection connection, UUID batchId,
+            UUID merchantId, UUID storeId) throws SQLException {
         try (var sql = connection.prepareStatement("""
             SELECT b.line_count, l.line_number,l.hold_id,l.merchant_id,
                    l.store_id,l.product_id,l.unit_id,l.requested_atoms
             FROM pos_internal_stock_hold_candidate_batches b
             JOIN pos_internal_stock_hold_candidate_batch_lines l ON l.batch_id=b.batch_id
-            WHERE b.batch_id=? AND b.outcome='HELD'
+            WHERE b.batch_id=? AND b.merchant_id=? AND b.store_id=?
+              AND b.outcome='HELD'
             ORDER BY l.line_number
             """)) {
             sql.setObject(1, batchId);
+            sql.setObject(2, merchantId);
+            sql.setObject(3, storeId);
             List<Line> lines = new ArrayList<>();
             int count = -1;
             try (ResultSet rows = sql.executeQuery()) {
                 while (rows.next()) {
                     if (count == -1) count = rows.getInt("line_count");
                     if (count != rows.getInt("line_count")
-                            || rows.getInt("line_number") != lines.size() + 1) {
+                            || rows.getInt("line_number") != lines.size() + 1
+                            || !merchantId.equals(rows.getObject("merchant_id", UUID.class))
+                            || !storeId.equals(rows.getObject("store_id", UUID.class))) {
                         throw new IllegalStateException("Candidate basket sequence mismatch");
                     }
                     lines.add(new Line(rows.getInt("line_number"),
@@ -216,8 +232,10 @@ public final class InternalStockHoldCandidateBasketRelease {
 
     private static Released readExisting(Connection c,UUID request) throws SQLException {
         try(var q=c.prepareStatement("""
-            SELECT batch_id,line_count,outcome
-            FROM pos_internal_stock_hold_candidate_batch_releases WHERE request_id=?
+            SELECT r.batch_id,r.line_count,r.outcome,b.merchant_id,b.store_id
+            FROM pos_internal_stock_hold_candidate_batch_releases r
+            JOIN pos_internal_stock_hold_candidate_batches b ON b.batch_id=r.batch_id
+            WHERE r.request_id=?
             """)) {
             q.setObject(1,request);
             try(ResultSet r=q.executeQuery()) {
@@ -225,6 +243,7 @@ public final class InternalStockHoldCandidateBasketRelease {
                     throw new IllegalArgumentException("Batch already claimed or pending");
                 }
                 Released result=new Released(request,r.getObject("batch_id",UUID.class),
+                    r.getObject("merchant_id",UUID.class),r.getObject("store_id",UUID.class),
                     r.getInt("line_count"));
                 if(r.next()) throw new IllegalStateException("Duplicate candidate release");
                 return result;
