@@ -178,9 +178,17 @@ public class InternalCatalogMasterService {
             return new ListedProducts(merchantId, storeId, page, limit, false, List.of());
         }
         var ids = rows.stream().map(InternalCatalogProduct::getId).toList();
+        // A valid product page contains at most 200 aliases per row.
+        // Fetch one extra witness so historical overflow is rejected, never
+        // silently truncated. Bound materialization in the database query.
+        int maxAliases = ids.size() * MAX_BARCODES_PER_PRODUCT;
+        var pageAliases = barcodes.findByMerchantIdAndProductIdInOrderByBarcodeAsc(
+            merchantId, ids, PageRequest.of(0, maxAliases + 1));
+        if (pageAliases.size() > maxAliases) {
+            throw new IllegalStateException("Internal catalog barcode limit exceeded");
+        }
         Map<UUID, List<String>> codesByProduct = new HashMap<>();
-        for (var code : barcodes.findByMerchantIdAndProductIdInOrderByBarcodeAsc(
-                merchantId, ids)) {
+        for (var code : pageAliases) {
             if (!merchantId.equals(code.getMerchantId()) ||
                     !ids.contains(code.getProductId())) {
                 throw new IllegalStateException("Inconsistent catalog tenant identity");
