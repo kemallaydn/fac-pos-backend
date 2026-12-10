@@ -193,4 +193,54 @@ class InternalCategoryOwnerReviewServiceTest {
             service.list("signed-owner", merchant, store, categoryId, 0, 20));
         verifyNoInteractions(events, audit);
     }
+
+    @Test
+    void exactReceiptReadReturnsOnlyOriginalOwnerEvidenceWithoutWriting() {
+        ready(MerchantRole.OWNER, reviewer);
+        when(events.findByRequestIdAndMerchantIdAndStoreIdAndCategoryIdAndReviewerId(
+            request, merchant, store, categoryId, reviewer))
+            .thenReturn(Optional.of(event(request, merchant, reviewer, 3L, Decision.NEEDS_REVISION)));
+        var result = service.getOwnReceipt("signed-owner", merchant, store, categoryId, request);
+        assertEquals(request, result.requestId());
+        assertEquals(store, result.storeId());
+        assertEquals("3", result.version());
+        assertEquals(Decision.NEEDS_REVISION, result.decision());
+        assertEquals("REVIEW_ONLY_UNVERIFIED", result.status());
+        verify(events).findByRequestIdAndMerchantIdAndStoreIdAndCategoryIdAndReviewerId(
+            request, merchant, store, categoryId, reviewer);
+        verifyNoMoreInteractions(events);
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void exactReceiptReadRejectsInvalidInputAndNonOwnerBeforeEvidenceAccess() {
+        assertThrows(IllegalArgumentException.class, () ->
+            service.getOwnReceipt("signed-owner", merchant, store, categoryId, null));
+        verifyNoInteractions(auth, categories, events, audit);
+        ready(MerchantRole.MANAGER, reviewer);
+        assertThrows(AccessDeniedException.class, () ->
+            service.getOwnReceipt("signed-owner", merchant, store, categoryId, request));
+        verifyNoInteractions(categories, events, audit);
+        ready(MerchantRole.OWNER, maker);
+        assertThrows(AccessDeniedException.class, () ->
+            service.getOwnReceipt("signed-owner", merchant, store, categoryId, request));
+        verifyNoInteractions(events, audit);
+    }
+
+    @Test
+    void exactReceiptReadRejectsAbsentOrMismatchedEvidence() {
+        ready(MerchantRole.OWNER, reviewer);
+        when(events.findByRequestIdAndMerchantIdAndStoreIdAndCategoryIdAndReviewerId(
+            request, merchant, store, categoryId, reviewer)).thenReturn(Optional.empty());
+        assertThrows(NoSuchElementException.class, () ->
+            service.getOwnReceipt("signed-owner", merchant, store, categoryId, request));
+        when(events.findByRequestIdAndMerchantIdAndStoreIdAndCategoryIdAndReviewerId(
+            request, merchant, store, categoryId, reviewer)).thenReturn(Optional.of(
+                event(request, merchant, maker, 1L, Decision.NEEDS_REVISION)));
+        assertThrows(IllegalStateException.class, () ->
+            service.getOwnReceipt("signed-owner", merchant, store, categoryId, request));
+        verify(events, never()).saveAndFlush(any());
+        verifyNoInteractions(audit);
+    }
+
 }
