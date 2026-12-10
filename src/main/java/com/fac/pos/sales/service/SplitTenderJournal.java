@@ -35,6 +35,15 @@ final class SplitTenderJournal {
             if (!valid || expectedVersion < 0 || expectedVersion >= 60) throw conflict();
         }
     }
+    /** Supplemental received/change values, not independently authenticated cash proof. */
+    record CashDetail(long receivedMinor, long changeMinor) {
+        CashDetail {
+            if (receivedMinor <= 0 || changeMinor < 0 || changeMinor >= receivedMinor) {
+                throw conflict();
+            }
+        }
+        long appliedMinor() { return receivedMinor - changeMinor; }
+    }
     record Snapshot(int version, SplitTender funding, boolean duplicate) {}
     record Seal(int tenderVersion, long fundedMinor, boolean duplicate) {}
 
@@ -50,21 +59,32 @@ final class SplitTenderJournal {
     }
 
     Snapshot read(CanonicalSaleQuote quote, UUID sale) {
-        return process(quote, sale, null, null);
+        return process(quote, sale, null, null, null);
     }
 
     Snapshot append(CanonicalSaleQuote quote, UUID sale, Command command) {
-        return process(quote, sale, Objects.requireNonNull(command), null);
+        return process(quote, sale, Objects.requireNonNull(command), null, null);
+    }
+
+    /** Dormant path: persist cash detail with its exact confirmation, in one transaction. */
+    Snapshot appendCashConfirmation(CanonicalSaleQuote quote, UUID sale, Command command,
+            CashDetail cash) {
+        Objects.requireNonNull(command);
+        Objects.requireNonNull(cash);
+        if (command.kind()!=Kind.CONFIRMED || command.amountMinor()!=cash.appliedMinor()) {
+            throw conflict();
+        }
+        return process(quote,sale,command,null,cash);
     }
 
     /** Explicit one-time handoff; an OPEN reconciliation case blocks first seal. */
     Seal seal(CanonicalSaleQuote quote, UUID sale, int expectedVersion) {
         if (expectedVersion < 1 || expectedVersion > 60) throw conflict();
-        var snapshot = process(quote, sale, null, expectedVersion);
+        var snapshot = process(quote, sale, null, expectedVersion, null);
         return new Seal(snapshot.version(), snapshot.funding().confirmedMinor(), snapshot.duplicate());
     }
 
-    private Snapshot process(CanonicalSaleQuote quote, UUID sale, Command command, Integer sealVersion) {
+    private Snapshot process(CanonicalSaleQuote quote, UUID sale, Command command, Integer sealVersion, CashDetail cash) {
         Objects.requireNonNull(quote);
         Objects.requireNonNull(sale);
         return Objects.requireNonNull(tx.execute(status -> {
@@ -160,6 +180,17 @@ final class SplitTenderJournal {
             for (var row:history) {
                 if (row.eventId().equals(command.eventId())) {
                     if (!row.equals(command)) throw conflict();
+                    if (row.kind()==Kind.CONFIRMED) {
+                        var recorded = sql.query("""
+                            SELECT received_minor,change_minor FROM pos_sale_cash_confirmation_details
+                            WHERE merchant_id=:merchant AND store_id=:store AND terminal_id=:terminal
+                              AND actor_user_id=:actor AND sale_key_id=:sale AND quote_id=:quote
+                              AND confirmation_event_id=:cashEvent
+                            """,p.addValue("cashEvent",command.eventId()),
+                            (rs,n)->new CashDetail(rs.getLong("received_minor"),rs.getLong("change_minor")));
+                        if (cash==null ? !recorded.isEmpty()
+                                : recorded.size()!=1 || !cash.equals(recorded.getFirst())) throw conflict();
+                    }
                     return new Snapshot(version,funding,true);
                 }
             }
@@ -168,6 +199,12 @@ final class SplitTenderJournal {
             // Conservative provisional policy: expiry blocks any new attempt, never recovery.
             if (command.kind()==Kind.START && !quote.matchesCurrentContext(scope,quote.draft(),at))
                 throw conflict();
+            if (cash!=null) {
+                if (funding.attempts().isEmpty() || funding.attempts().getLast().method()!=Method.CASH
+                        || (cash.changeMinor()>0 && cash.appliedMinor()!=funding.remainingMinor())) {
+                    throw conflict();
+                }
+            }
             var next=apply(funding,command);
             int inserted=sql.update("""
                 INSERT INTO pos_sale_tender_events
@@ -181,6 +218,15 @@ final class SplitTenderJournal {
                     .addValue("amount",command.amountMinor()).addValue("evidence",command.evidenceId())
                     .addValue("at",Timestamp.from(at)));
             if (inserted!=1) throw conflict();
+            if (cash!=null && sql.update("""
+                    INSERT INTO pos_sale_cash_confirmation_details
+                        (merchant_id,store_id,terminal_id,actor_user_id,sale_key_id,quote_id,
+                         attempt_id,confirmation_version,confirmation_event_id,received_minor,applied_minor,change_minor)
+                    VALUES (:merchant,:store,:terminal,:actor,:sale,:quote,:attempt,:version,:event,
+                        :received,:amount,:change)
+                    """,p.addValue("received",cash.receivedMinor()).addValue("change",cash.changeMinor()))!=1) {
+                throw conflict();
+            }
             if (command.kind()==Kind.UNKNOWN)
                 SaleLifecycleReconciliationIntent.ensure(sql,lifecycleScope,scope.actorId(),
                     Reason.PAYMENT_UNCERTAIN,Timestamp.from(at));

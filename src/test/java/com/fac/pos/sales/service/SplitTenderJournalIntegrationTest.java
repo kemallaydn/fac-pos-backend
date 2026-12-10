@@ -108,6 +108,75 @@ class SplitTenderJournalIntegrationTest {
     private SplitTenderJournal.Command outcome(int version,UUID attempt,SplitTenderJournal.Kind kind,Long amount,UUID evidence) {
         return new SplitTenderJournal.Command(UUID.randomUUID(),version,attempt,kind,null,amount,evidence);
     }
+    private SplitTenderJournal.Command cashStart(int version,UUID attempt,long amount) {
+        return new SplitTenderJournal.Command(UUID.randomUUID(),version,attempt,
+            SplitTenderJournal.Kind.START,com.fac.pos.sales.model.SplitTender.Method.CASH,amount,null);
+    }
+
+    @Test
+    void cashConfirmationStoresGrossReceivedAndChangeExactlyOnceAfterCard() {
+        UUID sale=bindQuote(), card=UUID.randomUUID(), cash=UUID.randomUUID();
+        var j=journal(NOW);
+        j.append(quote,sale,start(0,card,10000));
+        j.append(quote,sale,outcome(1,card,SplitTenderJournal.Kind.CONFIRMED,10000L,UUID.randomUUID()));
+        j.append(quote,sale,cashStart(2,cash,14000));
+        var confirm=outcome(3,cash,SplitTenderJournal.Kind.CONFIRMED,14000L,UUID.randomUUID());
+        var detail=new SplitTenderJournal.CashDetail(20000,6000);
+        var recorded=j.appendCashConfirmation(quote,sale,confirm,detail);
+        assertTrue(recorded.funding().fullyFunded());
+        assertFalse(recorded.duplicate());
+        assertEquals(24000L,recorded.funding().confirmedMinor());
+        assertEquals(20000L,jdbc.queryForObject("SELECT received_minor FROM pos_sale_cash_confirmation_details WHERE sale_key_id=?",Long.class,sale));
+        assertEquals(14000L,jdbc.queryForObject("SELECT applied_minor FROM pos_sale_cash_confirmation_details WHERE sale_key_id=?",Long.class,sale));
+        assertEquals(6000L,jdbc.queryForObject("SELECT change_minor FROM pos_sale_cash_confirmation_details WHERE sale_key_id=?",Long.class,sale));
+        assertFalse(j.seal(quote,sale,4).duplicate());
+        assertTrue(journal(NOW.plusSeconds(300)).appendCashConfirmation(quote,sale,confirm,detail).duplicate());
+        assertThrows(IllegalStateException.class,()->j.appendCashConfirmation(quote,sale,confirm,
+            new SplitTenderJournal.CashDetail(21000,7000)));
+        assertThrows(IllegalStateException.class,()->j.append(quote,sale,confirm));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM pos_sale_cash_confirmation_details WHERE sale_key_id=?",Integer.class,sale));
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update(
+            "DELETE FROM pos_sale_cash_confirmation_details WHERE sale_key_id=?",sale));
+    }
+
+    @Test
+    void partialCashCannotReturnChangeAndRejectedConfirmationLeavesNoEvidence() {
+        UUID sale=bindQuote(), cash=UUID.randomUUID();
+        var j=journal(NOW);
+        j.append(quote,sale,cashStart(0,cash,10000));
+        var confirm=outcome(1,cash,SplitTenderJournal.Kind.CONFIRMED,10000L,UUID.randomUUID());
+        assertThrows(IllegalStateException.class,()->j.appendCashConfirmation(quote,sale,confirm,
+            new SplitTenderJournal.CashDetail(12000,2000)));
+        assertThrows(IllegalStateException.class,()->j.appendCashConfirmation(quote,sale,confirm,
+            new SplitTenderJournal.CashDetail(9999,0)));
+        assertEquals(1,j.read(quote,sale).version());
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM pos_sale_cash_confirmation_details WHERE sale_key_id=?",Integer.class,sale));
+        assertEquals(14000L,j.appendCashConfirmation(quote,sale,confirm,
+            new SplitTenderJournal.CashDetail(10000,0)).funding().remainingMinor());
+        assertThrows(IllegalStateException.class,()->j.seal(quote,sale,2));
+    }
+
+    @Test
+    void cardCannotClaimCashDetailAndSqlCannotBindItToCardConfirmation() {
+        UUID sale=bindQuote(), card=UUID.randomUUID();
+        var j=journal(NOW);
+        j.append(quote,sale,start(0,card,24000));
+        var confirm=outcome(1,card,SplitTenderJournal.Kind.CONFIRMED,24000L,UUID.randomUUID());
+        assertThrows(IllegalStateException.class,()->j.appendCashConfirmation(quote,sale,confirm,
+            new SplitTenderJournal.CashDetail(25000,1000)));
+        assertEquals(1,j.read(quote,sale).version());
+        j.append(quote,sale,confirm);
+        assertThrows(DataIntegrityViolationException.class,()->jdbc.update("""
+            INSERT INTO pos_sale_cash_confirmation_details
+                (merchant_id,store_id,terminal_id,actor_user_id,sale_key_id,quote_id,attempt_id,
+                 confirmation_version,confirmation_event_id,received_minor,applied_minor,change_minor)
+            VALUES (?,?,?,?,?,?,?,2,?,25000,24000,1000)
+            """,scope.merchantId(),scope.storeId(),scope.terminalId(),scope.actorId(),sale,
+                quote.quoteId(),card,confirm.eventId()));
+        assertThrows(IllegalStateException.class,()->j.appendCashConfirmation(quote,sale,confirm,
+            new SplitTenderJournal.CashDetail(25000,1000)));
+    }
+
     @Test
     void replayUnknownRecoveryAndFunding() {
         UUID sale=bindQuote(), attempt=UUID.randomUUID();

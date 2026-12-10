@@ -110,7 +110,7 @@ class ProductionMigrationBoundaryIntegrationTest {
         // The separate migrator applies all versions, never app credentials.
         // V56 adds dormant, unverified candidate stock balance/receipt
         // tables. This is schema existence, NOT runtime write authority.
-        assertEquals(60, jdbc.queryForObject("""
+        assertEquals(61, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
             """, Integer.class));
@@ -351,6 +351,12 @@ class ProductionMigrationBoundaryIntegrationTest {
               AND NOT tgisinternal
             """, Integer.class));
 
+        // V61 remains dormant; runtime must have no cash-detail mutation privilege.
+        for (String privilege : java.util.List.of("INSERT","UPDATE","DELETE","TRUNCATE")) {
+            assertEquals(Boolean.FALSE,jdbc.queryForObject(
+                "SELECT has_table_privilege('pos_sale_cash_confirmation_details', ?)",
+                Boolean.class,privilege));
+        }
         // V49 candidates are never admitted to production policy routing.
         assertEquals(1, jdbc.queryForObject("""
             SELECT count(*) FROM information_schema.tables
