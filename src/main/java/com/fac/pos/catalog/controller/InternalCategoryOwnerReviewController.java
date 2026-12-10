@@ -94,6 +94,26 @@ public class InternalCategoryOwnerReviewController {
         }
     }
 
+    /** Exact original OWNER evidence lookup; never creates or retries a review. */
+    @GetMapping("/{requestId}")
+    public ResponseEntity<InternalCategoryOwnerReviewService.ReviewReceipt> ownReceipt(
+            Authentication authentication,
+            @PathVariable("categoryId") UUID categoryId,
+            @PathVariable("requestId") UUID requestId,
+            @RequestParam("merchantId") UUID merchantId,
+            @RequestParam("storeId") UUID storeId) {
+        String actor = identity.requireIdentityId(authentication);
+        try {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
+                reviews.getOwnReceipt(actor, merchantId, storeId, categoryId, requestId));
+        } catch (NoSuchElementException unavailable) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                "Category review unavailable");
+        } catch (IllegalArgumentException badInput) {
+            throw invalid();
+        }
+    }
+
     private static String text(Map<String, Object> body, String field) {
         if (!(body.get(field) instanceof String value)) throw invalid();
         return value;
