@@ -1,3 +1,7 @@
+## 2026-12-10 | LEG-105 #134 recipient checksum observation (SOURCE ONLY)
+
+- Frozen EArchiveInvoice and utils arithmetic characterized. Pure `RecipientChecksumObservation` classifies bounded ASCII VKN/TCKN input, missing/malformed/mismatch, distinct legacy placeholder, and checksum-match-unverified; retains leading zero in VKN, denies TCKN leading zero and preserves signed legacy remainder. No raw value leaves the function; no provider/customer/issuance/API/storage wiring. Six synthetic JUnit cases authored. Local tests NOT RUN; exact-head full Java25/PG16 CI required. Partial source foundation only, external fiscal/identity/privacy/provider/device policy gates remain OPEN. [Contract](docs/LEG_105_RECIPIENT_CHECKSUM_OBSERVATION.md).
+
 ## 2026-12-10 | LEG-102 #133 optional cash projection isolation
 
 - Separate V3 cash-inclusive snapshot reader from legacy V1/V2 sales/refund projection. Optional gross-received/change subtotal overflow cannot invalidate otherwise representable legacy applied/refund totals. V3 retains existing exact arithmetic, cash detail integrity checks, fail-closed semantics and same repeatable-read cohort. One service dispatch regression and one real PostgreSQL synthetic int64 boundary regression authored; local tests NOT RUN; require complete exact-head Java25/PG16 CI. No payment, API shape, schema or financial authority changes. #133 remains OPEN.
