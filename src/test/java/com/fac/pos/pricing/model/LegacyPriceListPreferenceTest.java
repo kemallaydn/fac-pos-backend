@@ -21,7 +21,15 @@ class LegacyPriceListPreferenceTest {
         assertEquals(List.of(1, 0), candidateIndices(entries, 3, false));
         assertEquals(List.of(0), candidateIndices(entries, 2, false));
         assertEquals(List.of(0), candidateIndices(entries, 100, false));
-        assertEquals(List.of(0), candidateIndices(entries, null, false));
+        assertEquals(List.of(), candidateIndices(entries, null, false));
+    }
+
+    @Test
+    void missingReferenceNeverFallsBackForNonHopiEvenWithAvailableRows() {
+        assertEquals(List.of(), candidateIndices(List.of(new ListRef(7)), null, false));
+        assertEquals(List.of(0), candidateIndices(List.of(new ListRef(7)), null, true));
+        assertEquals(List.of(0), candidateIndices(List.of(new ListRef(2)), 99, false));
+        assertEquals(List.of(0), candidateIndices(List.of(new ListRef(2)), null, true));
     }
 
     @Test

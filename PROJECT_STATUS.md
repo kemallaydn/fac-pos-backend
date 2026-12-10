@@ -1,3 +1,8 @@
+## 2026-12-10 | LEG-033 #103 price-list missing-reference correction
+
+- #268 merged as `7e9d8390467d82ddf03d5299d8c05beb7a8eee23`; main CI #48535223745 SUCCESS.
+- Correct normalized non-HOPI missing-reference fallback against frozen Utils.js:732–767; regression tests authored. Exact-head CI pending. No authoritative store price, approved PMS fixtures or runtime pricing introduced; #103 remains open.
+
 ## 2026-12-10 | LEG-034 B1.40 | atomic candidate whole-basket settlement (SOURCE-ONLY)
 
 - B1.39 #267 exact-head Java25/PG16 CI #48522687963 SUCCESS, squash-merged into backend main `d38dfa5937487d356cdb9db9df0347094fa35a46`. B1.38 post-merge CI #48522336665 SUCCESS. New main #48527024636 IN_PROGRESS at implementation; mobile main unchanged.
