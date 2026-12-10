@@ -827,4 +827,33 @@ class InternalCatalogAdminControllerIntegrationTest {
             manager.merchantId(), "012345678").orElseThrow().getProductId());
     }
 
+
+    @Test
+    void lastAllowedAliasSucceedsAndOverflowDoesNotMutateVersionOrAudit() throws Exception {
+        Scope owner = scope(MerchantRole.OWNER);
+        UUID productId = registerProduct(owner, "SKU-LIMIT", "0000000001");
+        long initial = version(productId);
+        var fixtures = java.util.stream.IntStream.range(0, 198)
+            .mapToObj(i -> new InternalCatalogBarcode(UUID.randomUUID(), owner.merchantId(),
+                productId, "FIXTURE-" + i, Instant.now())).toList();
+        barcodes.saveAllAndFlush(fixtures);
+        assertEquals(199L, barcodes.countByMerchantIdAndProductId(owner.merchantId(), productId));
+
+        mvc.perform(addAlias(owner, productId, initial, "LAST-ALLOWED"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.version").value(initial + 1));
+        mvc.perform(list(owner, 0, 20)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.products[0].barcodes.length()").value(200));
+        mvc.perform(addAlias(owner, productId, initial + 1, "OVER-LIMIT"))
+            .andExpect(status().isConflict());
+
+        assertEquals(200L, barcodes.countByMerchantIdAndProductId(owner.merchantId(), productId));
+        assertEquals(initial + 1, version(productId));
+        assertTrue(barcodes.findByMerchantIdAndBarcode(owner.merchantId(), "OVER-LIMIT").isEmpty());
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_audit_events WHERE merchant_id = ?
+              AND subject_id = ? AND action = 'INTERNAL_CATALOG_BARCODE_ADDED'
+            """, Integer.class, owner.merchantId(), productId));
+    }
+
 }
