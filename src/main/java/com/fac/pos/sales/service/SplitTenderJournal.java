@@ -8,7 +8,9 @@ import com.fac.pos.synchronization.entity.SaleReconciliationCase.Reason;
 import java.security.MessageDigest;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -44,6 +46,7 @@ final class SplitTenderJournal {
         }
         long appliedMinor() { return receivedMinor - changeMinor; }
     }
+    private record StoredCashDetail(UUID attemptId,int confirmationVersion,long appliedMinor,CashDetail detail) {}
     record Snapshot(int version, SplitTender funding, boolean duplicate) {}
     record Seal(int tenderVersion, long fundedMinor, boolean duplicate) {}
 
@@ -135,12 +138,22 @@ final class SplitTenderJournal {
                     rs.getString("method")==null?null:Method.valueOf(rs.getString("method")),
                     rs.getObject("amount_minor",Long.class),rs.getObject("evidence_id",UUID.class)));
             var funding=SplitTender.open(quote.policy().currency(),quote.calculated().total().grossMinor());
-            int version=0;
+            // A read-only base report does not need the supplemental receipt
+            // projection. Commands and seals must not advance corrupt history.
+            var cashHistory=command!=null || sealVersion!=null
+                ? readCashHistory(p) : Map.<UUID,StoredCashDetail>of();
+            int version=0,matchedCash=0;
             var lifecycleScope=new SaleLifecycleJournal.Scope(scope.merchantId(),scope.storeId(),scope.terminalId(),sale);
             for (var row:history) {
                 if (row.expectedVersion()!=version++) throw conflict();
+                var detail=cashHistory.get(row.eventId());
+                if(detail!=null) {
+                    validateHistoricalCash(funding,row,detail);
+                    matchedCash++;
+                }
                 funding=apply(funding,row);
             }
+            if(matchedCash!=cashHistory.size()) throw conflict();
             if (history.stream().anyMatch(row->row.kind()==Kind.UNKNOWN))
                 SaleLifecycleReconciliationIntent.requireExisting(sql,lifecycleScope);
             Integer cancelled=sql.queryForObject("""
@@ -181,15 +194,9 @@ final class SplitTenderJournal {
                 if (row.eventId().equals(command.eventId())) {
                     if (!row.equals(command)) throw conflict();
                     if (row.kind()==Kind.CONFIRMED) {
-                        var recorded = sql.query("""
-                            SELECT received_minor,change_minor FROM pos_sale_cash_confirmation_details
-                            WHERE merchant_id=:merchant AND store_id=:store AND terminal_id=:terminal
-                              AND actor_user_id=:actor AND sale_key_id=:sale AND quote_id=:quote
-                              AND confirmation_event_id=:cashEvent
-                            """,p.addValue("cashEvent",command.eventId()),
-                            (rs,n)->new CashDetail(rs.getLong("received_minor"),rs.getLong("change_minor")));
-                        if (cash==null ? !recorded.isEmpty()
-                                : recorded.size()!=1 || !cash.equals(recorded.getFirst())) throw conflict();
+                        var recorded=cashHistory.get(row.eventId());
+                        if(cash==null ? recorded!=null
+                                : recorded==null || !cash.equals(recorded.detail())) throw conflict();
                     }
                     return new Snapshot(version,funding,true);
                 }
@@ -232,6 +239,39 @@ final class SplitTenderJournal {
                     Reason.PAYMENT_UNCERTAIN,Timestamp.from(at));
             return new Snapshot(version+1,next,false);
         }));
+    }
+
+    /** Bound supplemental evidence by the existing maximum twenty attempts. */
+    private Map<UUID,StoredCashDetail> readCashHistory(MapSqlParameterSource p) {
+        var rows=sql.query("""
+            SELECT confirmation_event_id,attempt_id,confirmation_version,applied_minor,received_minor,change_minor
+            FROM pos_sale_cash_confirmation_details
+            WHERE merchant_id=:merchant AND store_id=:store AND terminal_id=:terminal
+              AND actor_user_id=:actor AND sale_key_id=:sale AND quote_id=:quote
+            LIMIT 21
+            """,p,(rs,n)->Map.entry(rs.getObject("confirmation_event_id",UUID.class),
+                new StoredCashDetail(rs.getObject("attempt_id",UUID.class),
+                    rs.getInt("confirmation_version"),rs.getLong("applied_minor"),
+                    new CashDetail(rs.getLong("received_minor"),rs.getLong("change_minor")))));
+        if(rows.size()>20)throw conflict();
+        Map<UUID,StoredCashDetail> result=new HashMap<>();
+        for(var row:rows) {
+            if(result.put(row.getKey(),row.getValue())!=null)throw conflict();
+        }
+        return result;
+    }
+
+    private static void validateHistoricalCash(SplitTender before,Command row,StoredCashDetail stored) {
+        if(row.kind()!=Kind.CONFIRMED || row.amountMinor()==null
+                || !row.attemptId().equals(stored.attemptId())
+                || row.expectedVersion()+1!=stored.confirmationVersion()
+                || row.amountMinor()!=stored.appliedMinor()
+                || stored.detail().appliedMinor()!=stored.appliedMinor()
+                || before.attempts().isEmpty())throw conflict();
+        var attempt=before.attempts().getLast();
+        if(!attempt.id().equals(row.attemptId()) || attempt.method()!=Method.CASH
+                || (stored.detail().changeMinor()>0
+                    && stored.appliedMinor()!=before.remainingMinor()))throw conflict();
     }
 
     private static SplitTender apply(SplitTender state,Command c) {
