@@ -48,12 +48,8 @@ public final class InternalStockHoldCandidateBasketRelease {
             connection.setAutoCommit(false);
             try {
                 Released result;
-                if (insertPending(connection, requestId, batchId)) {
-                    List<Line> lines = readOriginalLines(connection, batchId);
-                    if (lines.isEmpty() || lines.size() > 16) {
-                        throw new IllegalArgumentException("Candidate basket has no valid lines");
-                    }
-                    setCount(connection, requestId, lines.size());
+                List<Line> lines = readOriginalLines(connection, batchId);
+                if (insertPending(connection, requestId, batchId, lines.size())) {
                     for (Line line : lines) {
                         // One new event per line, with all writes in the SAME transaction.
                         UUID event = UUID.randomUUID();
@@ -86,16 +82,17 @@ public final class InternalStockHoldCandidateBasketRelease {
         }
     }
 
-    private static boolean insertPending(Connection connection, UUID requestId, UUID batchId)
+    private static boolean insertPending(Connection connection, UUID requestId, UUID batchId, int count)
             throws SQLException {
         try (var sql = connection.prepareStatement("""
             INSERT INTO pos_internal_stock_hold_candidate_batch_releases
               (request_id,batch_id,line_count)
-            VALUES (?,?,1)
+            VALUES (?,?,?)
             ON CONFLICT DO NOTHING RETURNING request_id
             """)) {
             sql.setObject(1, requestId);
             sql.setObject(2, batchId);
+            sql.setInt(3, count);
             try (ResultSet row = sql.executeQuery()) { return row.next(); }
         }
     }
@@ -133,16 +130,6 @@ public final class InternalStockHoldCandidateBasketRelease {
                 throw new IllegalArgumentException("Unknown or incomplete HELD candidate basket");
             }
             return List.copyOf(lines);
-        }
-    }
-
-    private static void setCount(Connection c, UUID request, int count) throws SQLException {
-        try (var q=c.prepareStatement("""
-            UPDATE pos_internal_stock_hold_candidate_batch_releases
-            SET line_count=? WHERE request_id=? AND outcome='PENDING'
-            """)) {
-            q.setInt(1,count); q.setObject(2,request);
-            if (q.executeUpdate()!=1) throw new IllegalStateException("Missing release header");
         }
     }
 
