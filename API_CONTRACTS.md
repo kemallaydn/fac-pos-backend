@@ -1,3 +1,7 @@
+## LEG-102 | Recorded cash funding in the existing gated day report
+
+`GET /api/v1/reports/day-sales-with-refunds-and-cash?merchantId&storeId&day` uses the existing default/production-OFF `fac.pos.sales.day-report-enabled` gate, verified identity and `VIEW_REPORTS` authorization before and after one scoped snapshot. Same 90-day Istanbul reservation cohort and max 200 sales. Cache-Control: no-store. Returns `{sales,refunds,cashFunding}`; each cashFunding row contains `{currency,minorDigits,bucket,recordedCount,missingCount,recordedAppliedMinor,missingAppliedMinor,recordedReceivedMinor,recordedChangeMinor,detailComplete}`. Bucket COMPLETED/PENDING/RECONCILIATION. Minor values canonical nonnegative int64 strings. Rows for confirmed cash only, with recorded vs missing evidence distinguished. Completed cash must reconcile exactly; pending and reconciliation applied cash bounded by confirmed funding. Not physical cash, net refunds or fiscal close. Existing endpoints unchanged. Mobile must verify this contract before adopting.
+
 ## POS-ARCH-003 B1.28 | Independent OWNER category REVIEW EVIDENCE, not published taxonomy
 
 The existing V48 category and product-category records stay `PROPOSED_UNVERIFIED`. Separately default-OFF `fac.pos.catalog.internal-category-review-enabled` requires the existing category-proposal flag also ON, production both OFF. Versioned immutable V53 reviews are only OWNER review **recommendations**, never signed/legally approved categories, unit/price/tax/stock, sellable product tree, cashier access or financial approval.
