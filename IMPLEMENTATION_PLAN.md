@@ -1,3 +1,10 @@
+## LEG-034 B1.40 | Candidate atomic whole-basket settlement
+
+- [x] V60 additive action and immutable exact evidence rules; shared unique request and batch namespace for RELEASE/FULFILL; preserve V59 data and release facade.
+- [x] Dormant scoped JDBC full-basket settlement, no partial write on stale hold, exact action-bound replay; four PG16 integration tests and production boundary test authored.
+- [ ] Exact current PR head Java25/PG16 CI SUCCESS before merge; local/device/provider NOT RUN.
+- [ ] Independently authorized inventory feed, merchant-approved units/prices/VAT and PSP/fiscal reconciliation; UNKNOWN never triggers settlement or retry.
+
 ## LEG-034 B1.39 | Candidate basket scope and release race tests
 
 - [x] Require exact V58 merchant/store scope before V59 release and receipt replay; preserve production denial.
