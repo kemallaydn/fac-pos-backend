@@ -33,6 +33,13 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnProperty(prefix = "fac.pos.catalog", name = "internal-master-enabled",
     havingValue = "true")
 public class InternalCatalogMasterService {
+    /** Existing mobile product identity response accepts 1..200 aliases. */
+    private static final int MAX_BARCODES_PER_PRODUCT = 200;
+
+    public static final class BarcodeLimitReached extends RuntimeException {
+        public BarcodeLimitReached() { super("Internal product barcode limit reached"); }
+    }
+
     private final PosAuthorizationService authorization;
     private final InternalCatalogProductRepository products;
     private final InternalCatalogBarcodeRepository barcodes;
@@ -178,8 +185,12 @@ public class InternalCatalogMasterService {
                     !ids.contains(code.getProductId())) {
                 throw new IllegalStateException("Inconsistent catalog tenant identity");
             }
-            codesByProduct.computeIfAbsent(code.getProductId(), ignored -> new ArrayList<>())
-                .add(code.getBarcode());
+            var aliases = codesByProduct.computeIfAbsent(code.getProductId(), ignored -> new ArrayList<>());
+            if (aliases.size() >= MAX_BARCODES_PER_PRODUCT) {
+                // Do not truncate historical out-of-contract identities.
+                throw new IllegalStateException("Internal catalog barcode limit exceeded");
+            }
+            aliases.add(code.getBarcode());
         }
         var items = rows.stream().map(product -> {
             var codes = codesByProduct.get(product.getId());
@@ -253,6 +264,12 @@ public class InternalCatalogMasterService {
         var product = requireActiveProduct(merchantId, productId);
         requireExpectedVersion(product, expectedVersion);
 
+        if (barcodes.countByMerchantIdAndProductId(merchantId, productId)
+                >= MAX_BARCODES_PER_PRODUCT) {
+            throw new BarcodeLimitReached();
+        }
+        // Concurrent alias appends must win the same versioned parent CAS
+        // before inserting; two readers of count 199 cannot both commit.
         var now = clock.instant();
         product.markBarcodeAliasAdded(now);
         var saved = products.saveAndFlush(product);
