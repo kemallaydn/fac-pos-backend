@@ -1079,3 +1079,7 @@ merge checkpoint.
 ## 2026-12-10 | LEG-018 #101 | barcode alias contract limit
 
 - Backend alias append now checks merchant/product count against the existing mobile 200-barcode decoder bound. The 200th barcode remains valid; further appends return 409 without version/audit mutation. Shared list/search mapping rejects oversized historical identities instead of truncating. OpenAPI bound updated; four regression tests authored. No DB migration, provider change, product activation or financial authority. Local tests NOT RUN; full exact-head CI required. #101/#178 remain open.
+
+## 2026-12-10 | LEG-018 #101 concurrent alias boundary
+
+- #275 full Java25/PG16 CI #48569460267 SUCCESS, merged 1e618ee8829bcb5c17228fad3bfc31036780843e. Added two synchronized-start HTTP/JWT/PG16 tests for final available alias and duplicate barcode competition across products, checking exact outcome, version, ownership and audit rollback. No production source or DB migration; local tests NOT RUN; exact-head CI pending. Provider and device acceptance remain open.
