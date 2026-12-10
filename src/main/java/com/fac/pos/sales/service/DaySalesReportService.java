@@ -10,6 +10,7 @@ import java.time.ZoneId;
 import java.time.DateTimeException;
 import java.util.Comparator;
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,7 +51,60 @@ public class DaySalesReportService {
     }
 
     public RefundReport reportWithRefunds(String identity,UUID merchant,UUID store,String day) {
+        return renderRefunds(readAuthorized(identity,merchant,store,day));
+    }
+
+    /** Same authorized snapshot for sales, refunds and recorded cash detail. */
+    public CashReport reportWithCash(String identity,UUID merchant,UUID store,String day) {
         var snapshot=readAuthorized(identity,merchant,store,day);
+        var base=renderRefunds(snapshot);
+        var rows=new ArrayList<CashCurrencyTotals>();
+        var funding=snapshot.cashFunding();
+        for(var key:funding.keySet()) {
+            if(!snapshot.summary().byCurrency().containsKey(key.currency()) || key.bucket()==null)
+                throw cashConflict();
+        }
+        for(var sale:base.sales().currencies()) {
+            var unit=new CurrencyUnit(sale.currency(),sale.minorDigits());
+            for(var bucket:DaySalesSnapshotReader.CashBucket.values()) {
+                var t=funding.get(new DaySalesSnapshotReader.CashKey(unit,bucket));
+                long count=switch(bucket) {
+                    case COMPLETED -> sale.completedCount();
+                    case PENDING -> sale.pendingCount();
+                    case RECONCILIATION -> sale.reconciliationCount();
+                };
+                long limit=Long.parseLong(switch(bucket) {
+                    case COMPLETED -> sale.completedCashMinor();
+                    case PENDING -> sale.pendingConfirmedMinor();
+                    case RECONCILIATION -> sale.reconciliationConfirmedMinor();
+                });
+                if(t==null) {
+                    if(bucket==DaySalesSnapshotReader.CashBucket.COMPLETED && limit!=0) throw cashConflict();
+                    continue;
+                }
+                long attempts=Math.addExact(t.recordedCount(),t.missingCount());
+                long applied=t.confirmedAppliedMinor();
+                if(t.recordedCount()<0 || t.missingCount()<0 || attempts<=0 || attempts>count*20 ||
+                    t.recordedAppliedMinor()<t.recordedCount() || t.missingAppliedMinor()<t.missingCount() ||
+                    (t.recordedCount()==0 && (t.recordedAppliedMinor()!=0 || t.recordedReceivedMinor()!=0 || t.recordedChangeMinor()!=0)) ||
+                    (t.missingCount()==0 && t.missingAppliedMinor()!=0) ||
+                    t.recordedChangeMinor()<0 || t.recordedReceivedMinor()!=Math.addExact(t.recordedAppliedMinor(),t.recordedChangeMinor()) ||
+                    applied>limit || (bucket==DaySalesSnapshotReader.CashBucket.COMPLETED && applied!=limit))
+                    throw cashConflict();
+                rows.add(new CashCurrencyTotals(unit.code(),unit.minorDigits(),bucket.name(),
+                    t.recordedCount(),t.missingCount(),decimal(t.recordedAppliedMinor()),
+                    decimal(t.missingAppliedMinor()),decimal(t.recordedReceivedMinor()),
+                    decimal(t.recordedChangeMinor()),t.detailComplete()));
+            }
+        }
+        return new CashReport(base.sales(),base.refunds(),rows);
+    }
+
+    private static IllegalStateException cashConflict() {
+        return new IllegalStateException("Inconsistent cash funding projection");
+    }
+
+    private RefundReport renderRefunds(DaySalesSnapshotReader.Report snapshot) {
         var sales=render(snapshot);
         var projection=snapshot.refunds();
         if(projection==null || !projection.original().equals(snapshot.summary()) ||
@@ -131,6 +185,12 @@ public class DaySalesReportService {
     public record RefundReport(Report sales,List<RefundCurrencyTotals> refunds) {
         public RefundReport {refunds=List.copyOf(refunds);}
     }
+    public record CashReport(Report sales,List<RefundCurrencyTotals> refunds,List<CashCurrencyTotals> cashFunding) {
+        public CashReport { refunds=List.copyOf(refunds); cashFunding=List.copyOf(cashFunding); }
+    }
+    public record CashCurrencyTotals(String currency,int minorDigits,String bucket,
+            long recordedCount,long missingCount,String recordedAppliedMinor,String missingAppliedMinor,
+            String recordedReceivedMinor,String recordedChangeMinor,boolean detailComplete) {}
     public record RefundCurrencyTotals(String currency,int minorDigits,String confirmedRefundMinor,
             String refundedCashMinor,String refundedCardMinor,String retainedCompletedMinor,
             String unresolvedRefundRequestedMinor,long refundReviewSaleCount,String excludedConfirmedRefundMinor,
