@@ -15,3 +15,7 @@ Issue: [Backend #146](https://github.com/kemallaydn/fac-pos-backend/issues/146).
 
 ## Still blocked
 This is **HTTP request diagnostics**, not merchant/store/terminal/transaction-linked provider correlation. To close LEG-143, independently approved provider/TMS/fiscal correlation IDs, signed receipt and transaction provenance, sanitized mappings, retention/access review, error and retry/UNKNOWN reconciliation and real staging/device evidence are needed. Never reuse server request IDs as idempotency keys, receipts or merchant-authorized transaction references. Issue #146 stays OPEN and source authority #207 remains OPEN.
+
+## Synchronous response ownership hardening (2026-12-11)
+
+The filter wraps the downstream response: ordinary servlet reset restores the same server-generated ID, and string/integer/date header setters/adders cannot replace, remove or duplicate this header (case-insensitive). Other response behavior is delegated unchanged. Two focused mock servlet regressions cover reset/body/status/other headers and spoofed/duplicate/removed header attempts with MDC cleanup. This does not establish guarantees for container error pages, async redispatch or reverse proxies outside the synchronous filter chain. Local tests NOT RUN; require exact-head full CI before merge.

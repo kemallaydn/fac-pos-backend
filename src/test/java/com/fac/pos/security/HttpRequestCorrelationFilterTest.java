@@ -79,4 +79,61 @@ class HttpRequestCorrelationFilterTest {
         assertNotEquals(first.getHeader(HttpRequestCorrelationFilter.HEADER),
             second.getHeader(HttpRequestCorrelationFilter.HEADER));
     }
+
+    @Test void responseResetPreservesCorrelationWhileClearingOrdinaryResponseData() throws Exception {
+        var request = new MockHttpServletRequest("GET", "/api/v1/system/ping");
+        var response = new MockHttpServletResponse();
+        var inside = new AtomicReference<String>();
+        filter.doFilter(request, response, (req, res) -> {
+            var http = (HttpServletResponse) res;
+            String id = (String) req.getAttribute(HttpRequestCorrelationFilter.ATTRIBUTE);
+            inside.set(id);
+            http.setHeader("X-Transient", "discard-me");
+            http.setStatus(HttpServletResponse.SC_CREATED);
+            http.getWriter().write("discard-me");
+            http.reset();
+            assertEquals(id, http.getHeader(HttpRequestCorrelationFilter.HEADER));
+            assertEquals(id, MDC.get(HttpRequestCorrelationFilter.MDC_KEY));
+            assertNull(http.getHeader("X-Transient"));
+            assertEquals(HttpServletResponse.SC_OK, http.getStatus());
+            http.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            http.setHeader("X-Support", "ordinary-header");
+            http.getWriter().write("replacement");
+        });
+        validServerUuid(inside.get());
+        assertEquals(inside.get(), response.getHeader(HttpRequestCorrelationFilter.HEADER));
+        assertEquals(HttpServletResponse.SC_BAD_REQUEST, response.getStatus());
+        assertEquals("ordinary-header", response.getHeader("X-Support"));
+        assertEquals("replacement", response.getContentAsString());
+        assertNull(MDC.get(HttpRequestCorrelationFilter.MDC_KEY));
+    }
+
+    @Test void downstreamCannotReplaceDuplicateOrRemoveServerDiagnosticHeader() throws Exception {
+        var response = new MockHttpServletResponse();
+        var inside = new AtomicReference<String>();
+        filter.doFilter(new MockHttpServletRequest("GET", "/api/v1/system/ping"),
+            response, (req, res) -> {
+                var http = (HttpServletResponse) res;
+                String id = (String) req.getAttribute(HttpRequestCorrelationFilter.ATTRIBUTE);
+                inside.set(id);
+                http.setHeader("x-request-id", "spoofed");
+                http.addHeader("X-REQUEST-ID", "duplicate");
+                http.setHeader("X-Request-Id", null);
+                http.setIntHeader("x-request-id", 7);
+                http.addIntHeader("X-Request-Id", 9);
+                http.setDateHeader("X-Request-Id", 0L);
+                http.addDateHeader("x-request-id", 1L);
+                http.addHeader("X-Ordinary", "first");
+                http.addHeader("X-Ordinary", "second");
+                assertEquals(java.util.List.of(id), java.util.List.copyOf(
+                    http.getHeaders(HttpRequestCorrelationFilter.HEADER)));
+                assertEquals(java.util.List.of("first", "second"), java.util.List.copyOf(
+                    http.getHeaders("X-Ordinary")));
+                assertEquals(id, MDC.get(HttpRequestCorrelationFilter.MDC_KEY));
+            });
+        validServerUuid(inside.get());
+        assertEquals(java.util.List.of(inside.get()), java.util.List.copyOf(
+            response.getHeaders(HttpRequestCorrelationFilter.HEADER)));
+        assertNull(MDC.get(HttpRequestCorrelationFilter.MDC_KEY));
+    }
 }

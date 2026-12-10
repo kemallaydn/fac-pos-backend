@@ -1,3 +1,7 @@
+## 2026-12-11 | LEG-143 #146 server-owned diagnostic response header
+
+- Preserve the generated UUIDv4 X-Request-Id through synchronous servlet response reset; prevent ordinary downstream string/integer/date header replacement or duplication under any case. Other headers, response body/status and MDC cleanup remain delegated/preserved. Two mock servlet regressions authored. Local tests NOT RUN; exact-head Java25/PostgreSQL16 CI required. Async/container/proxy behavior and provider/device/fiscal acceptance remain unverified. No API shape, payment, database or production flag change. #146 remains open.
+
 ## 2026-12-10 | LEG-105 #134 recipient checksum observation (SOURCE ONLY)
 
 - Frozen EArchiveInvoice and utils arithmetic characterized. Pure `RecipientChecksumObservation` classifies bounded ASCII VKN/TCKN input, missing/malformed/mismatch, distinct legacy placeholder, and checksum-match-unverified; retains leading zero in VKN, denies TCKN leading zero and preserves signed legacy remainder. No raw value leaves the function; no provider/customer/issuance/API/storage wiring. Six synthetic JUnit cases authored. Local tests NOT RUN; exact-head full Java25/PG16 CI required. Partial source foundation only, external fiscal/identity/privacy/provider/device policy gates remain OPEN. [Contract](docs/LEG_105_RECIPIENT_CHECKSUM_OBSERVATION.md).
