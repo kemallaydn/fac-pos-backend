@@ -705,6 +705,36 @@ paths:
         '403': { description: Denied role/store or maker-checker. }
         '404': { description: Proposal unavailable or feature OFF. }
         '409': { description: Idempotency or version CAS conflict. }
+  /api/v1/internal-category-proposals/{categoryId}/reviews/{requestId}:
+    get:
+      tags: [Catalog]
+      operationId: getOwnUnverifiedCategoryReviewEvidenceV1
+      summary: Read exact original OWNER review evidence without resubmission
+      description: |
+        Both category proposal and review flags must be enabled (default OFF).
+        Requires the original independent OWNER with MANAGE_CATALOG in the exact
+        merchant/store. Scope/category/request/reviewer mismatch is unavailable.
+        A missing receipt is not proof of failed submission or retry permission.
+        No writes, approval, publication or financial authority.
+      x-fac-feature-flag: fac.pos.catalog.internal-category-review-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: categoryId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Exact original unverified review evidence, Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalCategoryReviewEvidence'
+        '400': { description: Invalid identifiers. }
+        '401': { description: Missing verified principal. }
+        '403': { description: Denied merchant/store/role or maker-checker. }
+        '404': { description: Receipt unavailable or feature OFF. }
   /api/v1/internal-category-proposals/{categoryId}/products:
     get:
       tags: [Catalog]
