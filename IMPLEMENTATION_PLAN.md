@@ -1,3 +1,10 @@
+## LEG-034 B1.39 | Candidate basket scope and release race tests
+
+- [x] Require exact V58 merchant/store scope before V59 release and receipt replay; preserve production denial.
+- [x] Add real PostgreSQL16 foreign-scope and request replay/concurrency tests, including single-hold fulfillment racing whole-basket release.
+- [ ] Exact PR HEAD full Java25/PG16 CI SUCCESS before merge; after merge verify main. Local/device/provider NOT RUN.
+- [ ] Merchant-owned real stock authority, approved units/prices/VAT and processor reconciliation remain external release gates; never infer from synthetic balances.
+
 ## LEG-034 B1.38 | Candidate whole-basket explicit release
 
 - [x] Source-only V59 RELEASE receipt and exact V57 per-line evidence; immutable PostgreSQL finality.

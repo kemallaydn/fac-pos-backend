@@ -435,11 +435,11 @@ class InternalStockHoldCandidateBasketAdmissionIntegrationTest {
         assertEquals(Outcome.HELD, admitted.outcome());
         var releaser = new com.fac.pos.inventory.model.InternalStockHoldCandidateBasketRelease(dataSource);
         UUID releaseRequest = UUID.randomUUID();
-        var first = releaser.release(releaseRequest, admitted.batchId());
+        var first = releaser.release(releaseRequest, admitted.batchId(), pair.a().merchantId(), pair.a().storeId());
         assertEquals(2, first.lineCount());
         assertEquals(first,
             new com.fac.pos.inventory.model.InternalStockHoldCandidateBasketRelease(dataSource)
-                .release(releaseRequest, admitted.batchId()));
+                .release(releaseRequest, admitted.batchId(), pair.a().merchantId(), pair.a().storeId()));
         assertEquals(0, balance(pair.a(), "reserved_atoms"));
         assertEquals(0, balance(pair.b(), "reserved_atoms"));
         assertEquals(3, balance(pair.a(), "on_hand_atoms"));
@@ -451,7 +451,7 @@ class InternalStockHoldCandidateBasketAdmissionIntegrationTest {
             WHERE request_id=?
             """, Integer.class, releaseRequest));
         assertThrows(IllegalArgumentException.class, () -> releaser.release(
-            UUID.randomUUID(), admitted.batchId()));
+            UUID.randomUUID(), admitted.batchId(), pair.a().merchantId(), pair.a().storeId()));
         assertEquals(2, jdbc.queryForObject("""
             SELECT count(*) FROM pos_internal_stock_hold_candidate_settlements
             WHERE action='RELEASE' AND outcome='APPLIED'
@@ -475,7 +475,7 @@ class InternalStockHoldCandidateBasketAdmissionIntegrationTest {
         UUID releaseRequest = UUID.randomUUID();
         var releaser = new com.fac.pos.inventory.model.InternalStockHoldCandidateBasketRelease(dataSource);
         assertThrows(IllegalArgumentException.class, () ->
-            releaser.release(releaseRequest, admitted.batchId()));
+            releaser.release(releaseRequest, admitted.batchId(), pair.a().merchantId(), pair.a().storeId()));
         assertEquals(0, jdbc.queryForObject("""
             SELECT count(*) FROM pos_internal_stock_hold_candidate_batch_releases
             WHERE request_id=?
@@ -526,6 +526,164 @@ class InternalStockHoldCandidateBasketAdmissionIntegrationTest {
         // Never turn a hand-created PENDING placeholder into released stock.
         assertEquals(1, balance(pair.a(), "reserved_atoms"));
         assertEquals(1, balance(pair.b(), "reserved_atoms"));
+    }
+
+    @Test
+    void candidateReleaseRequiresExactMerchantAndStoreBeforeWriteAndReplay() {
+        Pair pair = seed(3, 4), foreign = seed(2, 2);
+        var admitted = batcher().place(UUID.randomUUID(), UUID.randomUUID(), lines(pair));
+        var other = batcher().place(UUID.randomUUID(), UUID.randomUUID(), lines(foreign));
+        var releaser = new com.fac.pos.inventory.model.InternalStockHoldCandidateBasketRelease(dataSource);
+        UUID request = UUID.randomUUID();
+        UUID merchant = pair.a().merchantId(), store = pair.a().storeId();
+        assertThrows(IllegalArgumentException.class, () -> releaser.release(
+            request, admitted.batchId(), foreign.a().merchantId(), store));
+        assertThrows(IllegalArgumentException.class, () -> releaser.release(
+            request, admitted.batchId(), merchant, foreign.a().storeId()));
+        assertEquals(0, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_stock_hold_candidate_batch_releases
+            WHERE request_id=?
+            """, Integer.class, request));
+        assertEquals(1, balance(pair.a(), "reserved_atoms"));
+        assertEquals(1, balance(pair.b(), "reserved_atoms"));
+        var result = releaser.release(request, admitted.batchId(), merchant, store);
+        assertEquals(merchant, result.merchantId());
+        assertEquals(store, result.storeId());
+        assertEquals(result, releaser.release(request, admitted.batchId(), merchant, store));
+        assertThrows(IllegalArgumentException.class, () -> releaser.release(
+            request, admitted.batchId(), merchant, foreign.a().storeId()));
+        assertThrows(IllegalArgumentException.class, () -> releaser.release(
+            request, other.batchId(), foreign.a().merchantId(), foreign.a().storeId()));
+        assertEquals(1, balance(foreign.a(), "reserved_atoms"));
+        assertEquals(1, balance(foreign.b(), "reserved_atoms"));
+        assertEquals(0, balance(pair.a(), "reserved_atoms"));
+        assertEquals(0, balance(pair.b(), "reserved_atoms"));
+    }
+
+    @Test
+    void concurrentIdenticalBasketReleaseReplaysExactlyOnce() throws Exception {
+        Pair pair = seed(3, 4);
+        var admitted = batcher().place(UUID.randomUUID(), UUID.randomUUID(), lines(pair));
+        UUID request = UUID.randomUUID();
+        var gate = new CountDownLatch(1);
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Callable<com.fac.pos.inventory.model.InternalStockHoldCandidateBasketRelease.Released> call = () -> {
+                gate.await();
+                return new com.fac.pos.inventory.model.InternalStockHoldCandidateBasketRelease(dataSource)
+                    .release(request, admitted.batchId(), pair.a().merchantId(), pair.a().storeId());
+            };
+            var a = pool.submit(call);
+            var b = pool.submit(call);
+            gate.countDown();
+            assertEquals(a.get(30, TimeUnit.SECONDS), b.get(30, TimeUnit.SECONDS));
+            assertEquals(0, balance(pair.a(), "reserved_atoms"));
+            assertEquals(0, balance(pair.b(), "reserved_atoms"));
+            assertEquals(2, balance(pair.a(), "version"));
+            assertEquals(2, balance(pair.b(), "version"));
+            assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM pos_internal_stock_hold_candidate_batch_releases
+                WHERE batch_id=? AND outcome='RELEASED'
+                """, Integer.class, admitted.batchId()));
+            assertEquals(2, jdbc.queryForObject("""
+                SELECT count(*) FROM pos_internal_stock_hold_candidate_batch_release_lines
+                WHERE request_id=?
+                """, Integer.class, request));
+        } finally {
+            gate.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void distinctConcurrentBasketReleaseRequestsCannotBothWin() throws Exception {
+        Pair pair = seed(3, 4);
+        var admitted = batcher().place(UUID.randomUUID(), UUID.randomUUID(), lines(pair));
+        var gate = new CountDownLatch(1);
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Callable<Boolean> call = () -> {
+                gate.await();
+                try {
+                    new com.fac.pos.inventory.model.InternalStockHoldCandidateBasketRelease(dataSource)
+                        .release(UUID.randomUUID(), admitted.batchId(),
+                            pair.a().merchantId(), pair.a().storeId());
+                    return true;
+                } catch (IllegalArgumentException denied) {
+                    return false;
+                }
+            };
+            var a = pool.submit(call);
+            var b = pool.submit(call);
+            gate.countDown();
+            assertNotEquals(a.get(30, TimeUnit.SECONDS), b.get(30, TimeUnit.SECONDS));
+            assertEquals(0, balance(pair.a(), "reserved_atoms"));
+            assertEquals(0, balance(pair.b(), "reserved_atoms"));
+            assertEquals(2, balance(pair.a(), "version"));
+            assertEquals(2, balance(pair.b(), "version"));
+            assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM pos_internal_stock_hold_candidate_batch_releases
+                WHERE batch_id=? AND outcome='RELEASED'
+                """, Integer.class, admitted.batchId()));
+        } finally {
+            gate.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void wholeBasketReleaseRacingSecondLineFulfillmentCannotPartiallyRelease() throws Exception {
+        Pair pair = seed(3, 3);
+        var admitted = batcher().place(UUID.randomUUID(), UUID.randomUUID(), lines(pair));
+        var first = admitted.lines().get(0);
+        var last = admitted.lines().get(1);
+        var gate = new CountDownLatch(1);
+        var pool = Executors.newFixedThreadPool(2);
+        UUID releaseRequest = UUID.randomUUID();
+        try {
+            var release = pool.submit(() -> {
+                gate.await();
+                try {
+                    new com.fac.pos.inventory.model.InternalStockHoldCandidateBasketRelease(dataSource)
+                        .release(releaseRequest, admitted.batchId(), pair.a().merchantId(), pair.a().storeId());
+                    return true;
+                } catch (IllegalArgumentException denied) {
+                    return false;
+                }
+            });
+            var fulfill = pool.submit(() -> {
+                gate.await();
+                try {
+                    new com.fac.pos.inventory.model.InternalStockHoldCandidateSettlement(dataSource)
+                        .apply(UUID.randomUUID(), last.holdId(), last.scope(), 0,
+                            com.fac.pos.inventory.model.InternalStockHoldCandidateSettlement.Action.FULFILL, 1);
+                    return true;
+                } catch (IllegalArgumentException denied) {
+                    return false;
+                }
+            });
+            gate.countDown();
+            boolean released = release.get(30, TimeUnit.SECONDS);
+            boolean fulfilled = fulfill.get(30, TimeUnit.SECONDS);
+            assertNotEquals(released, fulfilled);
+            assertEquals(released ? 0 : 1, balance(first.scope(), "reserved_atoms"));
+            assertEquals(0, balance(last.scope(), "reserved_atoms"));
+            assertEquals(3, balance(first.scope(), "on_hand_atoms"));
+            assertEquals(released ? 3 : 2, balance(last.scope(), "on_hand_atoms"));
+            assertEquals(released ? 2 : 1, balance(first.scope(), "version"));
+            assertEquals(2, balance(last.scope(), "version"));
+            assertEquals(released ? 1 : 0, jdbc.queryForObject("""
+                SELECT count(*) FROM pos_internal_stock_hold_candidate_batch_releases
+                WHERE request_id=? AND outcome='RELEASED'
+                """, Integer.class, releaseRequest));
+            assertEquals(released ? 2 : 0, jdbc.queryForObject("""
+                SELECT count(*) FROM pos_internal_stock_hold_candidate_batch_release_lines
+                WHERE request_id=?
+                """, Integer.class, releaseRequest));
+        } finally {
+            gate.countDown();
+            pool.shutdownNow();
+        }
     }
 
 }

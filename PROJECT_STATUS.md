@@ -1,3 +1,9 @@
+## 2026-12-10 | LEG-034 B1.39 | exact-scope candidate basket release and race regressions (SOURCE-ONLY)
+
+- B1.38 #266 full exact-head Java25/PG16 CI #48518954384 SUCCESS, squash-merged into backend main `4e8331fc211a3e89cbd834146730a7685a2b30f7`. Post-merge CI #48522336665 was IN_PROGRESS at B1.39 implementation. Mobile main `99f4bc128756dbb970031649f115b2af1e83f6db` unchanged.
+- Dormant V59 release helper now requires exact merchant/store on both fresh release and replay, read from immutable V58 HELD parent; returns scoped receipt. No new migration or runtime authority. PG16 tests authored for foreign scope, changed request/batch, duplicate identical and distinct concurrent release, racing V57 FULFILL against V59 all-line RELEASE (one winner, no partial loser writes).
+- Full exact-head backend CI **NOT YET VERIFIED** for B1.39; local Java25/Postgres, hardware, merchant and provider/fiscal tests NOT RUN. No production bean, endpoint, new grants, real inventory, payment UNKNOWN auto-release or checkout enabled. External #207 and mobile #327 remain unresolved.
+
 ## 2026-12-10 | LEG-034 B1.38 | explicit atomic candidate basket release (SOURCE-ONLY)
 
 - Verified backend main `b085c3caa411ddf2ce4dfb64e694ebe6be853c2c`; post-merge CI #48368223262 SUCCESS for prior B1.37 only. No open PR at start in backend/mobile.
