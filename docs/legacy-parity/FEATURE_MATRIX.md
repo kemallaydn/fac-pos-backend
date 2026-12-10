@@ -194,3 +194,7 @@ The new mobile's `src/app/navigation/posNavigation.ts` has only Home, Operations
 ### LEG-143 HTTP request correlation source-only checkpoint (2026-12-03)
 
 Partial backend issue [#146](https://github.com/kemallaydn/fac-pos-backend/issues/146): automatic server UUIDv4 `X-Request-Id` on both successful and rejected servlet requests, request-bound safe MDC with guaranteed cleanup. Incoming caller identifiers are never echoed, nor are payment/receipt/PII/payload objects logged. This covers **server HTTP diagnostics only**, not certified TMS/PSP payment/receipt correlation or legacy end-to-end behavior. Therefore the issue stays OPEN and `P` is partial. See [LEG-143 contract](../LEG_143_HTTP_REQUEST_CORRELATION.md).
+
+### LEG-046 | backend cash-detail source checkpoint (2026-12-10)
+
+Companion mobile #372 provides exact cash preview. V61 dormant cash detail stores received/applied/change against a scoped confirmed cash attempt; source-only, exact-head CI pending. Existing generic histories are not evidence of physical cash, and no settlement/checkout/production authority or grants are provided. LEG-046 and LEG-045 acceptance remain open (mobile #101/#100).
