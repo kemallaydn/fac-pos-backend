@@ -38,6 +38,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -86,6 +87,7 @@ class InternalProductCategoryProposalIntegrationTest {
     @Autowired InternalCatalogProductRepository products;
     @Autowired InternalCategoryReviewEventRepository reviewEvents;
     @Autowired JdbcTemplate jdbc;
+    @Autowired DataSource dataSource;
     @Autowired MockMvc mvc;
     @Autowired IdentityStore identities;
     @Autowired LoginSessionStore sessions;
@@ -337,6 +339,77 @@ class InternalProductCategoryProposalIntegrationTest {
             """, Integer.class));
     }
 
+
+    @Test
+    void categoryPageKeepsActiveLinkAndIdentityInOneSnapshotAcrossDisable() throws Exception {
+        var owner=scope(MerchantRole.OWNER);
+        UUID productId=product(owner);
+        var category=categories.proposeCategory(owner.identity(),owner.merchant(),owner.store(),"FOOD","Food");
+        categories.proposeProductCategory(owner.identity(),owner.merchant(),owner.store(),productId,category.id());
+        var executor=Executors.newSingleThreadExecutor();
+        try(var writer=dataSource.getConnection()) {
+            writer.setAutoCommit(false);
+            try {
+                // Hold the association read until the independent product
+                // disable commits. Authorization/category reads establish
+                // the reader's snapshot before it reaches this lock.
+                try(var lock=writer.createStatement()) {
+                    lock.execute("LOCK TABLE pos_internal_product_category_proposals IN ACCESS EXCLUSIVE MODE");
+                }
+                var reading=executor.submit(()->categories.listProposedCategoryProducts(
+                    owner.identity(),owner.merchant(),owner.store(),category.id(),0,20));
+                long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);
+                boolean blocked=false;
+                try(var waiting=writer.prepareStatement("""
+                    SELECT EXISTS (
+                      SELECT 1 FROM pg_locks l
+                      WHERE l.relation='pos_internal_product_category_proposals'::regclass
+                        AND NOT l.granted
+                        AND pg_backend_pid()=ANY(pg_blocking_pids(l.pid))
+                    )
+                    """)) {
+                    do {
+                        try(var rows=waiting.executeQuery()) {
+                            assertTrue(rows.next());
+                            blocked=rows.getBoolean(1);
+                        }
+                        if(!blocked)Thread.sleep(25);
+                    } while(!blocked&&!reading.isDone()&&System.nanoTime()<deadline);
+                }
+                assertTrue(blocked,"Reader reached the blocked category association query");
+                try(var disable=writer.prepareStatement("""
+                    UPDATE pos_internal_catalog_products
+                    SET active=false,row_version=row_version+1,updated_at=clock_timestamp()
+                    WHERE id=? AND merchant_id=? AND active=true
+                    """)) {
+                    disable.setObject(1,productId);
+                    disable.setObject(2,owner.merchant());
+                    assertEquals(1,disable.executeUpdate());
+                }
+                writer.commit();
+                var page=reading.get(20,TimeUnit.SECONDS);
+                assertEquals(InternalCategoryProposal.Status.PROPOSED_UNVERIFIED,page.status());
+                assertFalse(page.hasNext());
+                assertEquals(1,page.products().size());
+                assertEquals(productId,page.products().getFirst().productId());
+                assertEquals("Unpriced catalog product",page.products().getFirst().description());
+                assertEquals(InternalProductCategoryProposal.Status.PROPOSED_UNVERIFIED,
+                    page.products().getFirst().status());
+            } finally {
+                writer.rollback();
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+        var next=categories.listProposedCategoryProducts(owner.identity(),owner.merchant(),
+            owner.store(),category.id(),0,20);
+        assertTrue(next.products().isEmpty(),"New snapshot excludes the disabled product");
+        assertFalse(next.hasNext());
+        assertEquals(1,jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_product_category_proposals
+            WHERE merchant_id=? AND category_id=? AND product_id=?
+            """,Integer.class,owner.merchant(),category.id(),productId));
+    }
 
     @Test
     void realJwtPostgresqlReverseCategoryApiIsReadOnlyAndDenyByDefault() throws Exception {

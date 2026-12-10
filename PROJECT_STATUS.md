@@ -6,6 +6,10 @@
 
 - #275 post-merge full CI SUCCESS. Bound internal catalog list/search alias query to actual returned products × 200 + 1 overflow witness, preserving fail-closed aggregate and per-product guards. Two new regressions (service multi-product and PG repository limit), updated existing stubs. No API/schema/feature flag changes; exact-head CI pending; local/device tests NOT RUN. See docs/LEG_018_BOUNDED_ALIAS_PAGE_READ.md.
 
+## 2026-12-10 | POS-ARCH-003 B1.27 coherent category product snapshot
+
+- Reverse category proposal page uses one PostgreSQL REPEATABLE_READ transaction for authorized category, active association Slice and product identity batch. Concurrent product disable/rename cannot mix statement revisions within that page; a new request excludes disabled identities. No instant revocation or cross-page consistency claim. Real PG16 independent connection lock/disable regression authored; local tests NOT RUN; complete exact-head Java25/PG16 CI required. No new API/schema, category publication, financial or production authority.
+
 ## 2026-12-10 | POS-ARCH-003 B1.28 insert-only category review evidence
 
 - Assigned request UUID must not make a newly constructed immutable review event enter JPA merge admission. Use Persistable new-entity lifecycle so a fresh event must INSERT; an existing ID/version collision remains a database conflict, never another created receipt/audit. Exact service replay and default-OFF review-only semantics unchanged. Three real PostgreSQL integration regressions authored: repository duplicate ID, concurrent distinct OWNER requests at same version, concurrent identical request and explicit replay; assert one event, one audit and unchanged PROPOSED_UNVERIFIED category. Local tests NOT RUN; full exact-head Java25/PG16 CI required. No migration, financial or production changes.
