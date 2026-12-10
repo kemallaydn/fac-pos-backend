@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.fac.pos.catalog.entity.InternalCatalogProduct;
 import com.fac.pos.catalog.repository.InternalCatalogProductRepository;
 import com.fac.pos.inventory.model.InternalStockHoldCandidateAdmission;
+import com.fac.pos.inventory.model.InternalStockHoldCandidateConsistency;
+import com.fac.pos.inventory.model.InternalStockHoldCandidateConsistency.Result;
 import com.fac.pos.inventory.model.InternalStockHoldCandidateSettlement;
 import com.fac.pos.inventory.model.InternalStockHoldCandidateSettlement.Action;
 import com.fac.pos.inventory.model.StockMovementArithmetic.Scope;
@@ -377,4 +379,65 @@ class InternalStockHoldCandidateSettlementIntegrationTest {
         assertEquals(1, balance(scope, "reserved_atoms"));
         assertEquals(0, eventCount(holdId));
     }
+
+    @Test
+    void scopedCandidateConsistencyTracksPartialSettlementAndDeniedReceipts() {
+        Scope scope = seed(10), foreign = seed(2);
+        var consistency = new InternalStockHoldCandidateConsistency(dataSource);
+        assertEquals(Result.CONSISTENT, consistency.inspect(scope));
+        assertEquals(Result.MISSING_BALANCE, consistency.inspect(new Scope(
+            scope.merchantId(), scope.storeId(), scope.productId(), UUID.randomUUID())));
+        UUID first = place(scope, 6), second = place(scope, 3);
+        assertEquals(InternalStockHoldCandidateAdmission.Outcome.INSUFFICIENT,
+            admission().place(UUID.randomUUID(), UUID.randomUUID(), scope, 2).outcome());
+        place(foreign, 2);
+        assertEquals(Result.CONSISTENT, consistency.inspect(scope));
+        settlement().apply(UUID.randomUUID(), first, scope, 0, Action.RELEASE, 2);
+        settlement().apply(UUID.randomUUID(), first, scope, 1, Action.FULFILL, 4);
+        settlement().apply(UUID.randomUUID(), second, scope, 0, Action.RELEASE, 1);
+        assertEquals(2, balance(scope, "reserved_atoms"));
+        assertEquals(Result.CONSISTENT, consistency.inspect(scope));
+        assertEquals(Result.CONSISTENT, consistency.inspect(foreign));
+    }
+
+    @Test
+    void scopedCandidateConsistencyDetectsAggregateDriftWithoutRepair() {
+        Scope scope = seed(10), foreign = seed(3);
+        UUID holdId = place(scope, 4);
+        jdbc.update("""
+            UPDATE pos_internal_stock_hold_candidate_balances
+            SET reserved_atoms=3 WHERE merchant_id=? AND store_id=?
+                AND product_id=? AND unit_id=?
+            """, scope.merchantId(), scope.storeId(), scope.productId(), scope.unitId());
+        var consistency = new InternalStockHoldCandidateConsistency(dataSource);
+        assertEquals(Result.INCONSISTENT, consistency.inspect(scope));
+        assertEquals(Result.CONSISTENT, consistency.inspect(foreign));
+        assertEquals(3, balance(scope, "reserved_atoms"));
+        assertEquals(4, hold(holdId, "remaining_atoms"));
+    }
+
+    @Test
+    void zeroReservedDoesNotHideMissingHeldStateOrCommittedPendingReceipt() {
+        Scope missing = seed(10), pending = seed(10);
+        UUID holdId = place(missing, 2);
+        jdbc.update("DELETE FROM pos_internal_stock_hold_candidate_states WHERE hold_id=?", holdId);
+        jdbc.update("""
+            UPDATE pos_internal_stock_hold_candidate_balances
+            SET reserved_atoms=0 WHERE merchant_id=? AND store_id=?
+                AND product_id=? AND unit_id=?
+            """, missing.merchantId(), missing.storeId(), missing.productId(), missing.unitId());
+        jdbc.update("""
+            INSERT INTO pos_internal_stock_hold_candidate_receipts
+                (request_id, hold_id, merchant_id, store_id, product_id, unit_id,
+                 requested_atoms, outcome, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, 1, 'PENDING', CURRENT_TIMESTAMP)
+            """, UUID.randomUUID(), UUID.randomUUID(), pending.merchantId(),
+            pending.storeId(), pending.productId(), pending.unitId());
+        var consistency = new InternalStockHoldCandidateConsistency(dataSource);
+        assertEquals(Result.INCONSISTENT, consistency.inspect(missing));
+        assertEquals(Result.INCONSISTENT, consistency.inspect(pending));
+        assertEquals(0, balance(missing, "reserved_atoms"));
+        assertEquals(0, balance(pending, "reserved_atoms"));
+    }
+
 }
