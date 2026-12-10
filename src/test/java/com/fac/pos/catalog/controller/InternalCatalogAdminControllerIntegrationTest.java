@@ -38,6 +38,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -854,6 +857,102 @@ class InternalCatalogAdminControllerIntegrationTest {
             SELECT count(*) FROM pos_audit_events WHERE merchant_id = ?
               AND subject_id = ? AND action = 'INTERNAL_CATALOG_BARCODE_ADDED'
             """, Integer.class, owner.merchantId(), productId));
+    }
+
+
+    private List<Integer> raceAliasRequests(
+            org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder first,
+            org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder second)
+            throws Exception {
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            var a = executor.submit(() -> {
+                ready.countDown();
+                if (!start.await(10, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Alias race start timed out");
+                }
+                return mvc.perform(first).andReturn().getResponse().getStatus();
+            });
+            var b = executor.submit(() -> {
+                ready.countDown();
+                if (!start.await(10, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Alias race start timed out");
+                }
+                return mvc.perform(second).andReturn().getResponse().getStatus();
+            });
+            assertTrue(ready.await(10, TimeUnit.SECONDS), "Both request workers ready");
+            start.countDown();
+            return List.of(a.get(30, TimeUnit.SECONDS), b.get(30, TimeUnit.SECONDS));
+        } finally {
+            start.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    private int barcodeAddedAuditCount(UUID merchantId, UUID productId) {
+        return jdbc.queryForObject("""
+            SELECT count(*) FROM pos_audit_events WHERE merchant_id = ?
+              AND subject_id = ? AND action = 'INTERNAL_CATALOG_BARCODE_ADDED'
+            """, Integer.class, merchantId, productId);
+    }
+
+    @Test
+    void concurrentFinalAliasRequestsCommitExactlyOneVersionAndAudit() throws Exception {
+        Scope owner = scope(MerchantRole.OWNER);
+        UUID productId = registerProduct(owner, "SKU-RACE-LIMIT", "0000000001");
+        long initial = version(productId);
+        barcodes.saveAllAndFlush(java.util.stream.IntStream.range(0, 198)
+            .mapToObj(i -> new InternalCatalogBarcode(UUID.randomUUID(), owner.merchantId(),
+                productId, "RACE-FIXTURE-" + i, Instant.now())).toList());
+        assertEquals(199L, barcodes.countByMerchantIdAndProductId(owner.merchantId(), productId));
+
+        List<Integer> statuses = raceAliasRequests(
+            addAlias(owner, productId, initial, "RACE-A"),
+            addAlias(owner, productId, initial, "RACE-B"));
+        assertEquals(List.of(200, 409), statuses.stream().sorted().toList());
+
+        String winner = statuses.get(0) == 200 ? "RACE-A" : "RACE-B";
+        String loser = statuses.get(0) == 200 ? "RACE-B" : "RACE-A";
+        assertEquals(productId, barcodes.findByMerchantIdAndBarcode(owner.merchantId(), winner)
+            .orElseThrow().getProductId());
+        assertTrue(barcodes.findByMerchantIdAndBarcode(owner.merchantId(), loser).isEmpty());
+        assertEquals(200L, barcodes.countByMerchantIdAndProductId(owner.merchantId(), productId));
+        assertEquals(initial + 1, version(productId));
+        assertEquals(1, barcodeAddedAuditCount(owner.merchantId(), productId));
+        mvc.perform(list(owner, 0, 20)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.products[0].barcodes.length()").value(200));
+    }
+
+    @Test
+    void concurrentSameAliasAcrossProductsRollsBackLosingProductVersion() throws Exception {
+        Scope owner = scope(MerchantRole.OWNER);
+        UUID first = registerProduct(owner, "SKU-RACE-FIRST", "0000000101");
+        UUID second = registerProduct(owner, "SKU-RACE-SECOND", "0000000202");
+        long firstVersion = version(first), secondVersion = version(second);
+        String shared = "0000000303";
+
+        List<Integer> statuses = raceAliasRequests(
+            addAlias(owner, first, firstVersion, shared),
+            addAlias(owner, second, secondVersion, shared));
+        assertEquals(List.of(200, 409), statuses.stream().sorted().toList());
+
+        boolean firstWon = statuses.get(0) == 200;
+        UUID winner = firstWon ? first : second;
+        UUID loser = firstWon ? second : first;
+        assertEquals(winner, barcodes.findByMerchantIdAndBarcode(owner.merchantId(), shared)
+            .orElseThrow().getProductId());
+        assertEquals(2L, barcodes.countByMerchantIdAndProductId(owner.merchantId(), winner));
+        assertEquals(1L, barcodes.countByMerchantIdAndProductId(owner.merchantId(), loser));
+        assertEquals(firstVersion + (firstWon ? 1 : 0), version(first));
+        assertEquals(secondVersion + (firstWon ? 0 : 1), version(second));
+        assertEquals(1, barcodeAddedAuditCount(owner.merchantId(), winner));
+        assertEquals(0, barcodeAddedAuditCount(owner.merchantId(), loser));
+        assertEquals(first, barcodes.findByMerchantIdAndBarcode(owner.merchantId(), "0000000101")
+            .orElseThrow().getProductId());
+        assertEquals(second, barcodes.findByMerchantIdAndBarcode(owner.merchantId(), "0000000202")
+            .orElseThrow().getProductId());
     }
 
 }
