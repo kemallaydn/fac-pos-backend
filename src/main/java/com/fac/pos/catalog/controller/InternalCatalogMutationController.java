@@ -119,6 +119,9 @@ public class InternalCatalogMutationController {
         } catch (OptimisticLockingFailureException stale) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Internal product version conflict");
+        } catch (InternalCatalogMasterService.BarcodeLimitReached full) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Internal product barcode limit reached");
         } catch (DataIntegrityViolationException duplicate) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Internal product identity already in use");
