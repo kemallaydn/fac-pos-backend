@@ -874,4 +874,72 @@ class InternalProductCategoryProposalIntegrationTest {
             """, Integer.class, maker.merchant()));
     }
 
+    @Test
+    void readinessIsIndependentOwnerOnlyAndNeverCreatesReviewOrAudit() throws Exception {
+        var maker = scope(MerchantRole.OWNER);
+        var independent = additionalMember(maker, MerchantRole.OWNER);
+        var manager = additionalMember(maker, MerchantRole.MANAGER);
+        var foreign = scope(MerchantRole.OWNER);
+        var category = categories.proposeCategory(maker.identity(), maker.merchant(),
+            maker.store(), "PREFLIGHT", "Review preflight");
+        String url = "/api/v1/internal-category-proposals/{categoryId}/reviews/readiness";
+        String merchant = maker.merchant().toString(), store = maker.store().toString();
+        String independentBearer = bearer(independent);
+        mvc.perform(get(url, category.id())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + independentBearer)
+                .param("merchantId", merchant).param("storeId", store))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.merchantId").value(merchant))
+            .andExpect(jsonPath("$.storeId").value(store))
+            .andExpect(jsonPath("$.categoryId").value(category.id().toString()))
+            .andExpect(jsonPath("$.expectedVersion").value("0"))
+            .andExpect(jsonPath("$.status").value("REVIEW_ONLY_UNVERIFIED"))
+            .andExpect(jsonPath("$.requestId").doesNotExist())
+            .andExpect(jsonPath("$.proposedBy").doesNotExist())
+            .andExpect(jsonPath("$.reviewerId").doesNotExist());
+        for (String denied : List.of(bearer(maker), bearer(manager), bearer(foreign))) {
+            mvc.perform(get(url, category.id())
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + denied)
+                    .param("merchantId", merchant).param("storeId", store))
+                .andExpect(status().isForbidden());
+        }
+        mvc.perform(get(url, category.id()).param("merchantId", merchant).param("storeId", store))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(get(url, UUID.randomUUID())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + independentBearer)
+                .param("merchantId", merchant).param("storeId", store))
+            .andExpect(status().isNotFound());
+        mvc.perform(post(url, category.id())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + independentBearer))
+            .andExpect(status().isForbidden());
+        assertEquals(0, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_category_review_events
+            WHERE merchant_id=? AND category_id=?
+            """, Integer.class, maker.merchant(), category.id()));
+        assertEquals(0, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_audit_events
+            WHERE merchant_id=? AND action='INTERNAL_CATEGORY_REVIEW_RECORDED'
+            """, Integer.class, maker.merchant()));
+
+        reviews.submit(independent.identity(), maker.merchant(), maker.store(),
+            category.id(), UUID.randomUUID(), 0L, Decision.NEEDS_REVISION);
+        UUID siblingStore = UUID.randomUUID();
+        stores.saveAndFlush(new Store(siblingStore, maker.merchant(), "SIBLING", "Sibling", Instant.now()));
+        mvc.perform(get(url, category.id())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + independentBearer)
+                .param("merchantId", merchant).param("storeId", siblingStore.toString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.storeId").value(siblingStore.toString()))
+            .andExpect(jsonPath("$.expectedVersion").value("1"));
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_category_review_events
+            WHERE merchant_id=? AND category_id=?
+            """, Integer.class, maker.merchant(), category.id()));
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_audit_events
+            WHERE merchant_id=? AND action='INTERNAL_CATEGORY_REVIEW_RECORDED'
+            """, Integer.class, maker.merchant()));
+    }
+
 }
