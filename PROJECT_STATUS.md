@@ -1,3 +1,9 @@
+## 2026-12-10 | LEG-034 B1.40 | atomic candidate whole-basket settlement (SOURCE-ONLY)
+
+- B1.39 #267 exact-head Java25/PG16 CI #48522687963 SUCCESS, squash-merged into backend main `d38dfa5937487d356cdb9db9df0347094fa35a46`. B1.38 post-merge CI #48522336665 SUCCESS. New main #48527024636 IN_PROGRESS at implementation; mobile main unchanged.
+- V60 extends the existing V59 immutable receipt with an explicit action and shared request/batch uniqueness for RELEASE and FULFILL. A dormant scoped JDBC class applies all untouched holds and V56 balances in one transaction; old release facade remains compatible. PG16 tests authored for entire-basket fulfillment/replay, competing actions, partial failure rollback and SQL action/evidence forgery. Production migration boundary expects V60 and no Spring bean/runtime writes.
+- B1.40 exact-head CI **NOT YET VERIFIED**; local JVM/Postgres/Android/real processor/fiscal verification NOT RUN. No live stock source, merchant/legal unit/price/VAT approvals, quote, provider UNKNOWN resolution, runtime API/grants or actual checkout. #207 and mobile #327 remain external dependencies.
+
 ## 2026-12-10 | LEG-034 B1.39 | exact-scope candidate basket release and race regressions (SOURCE-ONLY)
 
 - B1.38 #266 full exact-head Java25/PG16 CI #48518954384 SUCCESS, squash-merged into backend main `4e8331fc211a3e89cbd834146730a7685a2b30f7`. Post-merge CI #48522336665 was IN_PROGRESS at B1.39 implementation. Mobile main `99f4bc128756dbb970031649f115b2af1e83f6db` unchanged.
