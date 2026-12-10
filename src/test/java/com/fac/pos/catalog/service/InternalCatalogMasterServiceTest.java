@@ -189,7 +189,7 @@ class InternalCatalogMasterServiceTest {
             .thenReturn(new SliceImpl<>(
                 List.of(product), PageRequest.of(0, 20), false));
         when(barcodes.findByMerchantIdAndProductIdInOrderByBarcodeAsc(
-            eq(merchant), eq(List.of(id))))
+            eq(merchant), eq(List.of(id)), eq(PageRequest.of(0, 201))))
             .thenReturn(List.of(new InternalCatalogBarcode(
                 UUID.randomUUID(), merchant, id, "000123", Instant.now())));
         var result = service.searchForAttestedTerminal(
@@ -243,7 +243,7 @@ class InternalCatalogMasterServiceTest {
         var codes = java.util.stream.IntStream.range(0, 201)
             .mapToObj(i -> new InternalCatalogBarcode(
                 UUID.randomUUID(), merchant, id, "ALIAS-" + i, Instant.now())).toList();
-        when(barcodes.findByMerchantIdAndProductIdInOrderByBarcodeAsc(eq(merchant), eq(List.of(id))))
+        when(barcodes.findByMerchantIdAndProductIdInOrderByBarcodeAsc(eq(merchant), eq(List.of(id)), eq(PageRequest.of(0, 201))))
             .thenReturn(codes.subList(0, 200), codes);
         var result = service.searchForAttestedTerminal("reader", merchant, store, terminal,
             "Elma", 0, 20);

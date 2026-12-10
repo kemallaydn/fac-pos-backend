@@ -64,7 +64,7 @@ class InternalCatalogMasterListTest {
             .thenReturn(new SliceImpl<>(
                 List.of(product), PageRequest.of(0, 20), false));
         when(barcodes.findByMerchantIdAndProductIdInOrderByBarcodeAsc(
-                eq(merchantId), anyCollection())).thenReturn(List.of(
+                eq(merchantId), anyCollection(), eq(PageRequest.of(0, 201)))).thenReturn(List.of(
             new InternalCatalogBarcode(UUID.randomUUID(), merchantId,
                 productId, "000000123", timestamp),
             new InternalCatalogBarcode(UUID.randomUUID(), merchantId,
@@ -113,7 +113,7 @@ class InternalCatalogMasterListTest {
                 any(Pageable.class))).thenReturn(
             new SliceImpl<>(List.of(product), PageRequest.of(0, 20), false));
         when(barcodes.findByMerchantIdAndProductIdInOrderByBarcodeAsc(
-                eq(merchantId), anyCollection())).thenReturn(List.of(
+                eq(merchantId), anyCollection(), eq(PageRequest.of(0, 201)))).thenReturn(List.of(
             new InternalCatalogBarcode(UUID.randomUUID(), merchantId,
                 id, "00000123", stamp)));
         var result = service.listProducts("manager", merchantId, storeId, 0, 20,
@@ -141,9 +141,42 @@ class InternalCatalogMasterListTest {
         when(products.findByMerchantIdAndActiveTrue(eq(merchantId), any(Pageable.class)))
             .thenReturn(new SliceImpl<>(List.of(product), PageRequest.of(0, 20), false));
         when(barcodes.findByMerchantIdAndProductIdInOrderByBarcodeAsc(
-            eq(merchantId), anyCollection())).thenReturn(List.of());
+            eq(merchantId), anyCollection(), eq(PageRequest.of(0, 201)))).thenReturn(List.of());
         assertThrows(IllegalStateException.class,
             () -> service.listProducts("owner", merchantId, storeId, 0, 20));
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void aliasBoundUsesActualProductCountAndRejectsPerProductOverflowBelowPageCap() {
+        UUID first = UUID.randomUUID(), second = UUID.randomUUID();
+        var stamp = Instant.parse("2026-12-01T10:00:00Z");
+        var rows = List.of(
+            new InternalCatalogProduct(first, merchantId, "SKU-A", "Elma", stamp),
+            new InternalCatalogProduct(second, merchantId, "SKU-B", "Armut", stamp));
+        when(products.findByMerchantIdAndActiveTrue(eq(merchantId), any(Pageable.class)))
+            .thenReturn(new SliceImpl<>(rows, PageRequest.of(0, 50), false));
+        var firstCodes = java.util.stream.IntStream.range(0, 201)
+            .mapToObj(i -> new InternalCatalogBarcode(UUID.randomUUID(), merchantId,
+                first, "A-" + i, stamp)).toList();
+        var secondCodes = java.util.stream.IntStream.range(0, 200)
+            .mapToObj(i -> new InternalCatalogBarcode(UUID.randomUUID(), merchantId,
+                second, "B-" + i, stamp)).toList();
+        var valid = java.util.stream.Stream.concat(firstCodes.subList(0, 200).stream(),
+            secondCodes.stream()).toList();
+        var uneven = java.util.stream.Stream.concat(firstCodes.stream(),
+            secondCodes.subList(0, 1).stream()).toList();
+        when(barcodes.findByMerchantIdAndProductIdInOrderByBarcodeAsc(
+                eq(merchantId), eq(List.of(first, second)), eq(PageRequest.of(0, 401))))
+            .thenReturn(valid, uneven);
+
+        var result = service.listProducts("owner", merchantId, storeId, 0, 50);
+        assertEquals(List.of(200, 200), result.products().stream()
+            .map(item -> item.barcodes().size()).toList());
+        assertThrows(IllegalStateException.class,
+            () -> service.listProducts("owner", merchantId, storeId, 0, 50));
+        verify(barcodes, times(2)).findByMerchantIdAndProductIdInOrderByBarcodeAsc(
+            merchantId, List.of(first, second), PageRequest.of(0, 401));
         verifyNoInteractions(audit);
     }
 }
