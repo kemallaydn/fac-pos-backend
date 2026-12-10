@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 /** Barcode identity belongs to exactly one product within a merchant. */
@@ -15,7 +16,7 @@ public interface InternalCatalogBarcodeRepository
 
     long countByMerchantIdAndProductId(UUID merchantId, UUID productId);
 
-    /** Fetch all exact barcode aliases for this page in one scoped query. */
+    /** Bounded scoped alias read; callers must reject the overflow witness row. */
     List<InternalCatalogBarcode> findByMerchantIdAndProductIdInOrderByBarcodeAsc(
-        UUID merchantId, Collection<UUID> productIds);
+        UUID merchantId, Collection<UUID> productIds, Pageable pageable);
 }
