@@ -55,6 +55,20 @@ class DaySalesReportServiceTest {
         verify(reader).read(scope,window);
     }
 
+    @Test void legacyReportsNeverReadOptionalCashProjection() {
+        var original=new DaySalesSummary.Summary(scope,window,now,Map.of());
+        var refund=new com.fac.pos.reporting.model.DayRefundSummary.Summary(original,Map.of());
+        when(reader.read(scope,window)).thenReturn(new DaySalesSnapshotReader.Report(original,0,refund));
+        when(reader.readWithCash(scope,window)).thenThrow(new ArithmeticException("cash subtotal overflow"));
+        var service=new DaySalesReportService(auth,reader,true,clock);
+        assertTrue(service.report("u",merchant,store,"2026-11-24").currencies().isEmpty());
+        assertTrue(service.reportWithRefunds("u",merchant,store,"2026-11-24").refunds().isEmpty());
+        verify(reader,times(2)).read(scope,window);
+        verify(reader,never()).readWithCash(any(),any());
+        assertThrows(ArithmeticException.class,()->service.reportWithCash("u",merchant,store,"2026-11-24"));
+        verify(reader).readWithCash(scope,window);
+    }
+
     @Test void refundReportSharesSnapshotAndPreservesOriginalContract() {
         var unit=new CurrencyUnit("TRY",2);
         var original=new DaySalesSummary.Summary(scope,window,now,Map.of(unit,
@@ -82,7 +96,7 @@ class DaySalesReportServiceTest {
         var refund=new com.fac.pos.reporting.model.DayRefundSummary.Summary(original,Map.of(unit,
             new com.fac.pos.reporting.model.DayRefundSummary.Totals(24000,0,0,0,24000,0,0,0,0,0)));
         var key=new DaySalesSnapshotReader.CashKey(unit,DaySalesSnapshotReader.CashBucket.COMPLETED);
-        when(reader.read(scope,window)).thenReturn(new DaySalesSnapshotReader.Report(original,0,refund,
+        when(reader.readWithCash(scope,window)).thenReturn(new DaySalesSnapshotReader.Report(original,0,refund,
             Map.of(key,new DaySalesSnapshotReader.CashTotals(1,1,14000,10000,20000,6000))));
         var result=new DaySalesReportService(auth,reader,true,clock).reportWithCash("u",merchant,store,"2026-11-24");
         assertEquals("24000",result.sales().currencies().getFirst().completedCashMinor());
@@ -114,7 +128,7 @@ class DaySalesReportServiceTest {
                 Map.of(new DaySalesSnapshotReader.CashKey(new CurrencyUnit("USD",2),
                     DaySalesSnapshotReader.CashBucket.COMPLETED),
                     new DaySalesSnapshotReader.CashTotals(1,0,24000,0,24000,0)))) {
-            when(reader.read(scope,window)).thenReturn(new DaySalesSnapshotReader.Report(original,0,refund,funding));
+            when(reader.readWithCash(scope,window)).thenReturn(new DaySalesSnapshotReader.Report(original,0,refund,funding));
             assertThrows(IllegalStateException.class,()->service.reportWithCash("u",merchant,store,"2026-11-24"));
         }
     }
