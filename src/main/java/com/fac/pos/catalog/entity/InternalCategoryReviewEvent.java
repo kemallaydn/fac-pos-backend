@@ -5,10 +5,14 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
+import jakarta.persistence.PostLoad;
+import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
+import org.springframework.data.domain.Persistable;
 
 /**
  * OWNER maker-checker review observation on a PROPOSED_UNVERIFIED category.
@@ -17,7 +21,7 @@ import java.util.UUID;
  */
 @Entity
 @Table(name = "pos_internal_category_review_events")
-public class InternalCategoryReviewEvent {
+public class InternalCategoryReviewEvent implements Persistable<UUID> {
     public enum Decision { READY_FOR_FURTHER_VERIFICATION, NEEDS_REVISION }
 
     @Id
@@ -38,6 +42,21 @@ public class InternalCategoryReviewEvent {
     private Decision decision;
     @Column(name = "recorded_at", nullable = false, updatable = false)
     private Instant recordedAt;
+
+    // The caller assigns the request UUID before persist. Never merge a new
+    // append-only event into an existing row after the service's replay read.
+    @Transient
+    private boolean newEntity = true;
+
+    @Override
+    public UUID getId() { return requestId; }
+
+    @Override
+    public boolean isNew() { return newEntity; }
+
+    @PostLoad
+    @PostPersist
+    private void markPersisted() { newEntity = false; }
 
     protected InternalCategoryReviewEvent() {}
 
