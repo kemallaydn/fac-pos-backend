@@ -13,3 +13,8 @@ Not authorized: live stock, payment/UNKNOWN release, checkout, public API, Sprin
 External #207 and mobile #327 remain unresolved; LEG-034 #104 historical CLOSED is not real stock acceptance.
 Local Java/Postgres/Android/provider NOT RUN; exact-head full Java25/PostgreSQL16 CI required before merge.
 Next: update dormant release helper, integration regressions and docs; open PR with full CI.
+
+## CHECKPOINT / PAUSED_CI
+- Scoped Java helper commit 6bb883dced4151f9a754ee2a3ccfe9e38c30871a; PG16 tests commit 86b530afc00105c16460eb6f1bf6c570efed0112. Four added test methods; existing release test calls adapted to explicit scope.
+- Prior #266 was merged after exact-head SUCCESS. New main #48522336665 still running full integration tests at checkpoint.
+- Local Java/PostgreSQL, Android and certified provider tests NOT RUN. Next open PR, verify full exact-head CI and merge only on SUCCESS. No API/runtime enablement or schema changes.
