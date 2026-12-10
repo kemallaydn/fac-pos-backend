@@ -74,4 +74,37 @@ class QuoteAmountCalculatorTest {
             }
         }
     }
+    @Test
+    void basketIncludedVatRoundsOnceRatherThanPerLine() {
+        var policy = new Policy(tryUnit, INCLUDED, HALF_UP);
+        var line = new Line(tryUnit, 3, 1, 2000);
+        assertEquals(2, calculate(policy, List.of(line, line)).total().taxMinor());
+        assertEquals(1, includedBasketVat(policy, List.of(line, line)));
+        assertEquals(0, includedBasketVat(new Policy(tryUnit, INCLUDED, HALF_EVEN), List.of(line)));
+        assertEquals(0, includedBasketVat(new Policy(tryUnit, INCLUDED, DOWN), List.of(line)));
+    }
+
+    @Test
+    void basketVatMixedRatesAndOrderRemainExact() {
+        var policy = new Policy(tryUnit, INCLUDED, HALF_UP);
+        var a = new Line(tryUnit, 120, 2, 2000);
+        var b = new Line(tryUnit, 110, 3, 1000);
+        assertEquals(70, includedBasketVat(policy, List.of(a,b)));
+        assertEquals(70, includedBasketVat(policy, List.of(b,a)));
+        assertEquals(0, includedBasketVat(policy, List.of(new Line(tryUnit, 100, 1, 0))));
+    }
+
+    @Test
+    void basketVatRejectsMixedCurrencyExcludedPolicyAndOverflow() {
+        var policy = new Policy(tryUnit, INCLUDED, HALF_UP);
+        assertThrows(IllegalArgumentException.class, () -> includedBasketVat(policy, List.of()));
+        assertThrows(IllegalArgumentException.class, () -> includedBasketVat(policy,
+            List.of(new Line(new CurrencyUnit("USD", 2), 100, 1, 2000))));
+        assertThrows(IllegalArgumentException.class, () -> includedBasketVat(
+            new Policy(tryUnit, EXCLUDED, HALF_UP), List.of(new Line(tryUnit, 100, 1, 2000))));
+        assertThrows(ArithmeticException.class, () -> includedBasketVat(policy,
+            List.of(new Line(tryUnit, Long.MAX_VALUE, 2, 0))));
+        assertThrows(ArithmeticException.class, () -> includedBasketVat(policy,
+            List.of(new Line(tryUnit, Long.MAX_VALUE, 1, 0), new Line(tryUnit, 1, 1, 0))));
+    }
 }
