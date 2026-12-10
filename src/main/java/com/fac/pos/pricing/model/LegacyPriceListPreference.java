@@ -31,7 +31,8 @@ public final class LegacyPriceListPreference {
     /**
      * Returns unique, ordered row indices for characterization only:
      * HOPI: 7, barcode-preferred number, first available entry;
-     * otherwise: barcode-preferred number, first available entry.
+     * otherwise: barcode-preferred number, first available entry only if a
+     * normalized preferred number is present.
      * Missing matches are omitted. An empty list stays empty (never 0 price).
      */
     public static List<Integer> candidateIndices(
@@ -50,6 +51,8 @@ public final class LegacyPriceListPreference {
                 throw new IllegalArgumentException("Ambiguous duplicate price-list reference");
             }
         }
+        // Absent or unnormalized non-HOPI reference is not price authority.
+        if (!hopiCustomer && preferredNumber == null) return List.of();
         var ordered = new ArrayList<Integer>();
         if (hopiCustomer) appendIndex(snapshot, 7, ordered);
         if (preferredNumber != null) appendIndex(snapshot, preferredNumber, ordered);
