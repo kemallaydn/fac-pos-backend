@@ -2,13 +2,17 @@ package com.fac.pos.sales.service;
 
 import com.fac.pos.pricing.model.CanonicalQuoteDecoder;
 import com.fac.pos.pricing.model.CanonicalSaleQuote;
+import com.fac.pos.pricing.model.QuoteAmountCalculator.CurrencyUnit;
 import com.fac.pos.reporting.model.DaySalesSummary;
 import com.fac.pos.reporting.model.DayRefundSummary;
 import com.fac.pos.sales.model.SaleLifecycle;
+import com.fac.pos.sales.model.SplitTender;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -24,11 +28,37 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 final class DaySalesSnapshotReader {
     static final int MAX_SALES=200;
+    enum CashBucket { COMPLETED, PENDING, RECONCILIATION }
+    record CashKey(CurrencyUnit currency,CashBucket bucket) {}
+    /** Gross receipt/change are recorded-only subtotals, not a drawer or net refund report. */
+    record CashTotals(long recordedCount,long missingCount,long recordedAppliedMinor,
+            long missingAppliedMinor,long recordedReceivedMinor,long recordedChangeMinor) {
+        static CashTotals zero() { return new CashTotals(0,0,0,0,0,0); }
+        CashTotals include(long applied,CashEvidence evidence) {
+            if(evidence==null) return new CashTotals(recordedCount,Math.incrementExact(missingCount),
+                recordedAppliedMinor,Math.addExact(missingAppliedMinor,applied),
+                recordedReceivedMinor,recordedChangeMinor);
+            if(evidence.applied()!=applied || applied<=0 || evidence.change()<0 ||
+                    evidence.received()<applied || evidence.received()-applied!=evidence.change())
+                throw new IllegalStateException("Inconsistent cash confirmation detail");
+            return new CashTotals(Math.incrementExact(recordedCount),missingCount,
+                Math.addExact(recordedAppliedMinor,applied),missingAppliedMinor,
+                Math.addExact(recordedReceivedMinor,evidence.received()),
+                Math.addExact(recordedChangeMinor,evidence.change()));
+        }
+        boolean detailComplete() { return missingCount==0; }
+        long confirmedAppliedMinor() { return Math.addExact(recordedAppliedMinor,missingAppliedMinor); }
+    }
+    private record CashEvidence(UUID attempt,long received,long applied,long change) {}
     record Report(DaySalesSummary.Summary summary,long unboundReservationCount,
-            DayRefundSummary.Summary refunds) {
-        // Existing service fixtures and V1 response remain gross-only.
+            DayRefundSummary.Summary refunds,Map<CashKey,CashTotals> cashFunding) {
+        Report { cashFunding=Map.copyOf(cashFunding); }
+        // Existing service fixtures and public V1/V2 responses stay unchanged.
         Report(DaySalesSummary.Summary summary,long unboundReservationCount) {
-            this(summary,unboundReservationCount,null);
+            this(summary,unboundReservationCount,null,Map.of());
+        }
+        Report(DaySalesSummary.Summary summary,long unboundReservationCount,DayRefundSummary.Summary refunds) {
+            this(summary,unboundReservationCount,refunds,Map.of());
         }
     }
     private record Row(UUID sale, Instant reserved, UUID quoteId, UUID terminal, UUID actor,
@@ -93,6 +123,7 @@ final class DaySalesSnapshotReader {
                     rs.getBoolean("sealed"),rs.getBoolean("open_case"),rs.getBoolean("has_refunds")));
             if(unbound==null || rows.size()>MAX_SALES) throw new IllegalStateException("Report cohort limit or integrity conflict");
             var sales=new ArrayList<DayRefundSummary.Entry>(rows.size());
+            var cashFunding=new HashMap<CashKey,CashTotals>();
             for(var row:rows) {
                 var quote=CanonicalQuoteDecoder.decode(row.document(),row.digest());
                 var expectedScope=new CanonicalSaleQuote.Scope(scope.merchantId(),scope.storeId(),row.terminal(),row.actor());
@@ -104,13 +135,54 @@ final class DaySalesSnapshotReader {
                 var state=row.sealed()?lifecycle.read(new SaleLifecycleJournal.Scope(
                     scope.merchantId(),scope.storeId(),row.terminal(),row.sale())).state():SaleLifecycle.initial();
                 var sale=new DaySalesSummary.Sale(row.sale(),row.reserved(),quote,funding,state,row.openCase());
+                includeCashFunding(sale,cashFunding);
                 var refund=row.hasRefunds()?refunds.read(quote,row.sale()):null;
                 if(refund!=null && refund.version()==0)throw new IllegalStateException("Missing refund history");
                 sales.add(new DayRefundSummary.Entry(sale,refund==null?null:refund.ledger(),
                     refund!=null && refund.reviewRequired()));
             }
             var projection=DayRefundSummary.calculate(scope,window,asOf,sales);
-            return new Report(projection.original(),unbound,projection);
+            return new Report(projection.original(),unbound,projection,cashFunding);
         }));
+    }
+    /** Read the V61 detail in the same scoped repeatable-read snapshot as the tender history. */
+    private void includeCashFunding(DaySalesSummary.Sale sale,Map<CashKey,CashTotals> totals) {
+        var q=sale.quote();
+        var s=q.scope();
+        var p=new MapSqlParameterSource().addValue("merchant",s.merchantId())
+            .addValue("store",s.storeId()).addValue("terminal",s.terminalId())
+            .addValue("actor",s.actorId()).addValue("sale",sale.saleKeyId()).addValue("quote",q.quoteId());
+        var details=sql.query("""
+            SELECT attempt_id,received_minor,applied_minor,change_minor
+            FROM pos_sale_cash_confirmation_details
+            WHERE merchant_id=:merchant AND store_id=:store AND terminal_id=:terminal
+              AND actor_user_id=:actor AND sale_key_id=:sale AND quote_id=:quote
+            LIMIT 21
+            """,p,(rs,n)->new CashEvidence(rs.getObject("attempt_id",UUID.class),
+                rs.getLong("received_minor"),rs.getLong("applied_minor"),rs.getLong("change_minor")));
+        var byAttempt=new HashMap<UUID,CashEvidence>();
+        for(var detail:details) {
+            if(byAttempt.put(detail.attempt(),detail)!=null)
+                throw new IllegalStateException("Duplicate cash detail");
+        }
+        if(details.size()>20) throw new IllegalStateException("Cash detail limit exceeded");
+        var funding=sale.tender();
+        boolean reconcile=sale.openCase() || funding.reconciliationRequired()
+            || sale.lifecycle().phase()==SaleLifecycle.Phase.RECONCILIATION_REQUIRED;
+        var bucket=reconcile?CashBucket.RECONCILIATION:
+            sale.lifecycle().phase()==SaleLifecycle.Phase.COMPLETE?CashBucket.COMPLETED:CashBucket.PENDING;
+        var key=new CashKey(funding.currency(),bucket);
+        long confirmed=0;
+        for(var attempt:funding.attempts()) {
+            if(attempt.outcome()!=SplitTender.Outcome.CONFIRMED) continue;
+            confirmed=Math.addExact(confirmed,attempt.requestedMinor());
+            if(attempt.method()!=SplitTender.Method.CASH) continue;
+            var detail=byAttempt.remove(attempt.id());
+            if(detail!=null && detail.change()>0 && confirmed!=funding.totalMinor())
+                throw new IllegalStateException("Change before full funding");
+            totals.compute(key,(k,prior)->(prior==null?CashTotals.zero():prior)
+                .include(attempt.requestedMinor(),detail));
+        }
+        if(!byAttempt.isEmpty()) throw new IllegalStateException("Unmatched cash confirmation detail");
     }
 }
