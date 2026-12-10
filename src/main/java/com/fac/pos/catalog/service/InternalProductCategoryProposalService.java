@@ -20,6 +20,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -141,8 +142,10 @@ public class InternalProductCategoryProposalService {
     /**
      * Reverse category -> active product identity, still only proposal history.
      * A trusted merchant manager is checked BEFORE category, join or product reads.
+     * The active links and identities share one request-start snapshot, not
+     * a promise of instant revocation or a snapshot across multiple pages.
      */
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public CategoryProductPage listProposedCategoryProducts(String verifiedActor,
             UUID merchantId, UUID storeId, UUID categoryId, int page, int limit) {
         validatePage(merchantId, storeId, page, limit);
@@ -173,7 +176,7 @@ public class InternalProductCategoryProposalService {
             }
             var item = found.get(link.getProductId());
             if (item == null || !item.isActive() || !merchantId.equals(item.getMerchantId())) {
-                // Fail closed if a product disappears after the bounded page query.
+                // A coherent snapshot must contain every identity selected by the page.
                 throw new IllegalStateException("Category proposal product unavailable");
             }
             return new CategoryProductEntry(link.getId(), link.getOriginStoreId(),
