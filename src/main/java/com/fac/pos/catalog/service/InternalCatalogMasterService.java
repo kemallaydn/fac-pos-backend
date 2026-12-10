@@ -23,6 +23,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -114,17 +115,18 @@ public class InternalCatalogMasterService {
 
     /**
      * Identity-only admin list. Authorization happens BEFORE any product query.
-     * Offset pages are deterministic for a fixed database state, not a
-     * cross-request snapshot while concurrent catalog writes occur.
+     * Each product slice and its alias batch share one repeatable-read
+     * snapshot. Offset pages are not a cross-request snapshot while
+     * concurrent catalog writes occur.
      */
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ListedProducts listProducts(String verifiedActor, UUID merchantId, UUID storeId,
             int page, int limit) {
         return listProducts(verifiedActor, merchantId, storeId, page, limit, null);
     }
 
     /** Optional manager-only literal identity search, never a sale or priced lookup. */
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ListedProducts listProducts(String verifiedActor, UUID merchantId, UUID storeId,
             int page, int limit, String query) {
         if (merchantId == null || storeId == null || page < 0 || page > 1000
@@ -146,7 +148,7 @@ public class InternalCatalogMasterService {
      * Reuses the existing literal SKU/description + exact barcode query and
      * deterministic bounded identity-only product paging.
      */
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ListedProducts searchForAttestedTerminal(String verifiedActor,
             UUID merchantId, UUID storeId, UUID terminalId,
             String query, int page, int limit) {

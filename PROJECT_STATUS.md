@@ -1091,3 +1091,7 @@ merge checkpoint.
 ## 2026-12-10 | LEG-018 #101 concurrent alias boundary
 
 - #275 full Java25/PG16 CI #48569460267 SUCCESS, merged 1e618ee8829bcb5c17228fad3bfc31036780843e. Added two synchronized-start HTTP/JWT/PG16 tests for final available alias and duplicate barcode competition across products, checking exact outcome, version, ownership and audit rollback. No production source or DB migration; local tests NOT RUN; exact-head CI pending. Provider and device acceptance remain open.
+
+## 2026-12-10 | LEG-018 #101 coherent internal catalog page snapshot
+
+- Manager list and attested-terminal identity search now read each product slice and bounded alias batch in one read-only REPEATABLE_READ transaction, including existing initial authorization. No cross-request pagination consistency or financial authorization guarantee. Real PostgreSQL HTTP regression authored with a controlled concurrent atomic name/alias fixture change; in-flight page retains old snapshot and fresh read sees both edits. Local tests NOT RUN; exact-head Java25/PostgreSQL CI required. No schema, flags, price/stock/payment or production change. #101 remains open.
