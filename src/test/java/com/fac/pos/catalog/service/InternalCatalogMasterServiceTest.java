@@ -230,4 +230,26 @@ class InternalCatalogMasterServiceTest {
         verifyNoInteractions(products, barcodes, audit);
     }
 
+
+    @Test
+    void terminalSearchNeverSilentlyTruncatesHistoricalOversizedBarcodeLists() {
+        UUID terminal = UUID.randomUUID(), id = UUID.randomUUID();
+        when(auth.requireActiveTerminalForSale("reader", merchant, store, terminal))
+            .thenReturn(new PosAuthorizationService.AuthorizedStore(
+                user, merchant, store, MerchantRole.CASHIER));
+        var product = new InternalCatalogProduct(id, merchant, "SKU", "Elma", Instant.now());
+        when(products.searchActiveMerchantIdentity(eq(merchant), eq("Elma"), any(Pageable.class)))
+            .thenReturn(new SliceImpl<>(List.of(product), PageRequest.of(0, 20), false));
+        var codes = java.util.stream.IntStream.range(0, 201)
+            .mapToObj(i -> new InternalCatalogBarcode(
+                UUID.randomUUID(), merchant, id, "ALIAS-" + i, Instant.now())).toList();
+        when(barcodes.findByMerchantIdAndProductIdInOrderByBarcodeAsc(eq(merchant), eq(List.of(id))))
+            .thenReturn(codes.subList(0, 200), codes);
+        var result = service.searchForAttestedTerminal("reader", merchant, store, terminal,
+            "Elma", 0, 20);
+        assertEquals(200, result.products().getFirst().barcodes().size());
+        assertThrows(IllegalStateException.class, () ->
+            service.searchForAttestedTerminal("reader", merchant, store, terminal, "Elma", 0, 20));
+    }
+
 }

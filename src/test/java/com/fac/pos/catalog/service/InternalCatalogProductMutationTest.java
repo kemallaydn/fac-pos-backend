@@ -158,6 +158,7 @@ class InternalCatalogProductMutationTest {
     }
     @Test
     void additionalBarcodeRequiresExactVersionAndAuditsOnlyOpaqueProductId() {
+        when(barcodes.countByMerchantIdAndProductId(merchant, productId)).thenReturn(199L);
         var result = service.addBarcodeAlias("owner", merchant, store, productId, 4L, "0000012345");
         assertEquals(productId, result.id());
         assertEquals("SKU-1", result.sku());
@@ -198,6 +199,20 @@ class InternalCatalogProductMutationTest {
             () -> service.addBarcodeAlias("cashier", merchant, store, productId, 4L, "ALIAS"));
         verify(products, never()).findByIdAndMerchantIdAndActiveTrue(any(), any());
         verifyNoInteractions(barcodes, audit);
+    }
+
+
+    @Test
+    void aliasLimitRejectsBeforeAnyWriteOrAudit() {
+        when(barcodes.countByMerchantIdAndProductId(merchant, productId)).thenReturn(200L, 201L);
+        for (int i = 0; i < 2; i++) {
+            assertThrows(InternalCatalogMasterService.BarcodeLimitReached.class,
+                () -> service.addBarcodeAlias("owner", merchant, store, productId, 4L, "007"));
+        }
+        verify(barcodes, times(2)).countByMerchantIdAndProductId(merchant, productId);
+        verify(barcodes, never()).saveAndFlush(any());
+        verify(products, never()).saveAndFlush(any());
+        verifyNoInteractions(audit);
     }
 
 }
