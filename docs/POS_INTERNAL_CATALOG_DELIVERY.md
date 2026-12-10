@@ -44,3 +44,7 @@ Partial source-only backend review ledger, **not category publication**. V53 pre
 - `docs/agent/SESSION_PROTOCOL.md`, `AGENTS.md`, and actual current issue/PR comments
 
 **Acceptance discipline:** Java 25 / Spring Boot 4.1.2 / PostgreSQL 16 Flyway + `ddl-auto=validate`. Every code PR must provide service authorization, negative cases, exact PR HEAD CI, and explicit provider/device/business NOT RUN statuses. A green docs or source-only CI does not establish working checkout.
+
+## 2026-12-10 | Category review event INSERT admission
+
+New `InternalCategoryReviewEvent` objects carry an assigned request UUID but are explicitly new for JPA `Persistable`; loaded/persisted objects clear the transient new flag. The service's previously admitted exact replay remains read-only; a newly constructed event cannot silently merge into a colliding immutable record. Database PK, version uniqueness, V53 guard and transaction-bound audit remain authoritative. Racing identical requests may return 201 plus 200 replay or 409 conflict; a subsequent exact replay returns 200. Distinct requests at the same version admit only one 201. Three real PostgreSQL/JWT regressions authored, local tests NOT RUN. No schema/endpoint/production activation or approved taxonomy/financial authority.

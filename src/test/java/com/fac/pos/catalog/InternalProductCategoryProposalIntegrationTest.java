@@ -20,6 +20,7 @@ import com.fac.pos.catalog.entity.InternalCatalogProduct;
 import com.fac.pos.catalog.entity.InternalCategoryProposal;
 import com.fac.pos.catalog.entity.InternalProductCategoryProposal;
 import com.fac.pos.catalog.repository.InternalCatalogProductRepository;
+import com.fac.pos.catalog.repository.InternalCategoryReviewEventRepository;
 import com.fac.pos.catalog.service.InternalProductCategoryProposalService;
 import com.fac.pos.catalog.service.InternalCategoryOwnerReviewService;
 import com.fac.pos.catalog.entity.InternalCategoryReviewEvent;
@@ -34,6 +35,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -80,6 +84,7 @@ class InternalProductCategoryProposalIntegrationTest {
     @Autowired PosUserRepository users;
     @Autowired MerchantMembershipRepository memberships;
     @Autowired InternalCatalogProductRepository products;
+    @Autowired InternalCategoryReviewEventRepository reviewEvents;
     @Autowired JdbcTemplate jdbc;
     @Autowired MockMvc mvc;
     @Autowired IdentityStore identities;
@@ -487,6 +492,124 @@ class InternalProductCategoryProposalIntegrationTest {
             SELECT count(*) FROM pos_audit_events
             WHERE merchant_id=? AND action='INTERNAL_CATEGORY_REVIEW_RECORDED'
             """, Integer.class, maker.merchant()));
+    }
+
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder reviewRequest(
+            Scope maker, UUID category, String token, UUID request, Decision decision) {
+        return post("/api/v1/internal-category-proposals/{categoryId}/reviews",category)
+            .header(HttpHeaders.AUTHORIZATION,"Bearer "+token)
+            .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+            .content("""
+                {"merchantId":"%s","storeId":"%s","requestId":"%s",
+                 "expectedVersion":"0","decision":"%s"}
+                """.formatted(maker.merchant(),maker.store(),request,decision.name()));
+    }
+
+    private List<Integer> raceReviews(
+            org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder first,
+            org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder second)
+            throws Exception {
+        var ready=new CountDownLatch(2);
+        var start=new CountDownLatch(1);
+        var executor=Executors.newFixedThreadPool(2);
+        try {
+            var a=executor.submit(()->{
+                ready.countDown();
+                if(!start.await(10,TimeUnit.SECONDS))throw new IllegalStateException("Review race start timed out");
+                return mvc.perform(first).andReturn().getResponse().getStatus();
+            });
+            var b=executor.submit(()->{
+                ready.countDown();
+                if(!start.await(10,TimeUnit.SECONDS))throw new IllegalStateException("Review race start timed out");
+                return mvc.perform(second).andReturn().getResponse().getStatus();
+            });
+            assertTrue(ready.await(10,TimeUnit.SECONDS),"Both review workers ready");
+            start.countDown();
+            return List.of(a.get(30,TimeUnit.SECONDS),b.get(30,TimeUnit.SECONDS));
+        } finally {
+            start.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    private void assertSingleReviewAndAudit(Scope maker, UUID category, UUID request) {
+        assertEquals(1,jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_category_review_events
+            WHERE merchant_id=? AND category_id=?
+            """,Integer.class,maker.merchant(),category));
+        assertEquals(1,jdbc.queryForObject("""
+            SELECT count(*) FROM pos_audit_events
+            WHERE merchant_id=? AND action='INTERNAL_CATEGORY_REVIEW_RECORDED'
+            """,Integer.class,maker.merchant()));
+        assertEquals(1,jdbc.queryForObject("""
+            SELECT count(*) FROM pos_audit_events
+            WHERE merchant_id=? AND subject_id=? AND action='INTERNAL_CATEGORY_REVIEW_RECORDED'
+            """,Integer.class,maker.merchant(),request));
+        assertEquals("PROPOSED_UNVERIFIED",jdbc.queryForObject("""
+            SELECT status FROM pos_internal_category_proposals WHERE merchant_id=? AND id=?
+            """,String.class,maker.merchant(),category));
+    }
+
+    @Test
+    void newlyConstructedDuplicateReviewIdMustInsertAndFailRatherThanMerge() throws Exception {
+        var maker=scope(MerchantRole.MANAGER);
+        var owner=additionalMember(maker,MerchantRole.OWNER);
+        var category=categories.proposeCategory(maker.identity(),maker.merchant(),maker.store(),"FOOD","Food");
+        UUID request=UUID.randomUUID();
+        String token=bearer(owner);
+        mvc.perform(reviewRequest(maker,category.id(),token,request,Decision.NEEDS_REVISION))
+            .andExpect(status().isCreated());
+        var collision=new InternalCategoryReviewEvent(request,maker.merchant(),maker.store(),
+            category.id(),owner.actor(),1L,Decision.READY_FOR_FURTHER_VERIFICATION,Instant.now());
+        assertTrue(collision.isNew());
+        assertThrows(DataIntegrityViolationException.class,()->reviewEvents.saveAndFlush(collision));
+        var stored=reviewEvents.findByRequestIdAndMerchantId(request,maker.merchant()).orElseThrow();
+        assertFalse(stored.isNew());
+        assertEquals(Decision.NEEDS_REVISION,stored.getDecision());
+        assertEquals(1L,stored.getVersion());
+        assertSingleReviewAndAudit(maker,category.id(),request);
+    }
+
+    @Test
+    void concurrentDifferentOwnerRequestsForSameVersionHaveOneWinnerAndAudit() throws Exception {
+        var maker=scope(MerchantRole.MANAGER);
+        var first=additionalMember(maker,MerchantRole.OWNER);
+        var second=additionalMember(maker,MerchantRole.OWNER);
+        var category=categories.proposeCategory(maker.identity(),maker.merchant(),maker.store(),"FOOD","Food");
+        UUID a=UUID.randomUUID(),b=UUID.randomUUID();
+        String tokenA=bearer(first),tokenB=bearer(second);
+        var statuses=raceReviews(
+            reviewRequest(maker,category.id(),tokenA,a,Decision.NEEDS_REVISION),
+            reviewRequest(maker,category.id(),tokenB,b,Decision.READY_FOR_FURTHER_VERIFICATION));
+        assertEquals(List.of(201,409),statuses.stream().sorted().toList());
+        boolean aWon=statuses.getFirst()==201;
+        UUID winner=aWon?a:b,loser=aWon?b:a;
+        var stored=reviewEvents.findByRequestIdAndMerchantId(winner,maker.merchant()).orElseThrow();
+        assertEquals(aWon?first.actor():second.actor(),stored.getReviewerId());
+        assertEquals(aWon?Decision.NEEDS_REVISION:Decision.READY_FOR_FURTHER_VERIFICATION,stored.getDecision());
+        assertEquals(1L,stored.getVersion());
+        assertTrue(reviewEvents.findByRequestIdAndMerchantId(loser,maker.merchant()).isEmpty());
+        mvc.perform(reviewRequest(maker,category.id(),aWon?tokenA:tokenB,winner,stored.getDecision()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.replayed").value(true));
+        assertSingleReviewAndAudit(maker,category.id(),winner);
+    }
+
+    @Test
+    void concurrentIdenticalReviewRequestCreatesOnlyOneEventAndAudit() throws Exception {
+        var maker=scope(MerchantRole.MANAGER);
+        var owner=additionalMember(maker,MerchantRole.OWNER);
+        var category=categories.proposeCategory(maker.identity(),maker.merchant(),maker.store(),"FOOD","Food");
+        UUID request=UUID.randomUUID();
+        String token=bearer(owner);
+        var statuses=raceReviews(
+            reviewRequest(maker,category.id(),token,request,Decision.NEEDS_REVISION),
+            reviewRequest(maker,category.id(),token,request,Decision.NEEDS_REVISION));
+        assertEquals(1L,statuses.stream().filter(code->code==201).count());
+        assertTrue(statuses.stream().allMatch(code->code==201||code==200||code==409));
+        mvc.perform(reviewRequest(maker,category.id(),token,request,Decision.NEEDS_REVISION))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.replayed").value(true))
+            .andExpect(jsonPath("$.review.version").value("1"));
+        assertSingleReviewAndAudit(maker,category.id(),request);
     }
 
     @Test
