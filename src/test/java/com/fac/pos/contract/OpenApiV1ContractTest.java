@@ -96,6 +96,7 @@ class OpenApiV1ContractTest {
             "/api/v1/internal-category-proposals/products/{productId}",
             "/api/v1/internal-category-proposals/{categoryId}/products",
             "/api/v1/internal-category-proposals/{categoryId}/reviews",
+            "/api/v1/internal-category-proposals/{categoryId}/reviews/{requestId}",
             "/api/v1/internal-stock-count-proposals",
             "/api/v1/internal-stock-count-proposals/{id}",
             "/api/v1/internal-stock-count-proposals/compare",
@@ -321,6 +322,18 @@ class OpenApiV1ContractTest {
         assertEquals(Boolean.FALSE, reviewRequestSchema.get("additionalProperties"));
         assertEquals(Set.of("merchantId", "storeId", "requestId", "expectedVersion",
             "decision"), map(reviewRequestSchema.get("properties")).keySet());
+        var exactReviewPath = map(paths.get(categoryReviewPath + "/{requestId}"));
+        assertEquals(Set.of("get"), exactReviewPath.keySet());
+        var exactReviewGet = map(exactReviewPath.get("get"));
+        assertEquals("fac.pos.catalog.internal-category-review-enabled",
+            exactReviewGet.get("x-fac-feature-flag"));
+        assertEquals(4, ((java.util.List<?>) exactReviewGet.get("parameters")).size());
+        assertEquals(Set.of("200", "400", "401", "403", "404"),
+            map(exactReviewGet.get("responses")).keySet());
+        var exactReviewContent = map(map(map(exactReviewGet.get("responses")).get("200"))
+            .get("content"));
+        assertEquals("#/components/schemas/InternalCategoryReviewEvidence",
+            map(map(exactReviewContent.get("application/json")).get("schema")).get("$ref"));
         var reviewSchemas = map(map(contract().get("components")).get("schemas"));
         var reviewEvidence = map(reviewSchemas.get("InternalCategoryReviewEvidence"));
         assertEquals(Set.of("requestId", "merchantId", "storeId", "categoryId",
@@ -523,6 +536,11 @@ class OpenApiV1ContractTest {
         assertNotNull(categoryReviewRoot);
         assertNotNull(categoryReviewGet);
         assertNotNull(categoryReviewPost);
+        GetMapping categoryReviewReceiptGet = InternalCategoryOwnerReviewController.class
+            .getMethod("ownReceipt", Authentication.class, UUID.class, UUID.class,
+                UUID.class, UUID.class).getAnnotation(GetMapping.class);
+        assertNotNull(categoryReviewReceiptGet);
+        assertEquals("/{requestId}", categoryReviewReceiptGet.value()[0]);
         assertEquals("/api/v1/internal-category-proposals/{categoryId}/reviews",
             categoryReviewRoot.value()[0]);
         RequestMapping categoryWriteRoot = InternalCategoryProposalWriteController.class
@@ -773,6 +791,7 @@ class OpenApiV1ContractTest {
             categoryProposalRoot.value()[0] + categoryProposalAssignments.value()[0],
             categoryProposalRoot.value()[0] + categoryProposalProducts.value()[0],
             categoryReviewRoot.value()[0],
+            categoryReviewRoot.value()[0] + categoryReviewReceiptGet.value()[0],
             stockRoot.value()[0],
             stockRoot.value()[0] + stockDetail.value()[0],
             stockRoot.value()[0] + stockComparisonGet.value()[0],

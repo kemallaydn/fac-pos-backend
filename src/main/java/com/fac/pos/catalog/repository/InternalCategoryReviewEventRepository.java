@@ -13,6 +13,9 @@ public interface InternalCategoryReviewEventRepository
     Optional<InternalCategoryReviewEvent> findByRequestIdAndMerchantId(
         UUID requestId, UUID merchantId);
 
+    Optional<InternalCategoryReviewEvent> findByRequestIdAndMerchantIdAndStoreIdAndCategoryIdAndReviewerId(
+        UUID requestId, UUID merchantId, UUID storeId, UUID categoryId, UUID reviewerId);
+
     Optional<InternalCategoryReviewEvent>
         findTopByMerchantIdAndCategoryIdOrderByVersionDesc(UUID merchantId, UUID categoryId);
 

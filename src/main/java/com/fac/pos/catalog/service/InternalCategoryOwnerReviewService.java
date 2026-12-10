@@ -95,6 +95,37 @@ public class InternalCategoryOwnerReviewService {
         return new Submission(receipt(recorded, merchantId, categoryId), false);
     }
 
+    /**
+     * Exact original OWNER receipt recovery. An absent receipt is not proof
+     * that an uncertain submission failed and cannot authorize a new request.
+     */
+    @Transactional(readOnly = true)
+    public ReviewReceipt getOwnReceipt(String verifiedActor, UUID merchantId, UUID storeId,
+            UUID categoryId, UUID requestId) {
+        validateIdentity(merchantId, storeId, categoryId);
+        if (requestId == null) throw new IllegalArgumentException("Invalid review request");
+        var actor = authorization.requireStorePermission(
+            verifiedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
+        if (actor.role() != MerchantRole.OWNER) {
+            throw new AccessDeniedException("Category review requires OWNER");
+        }
+        var proposal = category(merchantId, categoryId);
+        if (actor.userId().equals(proposal.getProposedBy())) {
+            throw new AccessDeniedException("Independent category review required");
+        }
+        var recorded = events.findByRequestIdAndMerchantIdAndStoreIdAndCategoryIdAndReviewerId(
+            requestId, merchantId, storeId, categoryId, actor.userId())
+            .orElseThrow(() -> new NoSuchElementException("Category review unavailable"));
+        if (!requestId.equals(recorded.getRequestId())
+                || !merchantId.equals(recorded.getMerchantId())
+                || !storeId.equals(recorded.getStoreId())
+                || !categoryId.equals(recorded.getCategoryId())
+                || !actor.userId().equals(recorded.getReviewerId())) {
+            throw new IllegalStateException("Inconsistent category review evidence");
+        }
+        return receipt(recorded, merchantId, categoryId);
+    }
+
     /** History is internal-only. A MANAGER can read, but cannot record a review. */
     @Transactional(readOnly = true)
     public ReviewPage list(String verifiedActor, UUID merchantId, UUID storeId,
