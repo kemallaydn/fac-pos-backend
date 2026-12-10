@@ -75,6 +75,61 @@ class DaySalesReportServiceTest {
         assertEquals("12000",service.report("u",merchant,store,"2026-11-24").currencies().getFirst().completedGrossMinor());
     }
 
+    @Test void cashReportUsesSameAuthorizedSnapshotAndDistinguishesMissingDetails() {
+        var unit=new CurrencyUnit("TRY",2);
+        var original=new DaySalesSummary.Summary(scope,window,now,Map.of(unit,
+            new DaySalesSummary.Totals(1,0,0,20000,4000,24000,24000,0,0,0,0)));
+        var refund=new com.fac.pos.reporting.model.DayRefundSummary.Summary(original,Map.of(unit,
+            new com.fac.pos.reporting.model.DayRefundSummary.Totals(24000,0,0,0,24000,0,0,0,0,0)));
+        var key=new DaySalesSnapshotReader.CashKey(unit,DaySalesSnapshotReader.CashBucket.COMPLETED);
+        when(reader.read(scope,window)).thenReturn(new DaySalesSnapshotReader.Report(original,0,refund,
+            Map.of(key,new DaySalesSnapshotReader.CashTotals(1,1,14000,10000,20000,6000))));
+        var result=new DaySalesReportService(auth,reader,true,clock).reportWithCash("u",merchant,store,"2026-11-24");
+        assertEquals("24000",result.sales().currencies().getFirst().completedCashMinor());
+        assertEquals("0",result.refunds().getFirst().confirmedRefundMinor());
+        var cash=result.cashFunding().getFirst();
+        assertEquals("COMPLETED",cash.bucket());
+        assertEquals("20000",cash.recordedReceivedMinor());
+        assertEquals("6000",cash.recordedChangeMinor());
+        assertEquals("10000",cash.missingAppliedMinor());
+        assertEquals(1,cash.missingCount());
+        assertFalse(cash.detailComplete());
+        verify(reader).read(scope,window);
+        verify(auth,times(2)).requireStorePermission("u",merchant,store,PosPermission.VIEW_REPORTS);
+    }
+
+    @Test void cashReportRejectsMissingInconsistentOrForeignFundingProjection() {
+        var unit=new CurrencyUnit("TRY",2);
+        var original=new DaySalesSummary.Summary(scope,window,now,Map.of(unit,
+            new DaySalesSummary.Totals(1,0,0,20000,4000,24000,24000,0,0,0,0)));
+        var refund=new com.fac.pos.reporting.model.DayRefundSummary.Summary(original,Map.of(unit,
+            new com.fac.pos.reporting.model.DayRefundSummary.Totals(24000,0,0,0,24000,0,0,0,0,0)));
+        var key=new DaySalesSnapshotReader.CashKey(unit,DaySalesSnapshotReader.CashBucket.COMPLETED);
+        var service=new DaySalesReportService(auth,reader,true,clock);
+        for(var funding:java.util.List.<Map<DaySalesSnapshotReader.CashKey,DaySalesSnapshotReader.CashTotals>>of(
+                Map.of(),
+                Map.of(key,new DaySalesSnapshotReader.CashTotals(1,0,23000,0,23000,0)),
+                Map.of(key,new DaySalesSnapshotReader.CashTotals(1,0,24000,0,25000,0)),
+                Map.of(key,new DaySalesSnapshotReader.CashTotals(21,0,24000,0,24000,0)),
+                Map.of(new DaySalesSnapshotReader.CashKey(new CurrencyUnit("USD",2),
+                    DaySalesSnapshotReader.CashBucket.COMPLETED),
+                    new DaySalesSnapshotReader.CashTotals(1,0,24000,0,24000,0)))) {
+            when(reader.read(scope,window)).thenReturn(new DaySalesSnapshotReader.Report(original,0,refund,funding));
+            assertThrows(IllegalStateException.class,()->service.reportWithCash("u",merchant,store,"2026-11-24"));
+        }
+    }
+
+    @Test void cashReportDisabledOrDeniedNeverReads() {
+        assertThrows(AccessDeniedException.class,()->new DaySalesReportService(auth,reader,false,clock)
+            .reportWithCash("u",merchant,store,"2026-11-24"));
+        verifyNoInteractions(auth,reader);
+        doThrow(new AccessDeniedException("denied")).when(auth)
+            .requireStorePermission("u",merchant,store,PosPermission.VIEW_REPORTS);
+        assertThrows(AccessDeniedException.class,()->new DaySalesReportService(auth,reader,true,clock)
+            .reportWithCash("u",merchant,store,"2026-11-24"));
+        verifyNoInteractions(reader);
+    }
+
     @Test void rejectsScopeMismatchAndRevocationAfterRead() {
         var service=new DaySalesReportService(auth,reader,true,clock);
         when(reader.read(scope,window)).thenReturn(new DaySalesSnapshotReader.Report(

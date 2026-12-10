@@ -1,3 +1,7 @@
+## 2026-12-10 | LEG-102 #133 | gated cash funding report API
+
+- #272 full exact-head CI #48556014758 SUCCESS; merged as `9dbc5301cb42c667f3e0106f5be39858db5467c5`. New read-only same-snapshot sales/refunds/cash report uses existing authorization and default-OFF gate; OpenAPI and three service tests authored. CI pending; no live deployment, UI integration or official fiscal/drawer statement.
+
 ## 2026-12-10 | LEG-102 #133 | recorded cash funding cohort (SOURCE ONLY)
 
 - #271 full Java25/PG16 CI #48552741244 SUCCESS, squash main `b19e13d4a1fba5ea4a393959bdb519fae2f6c04c`. Mobile main `a36da50e19efaedbacf4b676f2bb96c99de3dec1` both main CI SUCCESS.

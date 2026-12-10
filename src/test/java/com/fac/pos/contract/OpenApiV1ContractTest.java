@@ -73,6 +73,11 @@ class OpenApiV1ContractTest {
         assertEquals(Set.of("currency","minorDigits","completedCount","pendingCount","reconciliationCount",
             "completedNetMinor","completedTaxMinor","completedGrossMinor","completedCashMinor","completedCardMinor",
             "pendingConfirmedMinor","reconciliationConfirmedMinor","unresolvedRequestedMinor"),fields.keySet());
+        assertEquals(Set.of("sales","refunds","cashFunding"),
+            map(map(schemas.get("DaySalesCashReport")).get("properties")).keySet());
+        assertEquals(Set.of("currency","minorDigits","bucket","recordedCount","missingCount",
+            "recordedAppliedMinor","missingAppliedMinor","recordedReceivedMinor","recordedChangeMinor","detailComplete"),
+            map(map(schemas.get("DayCashCurrencyTotals")).get("properties")).keySet());
         assertTrue(map(map(schemas.get("ReconciliationReviewPage")).get("properties")).containsKey("entries"));
     }
 
@@ -107,7 +112,7 @@ class OpenApiV1ContractTest {
             "/api/v1/terminals/eligible",
             "/api/v1/merchants/{merchantId}/operators",
             "/api/v1/merchants/{merchantId}/audit-events",
-            "/api/v1/reconciliation/open-cases", "/api/v1/reports/day-sales", "/api/v1/reports/day-sales-with-refunds", "/api/v1/financial-actions/pending", "/api/v1/financial-actions/pending/{requestId}", "/api/v1/financial-actions/pending/{requestId}/reject", "/api/v1/financial-actions/pending/{requestId}/status", "/api/v1/financial-actions/history", "/api/v1/sale-recovery/status", "/api/v1/sale-recovery/reconciliation", "/api/v1/sale-recovery/evidence", "/api/v1/sale-recovery/review-requests", "/api/v1/sale-recovery/review-requests/{requestId}", "/api/v1/sale-recovery/review-requests/{requestId}/submit",
+            "/api/v1/reconciliation/open-cases", "/api/v1/reports/day-sales", "/api/v1/reports/day-sales-with-refunds", "/api/v1/reports/day-sales-with-refunds-and-cash", "/api/v1/financial-actions/pending", "/api/v1/financial-actions/pending/{requestId}", "/api/v1/financial-actions/pending/{requestId}/reject", "/api/v1/financial-actions/pending/{requestId}/status", "/api/v1/financial-actions/history", "/api/v1/sale-recovery/status", "/api/v1/sale-recovery/reconciliation", "/api/v1/sale-recovery/evidence", "/api/v1/sale-recovery/review-requests", "/api/v1/sale-recovery/review-requests/{requestId}", "/api/v1/sale-recovery/review-requests/{requestId}/submit",
             "/api/v1/identity-drafts", "/api/v1/identity-drafts/{id}",
             "/api/v1/identity-drafts/recent"), paths.keySet());
         for (String path : Set.of("/api/v1/system/ping", "/api/v1/auth/me", "/api/v1/auth/context",
@@ -117,7 +122,7 @@ class OpenApiV1ContractTest {
             "/api/v1/internal-stock-count-proposals/compare",
                 "/api/v1/internal-unit-proposals/{id}",
                 "/api/v1/merchants/{merchantId}/operators",
-                "/api/v1/merchants/{merchantId}/audit-events", "/api/v1/reconciliation/open-cases", "/api/v1/reports/day-sales", "/api/v1/reports/day-sales-with-refunds", "/api/v1/financial-actions/pending", "/api/v1/financial-actions/pending/{requestId}", "/api/v1/financial-actions/pending/{requestId}/status", "/api/v1/financial-actions/history", "/api/v1/sale-recovery/status", "/api/v1/sale-recovery/reconciliation", "/api/v1/sale-recovery/evidence", "/api/v1/sale-recovery/review-requests", "/api/v1/sale-recovery/review-requests/{requestId}")) {
+                "/api/v1/merchants/{merchantId}/audit-events", "/api/v1/reconciliation/open-cases", "/api/v1/reports/day-sales", "/api/v1/reports/day-sales-with-refunds", "/api/v1/reports/day-sales-with-refunds-and-cash", "/api/v1/financial-actions/pending", "/api/v1/financial-actions/pending/{requestId}", "/api/v1/financial-actions/pending/{requestId}/status", "/api/v1/financial-actions/history", "/api/v1/sale-recovery/status", "/api/v1/sale-recovery/reconciliation", "/api/v1/sale-recovery/evidence", "/api/v1/sale-recovery/review-requests", "/api/v1/sale-recovery/review-requests/{requestId}")) {
             Map<?, ?> operations = map(paths.get(path));
             assertEquals(Set.of("get"), operations.keySet());
             assertTrue(map(map(operations.get("get")).get("responses")).containsKey("200"));
@@ -714,6 +719,9 @@ class OpenApiV1ContractTest {
         GetMapping refundGet=DaySalesReportController.class.getMethod("reportWithRefunds",Authentication.class,
             UUID.class,UUID.class,String.class).getAnnotation(GetMapping.class);
         assertNotNull(refundGet);
+        GetMapping cashGet=DaySalesReportController.class.getMethod("reportWithCash",Authentication.class,
+            UUID.class,UUID.class,String.class).getAnnotation(GetMapping.class);
+        assertNotNull(cashGet);
         var financialRoot=FinancialActionReviewController.class.getAnnotation(RequestMapping.class);
         var financialGet=FinancialActionReviewController.class.getMethod("list",Authentication.class,UUID.class,UUID.class,int.class,int.class).getAnnotation(GetMapping.class);
         assertNotNull(financialRoot);assertNotNull(financialGet);
@@ -749,6 +757,7 @@ class OpenApiV1ContractTest {
             financialRoot.value()[0]+detailGet.value()[0],financialRoot.value()[0]+rejectPost.value()[0],
             financialRoot.value()[0]+financialGet.value()[0],
             reportRoot.value()[0]+refundGet.value()[0],
+            reportRoot.value()[0]+cashGet.value()[0],
             reportRoot.value()[0]+reportGet.value()[0],
             reviewRoot.value()[0] + reviewList.value()[0],
             systemRoot.value()[0] + ping.value()[0],

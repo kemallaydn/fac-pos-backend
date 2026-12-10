@@ -1439,6 +1439,29 @@ paths:
         '401': { description: Missing verified JWT. }
         '403': { description: Disabled or unauthorized. }
         '500': { description: Report unavailable, inconsistent or exceeds cohort bound. No partial totals. }
+  /api/v1/reports/day-sales-with-refunds-and-cash:
+    get:
+      tags: [Day Sales]
+      operationId: getDaySalesRefundCashReportV1
+      summary: Gated reservation-day sales, refund and recorded cash cohort
+      description: Default and production disabled. VIEW_REPORTS required. Europe/Istanbul, previous 90 days inclusive of today, max 200 bound sales. Unbound reservations excluded from monetary totals and explicitly counted. Refunds reflect the original reservation cohort, not refund day. Cash details distinguish recorded gross receipts/change from missing historical evidence; not fiscal close, drawer balance or settlement.
+      x-fac-feature-flag: fac.pos.sales.day-report-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: day, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Scoped bounded current cohort, Cache-Control no-store.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DaySalesCashReport' }
+        '400': { description: Invalid day or scope. }
+        '401': { description: Missing verified JWT. }
+        '403': { description: Disabled or unauthorized. }
+        '500': { description: Report unavailable, inconsistent or exceeds cohort bound. No partial totals. }
   /api/v1/reconciliation/open-cases:
     get:
       tags: [Reconciliation Review]
@@ -2132,6 +2155,35 @@ components:
           type: array
           maxItems: 200
           items: { $ref: '#/components/schemas/DayRefundCurrencyTotals' }
+    DaySalesCashReport:
+      type: object
+      additionalProperties: false
+      required: [sales, refunds, cashFunding]
+      properties:
+        sales: { $ref: '#/components/schemas/DaySalesReport' }
+        refunds:
+          type: array
+          maxItems: 200
+          items: { $ref: '#/components/schemas/DayRefundCurrencyTotals' }
+        cashFunding:
+          type: array
+          maxItems: 600
+          items: { $ref: '#/components/schemas/DayCashCurrencyTotals' }
+    DayCashCurrencyTotals:
+      type: object
+      additionalProperties: false
+      required: [currency, minorDigits, bucket, recordedCount, missingCount, recordedAppliedMinor, missingAppliedMinor, recordedReceivedMinor, recordedChangeMinor, detailComplete]
+      properties:
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        minorDigits: { type: integer, minimum: 0, maximum: 3 }
+        bucket: { type: string, enum: [COMPLETED, PENDING, RECONCILIATION] }
+        recordedCount: { type: integer, minimum: 0, maximum: 4000 }
+        missingCount: { type: integer, minimum: 0, maximum: 4000 }
+        recordedAppliedMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+        missingAppliedMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+        recordedReceivedMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+        recordedChangeMinor: { $ref: '#/components/schemas/NonnegativeLongString' }
+        detailComplete: { type: boolean }
     DayRefundCurrencyTotals:
       type: object
       additionalProperties: false
