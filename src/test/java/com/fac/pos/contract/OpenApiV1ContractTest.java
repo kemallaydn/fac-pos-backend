@@ -335,23 +335,23 @@ class OpenApiV1ContractTest {
             .get("content"));
         assertEquals("#/components/schemas/InternalCategoryReviewEvidence",
             map(map(exactReviewContent.get("application/json")).get("schema")).get("$ref"));
-        var readinessPath = map(paths.get(categoryReviewPath + "/readiness"));
-        assertEquals(Set.of("get"), readinessPath.keySet());
-        var categoryReadinessGet = map(readinessPath.get("get"));
+        var categoryPreflightPath = map(paths.get(categoryReviewPath + "/readiness"));
+        assertEquals(Set.of("get"), categoryPreflightPath.keySet());
+        var categoryReadinessGet = map(categoryPreflightPath.get("get"));
         assertEquals("fac.pos.catalog.internal-category-review-enabled",
             categoryReadinessGet.get("x-fac-feature-flag"));
         assertEquals(3, ((java.util.List<?>) categoryReadinessGet.get("parameters")).size());
         assertEquals(Set.of("200", "400", "401", "403", "404", "409"),
             map(categoryReadinessGet.get("responses")).keySet());
-        var readinessContent = map(map(map(categoryReadinessGet.get("responses")).get("200"))
+        var categoryPreflightContent = map(map(map(categoryReadinessGet.get("responses")).get("200"))
             .get("content"));
-        var readinessSchema = map(map(readinessContent.get("application/json")).get("schema"));
-        assertEquals(Boolean.FALSE, readinessSchema.get("additionalProperties"));
-        var readinessProperties = map(readinessSchema.get("properties"));
+        var categoryPreflightSchema = map(map(categoryPreflightContent.get("application/json")).get("schema"));
+        assertEquals(Boolean.FALSE, categoryPreflightSchema.get("additionalProperties"));
+        var categoryPreflightProperties = map(categoryPreflightSchema.get("properties"));
         assertEquals(Set.of("merchantId", "storeId", "categoryId", "expectedVersion", "status"),
-            readinessProperties.keySet());
+            categoryPreflightProperties.keySet());
         assertEquals(java.util.List.of("REVIEW_ONLY_UNVERIFIED"),
-            map(readinessProperties.get("status")).get("enum"));
+            map(categoryPreflightProperties.get("status")).get("enum"));
         var reviewSchemas = map(map(contract().get("components")).get("schemas"));
         var reviewEvidence = map(reviewSchemas.get("InternalCategoryReviewEvidence"));
         assertEquals(Set.of("requestId", "merchantId", "storeId", "categoryId",
