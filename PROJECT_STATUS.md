@@ -1,3 +1,8 @@
+## 2026-12-10 | LEG-102 #133 | recorded cash funding cohort (SOURCE ONLY)
+
+- #271 full Java25/PG16 CI #48552741244 SUCCESS, squash main `b19e13d4a1fba5ea4a393959bdb519fae2f6c04c`. Mobile main `a36da50e19efaedbacf4b676f2bb96c99de3dec1` both main CI SUCCESS.
+- Existing bounded repeatable-read day snapshot now projects V61 recorded cash received/applied/change, missing historical detail count/applied, currency and completed/pending/reconciliation buckets. Unmatched or inconsistent details fail closed. Two PostgreSQL regressions authored; exact-head CI pending. V1/V2 HTTP response unchanged. Not cash drawer balance, payment-day report, net refund or fiscal X/Z close. No runtime writes/activation; #133 remains open.
+
 ## 2026-12-10 | LEG-046 | durable cash confirmation detail (SOURCE ONLY)
 
 - Backend #270 main `43bc3812dcafbd66883e06125f29cbe39dc3596a` CI #48550935573 SUCCESS. Mobile #372 merged `a36da50e19efaedbacf4b676f2bb96c99de3dec1` after both checks SUCCESS.
