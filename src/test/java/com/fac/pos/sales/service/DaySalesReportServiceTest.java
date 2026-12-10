@@ -108,7 +108,8 @@ class DaySalesReportServiceTest {
         assertEquals("10000",cash.missingAppliedMinor());
         assertEquals(1,cash.missingCount());
         assertFalse(cash.detailComplete());
-        verify(reader).read(scope,window);
+        verify(reader).readWithCash(scope,window);
+        verify(reader,never()).read(any(),any());
         verify(auth,times(2)).requireStorePermission("u",merchant,store,PosPermission.VIEW_REPORTS);
     }
 
