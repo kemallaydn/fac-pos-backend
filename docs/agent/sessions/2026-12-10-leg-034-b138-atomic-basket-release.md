@@ -15,3 +15,11 @@ Hard fence: no real stock, no automatic release on payment UNKNOWN, no exposed H
 Local JVM/Postgres/Android/provider: NOT RUN. Exact-HEAD full Java25/PostgreSQL16 CI mandatory before merge.
 Working tree: no local checkout; GitHub new branch from verified main.
 Next: implement additive V59 migration/helper/tests and production boundary assertion; open PR and verify CI.
+
+## CHECKPOINT | SOURCE READY / PAUSED_CI
+- V59 new immutable candidate release header and line evidence; trigger exact matching V57 APPLIED RELEASE for every V58 basket line.
+- New unregistered `InternalStockHoldCandidateBasketRelease` releases entire untouched basket on one JDBC connection/transaction. Durable successful replay and fail-closed stale/partial/racing hold rollback. No production APIs.
+- Tests added to `InternalStockHoldCandidateBasketAdmissionIntegrationTest`; production migration boundary expects version 59, denied runtime DML and no release bean.
+- Scope/documentation updated: `docs/POS_ARCH_003_B138_ATOMIC_BASKET_RELEASE_POSTGRES.md`, PROJECT_STATUS, IMPLEMENTATION_PLAN.
+- Local Java25/PostgreSQL16/Android/provider: NOT RUN. Exact PR-head CI REQUIRED; no merge until SUCCESS.
+- Remaining: verify actual GitHub CI and repair if needed; real stock/payment/merchant approvals blocked by #207 and mobile #327.
