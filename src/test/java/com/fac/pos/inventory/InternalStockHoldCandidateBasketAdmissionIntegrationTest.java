@@ -6,6 +6,9 @@ import com.fac.pos.catalog.entity.InternalCatalogProduct;
 import com.fac.pos.catalog.repository.InternalCatalogProductRepository;
 import com.fac.pos.inventory.model.InternalStockHoldCandidateAdmission;
 import com.fac.pos.inventory.model.InternalStockHoldCandidateBasketAdmission;
+import com.fac.pos.inventory.model.InternalStockHoldCandidateBasketSettlement;
+import com.fac.pos.inventory.model.InternalStockHoldCandidateSettlement;
+import com.fac.pos.inventory.model.InternalStockHoldCandidateSettlement.Action;
 import com.fac.pos.inventory.model.InternalStockHoldCandidateBasketAdmission.Line;
 import com.fac.pos.inventory.model.InternalStockHoldCandidateBasketAdmission.Outcome;
 import com.fac.pos.inventory.model.StockMovementArithmetic.Scope;
@@ -684,6 +687,182 @@ class InternalStockHoldCandidateBasketAdmissionIntegrationTest {
             gate.countDown();
             pool.shutdownNow();
         }
+    }
+
+    @Test
+    void entireBasketFulfillmentIsAtomicAndReplaysAcrossRestartWithoutDoubleDecrement() {
+        Pair pair = seed(3, 4), other = seed(5, 6);
+        var admitted = batcher().place(UUID.randomUUID(), UUID.randomUUID(), lines(pair));
+        var otherBatch = batcher().place(UUID.randomUUID(), UUID.randomUUID(), lines(other));
+        var settle = new InternalStockHoldCandidateBasketSettlement(dataSource);
+        UUID request = UUID.randomUUID(), merchant = pair.a().merchantId(), store = pair.a().storeId();
+        assertThrows(IllegalArgumentException.class, () -> settle.settle(
+            request, admitted.batchId(), merchant, other.a().storeId(), Action.FULFILL));
+        var fulfilled = settle.settle(request, admitted.batchId(), merchant, store, Action.FULFILL);
+        assertEquals(Action.FULFILL, fulfilled.action());
+        assertEquals(2, fulfilled.lineCount());
+        assertEquals(fulfilled, new InternalStockHoldCandidateBasketSettlement(dataSource)
+            .settle(request, admitted.batchId(), merchant, store, Action.FULFILL));
+        assertThrows(IllegalArgumentException.class, () -> settle.settle(
+            request, admitted.batchId(), merchant, store, Action.RELEASE));
+        assertThrows(IllegalArgumentException.class, () -> settle.settle(
+            UUID.randomUUID(), admitted.batchId(), merchant, store, Action.RELEASE));
+        assertThrows(IllegalArgumentException.class, () -> settle.settle(
+            request, otherBatch.batchId(), other.a().merchantId(), other.a().storeId(), Action.FULFILL));
+        assertEquals(0, balance(pair.a(), "reserved_atoms"));
+        assertEquals(0, balance(pair.b(), "reserved_atoms"));
+        assertEquals(2, balance(pair.a(), "on_hand_atoms"));
+        assertEquals(3, balance(pair.b(), "on_hand_atoms"));
+        assertEquals(2, balance(pair.a(), "version"));
+        assertEquals(2, balance(pair.b(), "version"));
+        assertEquals(1, balance(other.a(), "reserved_atoms"));
+        assertEquals(1, balance(other.b(), "reserved_atoms"));
+        assertEquals(5, balance(other.a(), "on_hand_atoms"));
+        assertEquals(6, balance(other.b(), "on_hand_atoms"));
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_stock_hold_candidate_batch_releases
+            WHERE request_id=? AND action='FULFILL' AND outcome='FULFILLED'
+            """, Integer.class, request));
+        assertEquals(2, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_stock_hold_candidate_batch_release_lines l
+            JOIN pos_internal_stock_hold_candidate_settlements s ON s.request_id=l.settlement_request_id
+            JOIN pos_internal_stock_hold_candidate_states h ON h.hold_id=l.hold_id
+            WHERE l.request_id=? AND s.action='FULFILL' AND s.outcome='APPLIED'
+              AND h.remaining_atoms=0 AND h.fulfilled_atoms=h.original_atoms
+              AND h.released_atoms=0 AND h.hold_version=1
+            """, Integer.class, request));
+    }
+
+    @Test
+    void concurrentWholeBasketReleaseAndFulfillHaveExactlyOneWinner() throws Exception {
+        Pair pair = seed(3, 4);
+        var admitted = batcher().place(UUID.randomUUID(), UUID.randomUUID(), lines(pair));
+        UUID request = UUID.randomUUID(), merchant = pair.a().merchantId(), store = pair.a().storeId();
+        var gate = new CountDownLatch(1);
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            var release = pool.submit(() -> {
+                gate.await();
+                try {
+                    new InternalStockHoldCandidateBasketSettlement(dataSource)
+                        .settle(request, admitted.batchId(), merchant, store, Action.RELEASE);
+                    return true;
+                } catch (IllegalArgumentException denied) { return false; }
+            });
+            var fulfill = pool.submit(() -> {
+                gate.await();
+                try {
+                    new InternalStockHoldCandidateBasketSettlement(dataSource)
+                        .settle(request, admitted.batchId(), merchant, store, Action.FULFILL);
+                    return true;
+                } catch (IllegalArgumentException denied) { return false; }
+            });
+            gate.countDown();
+            boolean released = release.get(30, TimeUnit.SECONDS);
+            boolean fulfilled = fulfill.get(30, TimeUnit.SECONDS);
+            assertNotEquals(released, fulfilled);
+            assertEquals(0, balance(pair.a(), "reserved_atoms"));
+            assertEquals(0, balance(pair.b(), "reserved_atoms"));
+            assertEquals(fulfilled ? 2 : 3, balance(pair.a(), "on_hand_atoms"));
+            assertEquals(fulfilled ? 3 : 4, balance(pair.b(), "on_hand_atoms"));
+            assertEquals(2, balance(pair.a(), "version"));
+            assertEquals(2, balance(pair.b(), "version"));
+            assertEquals(fulfilled ? "FULFILLED" : "RELEASED", jdbc.queryForObject("""
+                SELECT outcome FROM pos_internal_stock_hold_candidate_batch_releases
+                WHERE batch_id=?
+                """, String.class, admitted.batchId()));
+            assertEquals(2, jdbc.queryForObject("""
+                SELECT count(*) FROM pos_internal_stock_hold_candidate_batch_release_lines
+                WHERE request_id=?
+                """, Integer.class, request));
+        } finally {
+            gate.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void staleSecondLineRollsBackEarlierFulfillmentAndPreservesUnrelatedBalance() {
+        Pair pair = seed(3, 4);
+        var admitted = batcher().place(UUID.randomUUID(), UUID.randomUUID(), lines(pair));
+        var first = admitted.lines().get(0);
+        var last = admitted.lines().get(1);
+        new InternalStockHoldCandidateSettlement(dataSource).apply(
+            UUID.randomUUID(), last.holdId(), last.scope(), 0, Action.RELEASE, 1);
+        long firstOnHand = balance(first.scope(), "on_hand_atoms");
+        long lastOnHand = balance(last.scope(), "on_hand_atoms");
+        UUID request = UUID.randomUUID();
+        assertThrows(IllegalArgumentException.class, () ->
+            new InternalStockHoldCandidateBasketSettlement(dataSource).settle(
+                request, admitted.batchId(), pair.a().merchantId(), pair.a().storeId(), Action.FULFILL));
+        assertEquals(firstOnHand, balance(first.scope(), "on_hand_atoms"));
+        assertEquals(lastOnHand, balance(last.scope(), "on_hand_atoms"));
+        assertEquals(1, balance(first.scope(), "reserved_atoms"));
+        assertEquals(0, balance(last.scope(), "reserved_atoms"));
+        assertEquals(1, balance(first.scope(), "version"));
+        assertEquals(2, balance(last.scope(), "version"));
+        assertEquals(0, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_stock_hold_candidate_batch_releases WHERE request_id=?
+            """, Integer.class, request));
+        assertEquals(0, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_stock_hold_candidate_batch_release_lines WHERE request_id=?
+            """, Integer.class, request));
+        assertEquals(0, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_stock_hold_candidate_settlements
+            WHERE hold_id=? AND action='FULFILL'
+            """, Integer.class, first.holdId()));
+    }
+
+    @Test
+    void v60RejectsWrongActionOutcomeAndReleaseEvidenceMasqueradingAsFulfillment() {
+        Pair pair = seed(3, 4);
+        var admitted = batcher().place(UUID.randomUUID(), UUID.randomUUID(), lines(pair));
+        UUID request = UUID.randomUUID();
+        assertThrows(DataAccessException.class, () -> jdbc.update("""
+            INSERT INTO pos_internal_stock_hold_candidate_batch_releases
+              (request_id,batch_id,line_count,action,outcome)
+            VALUES (?,?,2,'FULFILL','FULFILLED')
+            """, request, admitted.batchId()));
+        assertThrows(DataAccessException.class, () -> jdbc.update("""
+            INSERT INTO pos_internal_stock_hold_candidate_batch_releases
+              (request_id,batch_id,line_count,action)
+            VALUES (?,?,2,'UNKNOWN')
+            """, request, admitted.batchId()));
+        jdbc.update("""
+            INSERT INTO pos_internal_stock_hold_candidate_batch_releases
+              (request_id,batch_id,line_count,action) VALUES (?,?,2,'FULFILL')
+            """, request, admitted.batchId());
+        assertThrows(DataAccessException.class, () -> jdbc.update("""
+            UPDATE pos_internal_stock_hold_candidate_batch_releases
+            SET action='RELEASE',outcome='RELEASED' WHERE request_id=?
+            """, request));
+        assertThrows(DataAccessException.class, () -> jdbc.update("""
+            UPDATE pos_internal_stock_hold_candidate_batch_releases
+            SET outcome='RELEASED' WHERE request_id=?
+            """, request));
+        assertThrows(DataAccessException.class, () -> jdbc.update("""
+            UPDATE pos_internal_stock_hold_candidate_batch_releases
+            SET outcome='FULFILLED' WHERE request_id=?
+            """, request));
+        int number=0;
+        for (var line : admitted.lines()) {
+            UUID event=UUID.randomUUID();
+            new InternalStockHoldCandidateSettlement(dataSource).apply(
+                event, line.holdId(), line.scope(), 0, Action.RELEASE, 1);
+            jdbc.update("""
+                INSERT INTO pos_internal_stock_hold_candidate_batch_release_lines
+                  (request_id,line_number,hold_id,settlement_request_id) VALUES (?,?,?,?)
+                """, request, ++number, line.holdId(), event);
+        }
+        assertThrows(DataAccessException.class, () -> jdbc.update("""
+            UPDATE pos_internal_stock_hold_candidate_batch_releases
+            SET outcome='FULFILLED' WHERE request_id=?
+            """, request));
+        assertEquals("PENDING", jdbc.queryForObject("""
+            SELECT outcome FROM pos_internal_stock_hold_candidate_batch_releases WHERE request_id=?
+            """, String.class, request));
+        assertEquals(3, balance(pair.a(), "on_hand_atoms"));
+        assertEquals(4, balance(pair.b(), "on_hand_atoms"));
     }
 
 }
