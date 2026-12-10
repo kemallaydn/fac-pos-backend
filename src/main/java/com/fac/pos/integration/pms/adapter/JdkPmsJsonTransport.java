@@ -1,15 +1,19 @@
 package com.fac.pos.integration.pms.adapter;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -24,9 +28,19 @@ public final class JdkPmsJsonTransport implements PmsJsonTransport {
 
     private final HttpClient http;
     private final JsonMapper json;
+    private final Duration requestTimeout;
 
     public JdkPmsJsonTransport(JsonMapper json) {
+        this(json, REQUEST_TIMEOUT);
+    }
+
+    /** Test seam; production always uses the fixed five-second budget. */
+    JdkPmsJsonTransport(JsonMapper json, Duration requestTimeout) {
         this.json = Objects.requireNonNull(json);
+        this.requestTimeout = Objects.requireNonNull(requestTimeout);
+        if (requestTimeout.isZero() || requestTimeout.isNegative()) {
+            throw new IllegalArgumentException("Invalid PMS request timeout");
+        }
         this.http = HttpClient.newBuilder()
             .followRedirects(HttpClient.Redirect.NEVER)
             .connectTimeout(CONNECT_TIMEOUT)
@@ -36,6 +50,9 @@ public final class JdkPmsJsonTransport implements PmsJsonTransport {
     @Override
     public Map<String, ?> post(URI endpoint, String authorization, Map<String, ?> body)
             throws IOException, InterruptedException {
+        if (Thread.currentThread().isInterrupted()) {
+            throw new InterruptedException("PMS lookup interrupted before send");
+        }
         byte[] payload;
         try {
             payload = json.writeValueAsBytes(body);
@@ -44,24 +61,41 @@ public final class JdkPmsJsonTransport implements PmsJsonTransport {
         }
 
         var request = HttpRequest.newBuilder(endpoint)
-            .timeout(REQUEST_TIMEOUT)
+            .timeout(requestTimeout)
             .header("Content-Type", "application/json")
             .header("Accept", "application/json")
             .header("Authorization", authorization)
             .POST(HttpRequest.BodyPublishers.ofByteArray(payload))
             .build();
 
-        HttpResponse<InputStream> response = http.send(
-            request, HttpResponse.BodyHandlers.ofInputStream());
-        try (InputStream data = response.body()) {
-            if (response.statusCode() != 200) return null;
-            return readBoundedJson(data);
+        // The byte-array subscriber completes only after the full body. Java 25
+        // limiting rejects overflow during receipt and cancels the subscription,
+        // rather than allocating an unbounded array or returning a partial body.
+        var exchange = http.sendAsync(request, info ->
+            HttpResponse.BodySubscribers.limiting(
+                HttpResponse.BodySubscribers.ofByteArray(), MAX_RESPONSE_BYTES));
+        final HttpResponse<byte[]> response;
+        try {
+            // Explicit full-response deadline, including a stalled response body.
+            response = exchange.get(requestTimeout.toNanos(), TimeUnit.NANOSECONDS);
+        } catch (TimeoutException timeout) {
+            exchange.cancel(true);
+            throw new HttpTimeoutException("PMS response deadline exceeded");
+        } catch (InterruptedException interrupted) {
+            exchange.cancel(true);
+            throw interrupted;
+        } catch (ExecutionException failed) {
+            if (failed.getCause() instanceof IOException io) throw io;
+            throw new IOException("PMS exchange failed", failed.getCause());
+        } catch (CancellationException cancelled) {
+            throw new IOException("PMS exchange cancelled", cancelled);
         }
+        if (response.statusCode() != 200) return null;
+        return readBoundedJson(response.body());
     }
 
     /** Package-visible so length/type boundaries can be unit tested without network. */
-    Map<String, ?> readBoundedJson(InputStream input) throws IOException {
-        byte[] data = input.readNBytes(MAX_RESPONSE_BYTES + 1);
+    Map<String, ?> readBoundedJson(byte[] data) throws IOException {
         if (data.length > MAX_RESPONSE_BYTES) {
             throw new IOException("PMS response size exceeds safe limit");
         }
