@@ -177,6 +177,24 @@ class InternalCatalogAdminControllerIntegrationTest {
     }
 
     @Test
+    void repositoryAliasReadStopsAtOverflowWitnessWithoutChangingStoredRows() throws Exception {
+        Scope owner = scope(MerchantRole.OWNER);
+        UUID productId = registerProduct(owner, "SKU-READ-LIMIT", "0000000999");
+        barcodes.saveAllAndFlush(java.util.stream.IntStream.range(0, 205)
+            .mapToObj(i -> new InternalCatalogBarcode(UUID.randomUUID(), owner.merchantId(),
+                productId, "LIMIT-" + String.format(java.util.Locale.ROOT, "%03d", i),
+                Instant.now())).toList());
+        var result = barcodes.findByMerchantIdAndProductIdInOrderByBarcodeAsc(
+            owner.merchantId(), List.of(productId),
+            org.springframework.data.domain.PageRequest.of(0, 201));
+        assertEquals(201, result.size());
+        assertEquals("0000000999", result.getFirst().getBarcode());
+        assertEquals("LIMIT-199", result.getLast().getBarcode());
+        assertTrue(result.stream().allMatch(alias -> alias.getProductId().equals(productId)));
+        assertEquals(206L, barcodes.countByMerchantIdAndProductId(owner.merchantId(), productId));
+    }
+
+    @Test
     void ownerCanReadAndRenameWithExactVersionWhileLegacyListRemainsUnchanged()
             throws Exception {
         Scope owner = scope(MerchantRole.OWNER);
