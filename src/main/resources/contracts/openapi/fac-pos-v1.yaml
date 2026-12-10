@@ -906,6 +906,8 @@ paths:
                         barcodes:
                           type: array
                           minItems: 1
+                          maxItems: 200
+                          uniqueItems: true
                           items: { type: string, pattern: '^[A-Za-z0-9._-]{1,64}$' }
         '400': { description: Invalid UUID, page/limit range or search query. }
         '401': { description: No verified bearer token. }
@@ -1080,7 +1082,7 @@ paths:
         '401': { description: No verified bearer JWT. }
         '403': { description: Denied merchant, store or role. }
         '404': { description: Inactive, missing product or feature disabled. }
-        '409': { description: Duplicate barcode or stale optimistic version. }
+        '409': { description: Duplicate barcode, stale optimistic version or product barcode limit reached. }
   /api/v1/internal-catalog/products/{productId}/disable:
     post:
       tags: [Catalog]
@@ -2514,6 +2516,8 @@ components:
         barcodes:
           type: array
           minItems: 1
+          maxItems: 200
+          uniqueItems: true
           items: { type: string, pattern: '^[A-Za-z0-9._-]{1,64}$' }
     InternalCatalogIdentityLookupResult:
       type: object
