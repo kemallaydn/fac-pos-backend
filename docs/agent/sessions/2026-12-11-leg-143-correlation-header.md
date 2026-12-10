@@ -1,0 +1,7 @@
+# LEG-143 #146 | Preserve server-owned HTTP diagnostic header
+
+STARTED 2026-12-11, connected GitHub editor, no local checkout. Backend main 2a7549bc716c7bd1c067e2fd5a7d214a5b5fe9d2 (#284 full CI SUCCESS and merged; main run 48656502854 in progress), zero open backend PRs. Mobile main 76d5fc5c9f9d6956345c8e49a722ab1cbc15c084 (confirmed identical); open #389 head 54d90061d565d6df461010c5b43948c763f478e7, JS 48656447963 in progress, source 48656447922 queued.
+
+Resumed previous #284 handoff; read LEG-143 contract and original session, existing filter/tests and frozen legacy Logging.js (sendTransactionLog and receipt reference observed, no X-Request-Id contract). No provider or fiscal mapping approved. The new server HTTP diagnostic identifier is distinct from legacy receipt/transaction identity.
+
+Goal: preserve the single generated UUIDv4 on a synchronous downstream response reset; prevent ordinary downstream header setters/adders (case-insensitive, string/date/integer) from overriding it. Keep status, body, other headers, authentication and finally MDC cleanup semantics. Add focused Mock servlet tests. Container-generated errors outside the chain, async redispatch, reverse-proxy behavior, real device/provider correlation and retention remain unverified. No API route, financial, DB or production flag changes. Local Maven NOT RUN; exact-head complete Java25/PG16 CI required; #146 remains open.
