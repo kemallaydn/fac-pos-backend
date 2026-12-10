@@ -47,16 +47,16 @@ public class DaySalesReportService {
     }
 
     public Report report(String identity,UUID merchant,UUID store,String day) {
-        return render(readAuthorized(identity,merchant,store,day));
+        return render(readAuthorized(identity,merchant,store,day,false));
     }
 
     public RefundReport reportWithRefunds(String identity,UUID merchant,UUID store,String day) {
-        return renderRefunds(readAuthorized(identity,merchant,store,day));
+        return renderRefunds(readAuthorized(identity,merchant,store,day,false));
     }
 
     /** Same authorized snapshot for sales, refunds and recorded cash detail. */
     public CashReport reportWithCash(String identity,UUID merchant,UUID store,String day) {
-        var snapshot=readAuthorized(identity,merchant,store,day);
+        var snapshot=readAuthorized(identity,merchant,store,day,true);
         var base=renderRefunds(snapshot);
         var rows=new ArrayList<CashCurrencyTotals>();
         var funding=snapshot.cashFunding();
@@ -131,7 +131,7 @@ public class DaySalesReportService {
         return new RefundReport(sales,refunds);
     }
 
-    private DaySalesSnapshotReader.Report readAuthorized(String identity,UUID merchant,UUID store,String day) {
+    private DaySalesSnapshotReader.Report readAuthorized(String identity,UUID merchant,UUID store,String day,boolean withCash) {
         if(!enabled) throw new AccessDeniedException("Day report disabled");
         if(merchant==null || store==null || day==null || !day.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"))
             throw invalidDay();
@@ -142,7 +142,7 @@ public class DaySalesReportService {
         authorization.requireStorePermission(identity,merchant,store,PosPermission.VIEW_REPORTS);
         var scope=new DaySalesSummary.Scope(merchant,store);
         var window=new DaySalesSummary.Window(date,ZONE);
-        var snapshot=reader.read(scope,window);
+        var snapshot=withCash?reader.readWithCash(scope,window):reader.read(scope,window);
         var summary=snapshot.summary();
         if(!scope.equals(summary.scope()) || !window.equals(summary.window()) || snapshot.unboundReservationCount()<0)
             throw new IllegalStateException("Unexpected report snapshot");
