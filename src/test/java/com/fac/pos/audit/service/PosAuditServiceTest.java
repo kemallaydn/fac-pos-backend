@@ -68,6 +68,61 @@ class PosAuditServiceTest {
     }
 
     @Test
+    void allObservedProducerActionCodesRemainAdmitted() {
+        var codes=java.util.List.of(
+            "OWNER_BOOTSTRAPPED",
+            "OPERATOR_PROVISIONED",
+            "MEMBERSHIP_GRANTED",
+            "MEMBERSHIP_ROLE_CHANGED",
+            "MEMBERSHIP_DEACTIVATED",
+            "STORE_ASSIGNED",
+            "TERMINAL_REGISTERED",
+            "TERMINAL_SUSPENDED",
+            "TERMINAL_REVOKED",
+            "TERMINAL_ACTIVATED",
+            "DEVICE_KEY_ADMITTED",
+            "DEVICE_KEY_REVOKED",
+            "DEVICE_PROOF_ISSUED",
+            "DEVICE_PROOF_VERIFIED",
+            "INTERNAL_PRICE_DRAFT_CREATED",
+            "INTERNAL_PRICE_DRAFT_REVISED",
+            "INTERNAL_CATALOG_PRODUCT_CREATED",
+            "INTERNAL_CATALOG_PRODUCT_UPDATED",
+            "INTERNAL_CATALOG_BARCODE_ADDED",
+            "INTERNAL_CATALOG_PRODUCT_DISABLED",
+            "PROVIDER_REFERENCE_REWRAPPED_V2",
+            "SALE_RECONCILIATION_OPENED",
+            "INTERNAL_PRICE_EVIDENCE_ENCRYPTED",
+            "INTERNAL_UNIT_DEFINITION_PROPOSED",
+            "INTERNAL_PRICE_REVIEW_PROPOSED",
+            "INTERNAL_PRICE_EVIDENCE_SUBMITTED",
+            "INTERNAL_CATEGORY_REVIEW_RECORDED",
+            "INTERNAL_CATEGORY_PROPOSED",
+            "INTERNAL_PRODUCT_CATEGORY_PROPOSED",
+            "PROVIDER_REFERENCE_ATTESTED",
+            "PROVIDER_REFERENCE_VAULTED",
+            "INTERNAL_PRICE_INTEGRITY_CHECKED",
+            "INTERNAL_UNIT_CONVERSION_PROPOSED",
+            "INTERNAL_STOCK_COUNT_PROPOSED"
+        );
+        for(String code:codes) service.record(merchantId,storeId,null,actorUserId,code,subjectId,null);
+        var captured=ArgumentCaptor.forClass(PosAuditEvent.class);
+        verify(repository,times(codes.size())).save(captured.capture());
+        assertEquals(codes,captured.getAllValues().stream().map(PosAuditEvent::getAction).toList());
+    }
+
+    @Test
+    void syntacticallyValidButUnregisteredActionNeverStoresOrEchoesText() {
+        for(String invalid:new String[]{"UNKNOWN","UNREGISTERED_ACTION","PAYMENT_CARD_4111111111111111",
+                "CUSTOMER_PHONE_5550000000","INTERNAL_PRICE_DRAFT_CREATED_123",null}) {
+            var error=assertThrows(IllegalArgumentException.class,()->service.record(
+                merchantId,storeId,null,actorUserId,invalid,subjectId,null));
+            assertEquals("Invalid audit action code",error.getMessage());
+        }
+        verifyNoInteractions(repository);
+    }
+
+    @Test
     void rejectsEmailCredentialsPaymentCardAndRawProviderPayloadAsApprovalReference() {
         String[] unsafe = {
             "", " ", "person@example.test", "Bearer eyJsecret", "BasicSECRET",
