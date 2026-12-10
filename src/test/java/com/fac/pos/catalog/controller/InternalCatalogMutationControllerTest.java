@@ -181,4 +181,17 @@ class InternalCatalogMutationControllerTest {
         assertFalse(conflict.getReason().contains("secret barcode"));
     }
 
+
+    @Test
+    void aliasLimitMapsToSanitizedConflict() {
+        when(identity.requireIdentityId(auth)).thenReturn("verified-manager");
+        when(catalog.addBarcodeAlias("verified-manager", merchant, store, product,
+            8L, "0001234567890"))
+            .thenThrow(new InternalCatalogMasterService.BarcodeLimitReached());
+        var conflict = assertThrows(ResponseStatusException.class,
+            () -> api.addBarcode(auth, product, barcodeBody()));
+        assertEquals(409, conflict.getStatusCode().value());
+        assertEquals("Internal product barcode limit reached", conflict.getReason());
+    }
+
 }
