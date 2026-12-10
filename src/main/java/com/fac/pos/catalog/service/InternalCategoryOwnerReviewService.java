@@ -60,15 +60,7 @@ public class InternalCategoryOwnerReviewService {
                 || expectedVersion >= 1_000_000_000_000L) {
             throw new IllegalArgumentException("Invalid unverified category review");
         }
-        var actor = authorization.requireStorePermission(
-            verifiedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
-        if (actor.role() != MerchantRole.OWNER) {
-            throw new AccessDeniedException("Category review requires OWNER");
-        }
-        var category = category(merchantId, categoryId);
-        if (actor.userId().equals(category.getProposedBy())) {
-            throw new AccessDeniedException("Independent category review required");
-        }
+        var actor = requireIndependentOwner(verifiedActor, merchantId, storeId, categoryId);
 
         var replay = events.findByRequestIdAndMerchantId(requestId, merchantId);
         if (replay.isPresent()) {
@@ -104,15 +96,7 @@ public class InternalCategoryOwnerReviewService {
             UUID categoryId, UUID requestId) {
         validateIdentity(merchantId, storeId, categoryId);
         if (requestId == null) throw new IllegalArgumentException("Invalid review request");
-        var actor = authorization.requireStorePermission(
-            verifiedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
-        if (actor.role() != MerchantRole.OWNER) {
-            throw new AccessDeniedException("Category review requires OWNER");
-        }
-        var proposal = category(merchantId, categoryId);
-        if (actor.userId().equals(proposal.getProposedBy())) {
-            throw new AccessDeniedException("Independent category review required");
-        }
+        var actor = requireIndependentOwner(verifiedActor, merchantId, storeId, categoryId);
         var recorded = events.findByRequestIdAndMerchantIdAndStoreIdAndCategoryIdAndReviewerId(
             requestId, merchantId, storeId, categoryId, actor.userId())
             .orElseThrow(() -> new NoSuchElementException("Category review unavailable"));
@@ -124,6 +108,41 @@ public class InternalCategoryOwnerReviewService {
             throw new IllegalStateException("Inconsistent category review evidence");
         }
         return receipt(recorded, merchantId, categoryId);
+    }
+
+    /**
+     * Read-only preflight before a client persists a new review intent.
+     * The POST must independently recheck scope, reviewer and version;
+     * this observation is never a reservation or approval.
+     */
+    @Transactional(readOnly = true)
+    public ReviewReadiness readiness(String verifiedActor, UUID merchantId, UUID storeId,
+            UUID categoryId) {
+        validateIdentity(merchantId, storeId, categoryId);
+        requireIndependentOwner(verifiedActor, merchantId, storeId, categoryId);
+        long version = events.findTopByMerchantIdAndCategoryIdOrderByVersionDesc(
+            merchantId, categoryId)
+            .map(entry -> {
+                receipt(entry, merchantId, categoryId);
+                return entry.getVersion();
+            }).orElse(0L);
+        if (version >= 1_000_000_000_000L) throw new ReviewConflictException();
+        return new ReviewReadiness(merchantId, storeId, categoryId,
+            Long.toString(version), STATUS);
+    }
+
+    private PosAuthorizationService.AuthorizedStore requireIndependentOwner(
+            String verifiedActor, UUID merchantId, UUID storeId, UUID categoryId) {
+        var actor = authorization.requireStorePermission(
+            verifiedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
+        if (actor.role() != MerchantRole.OWNER) {
+            throw new AccessDeniedException("Category review requires OWNER");
+        }
+        var proposal = category(merchantId, categoryId);
+        if (actor.userId().equals(proposal.getProposedBy())) {
+            throw new AccessDeniedException("Independent category review required");
+        }
+        return actor;
     }
 
     /** History is internal-only. A MANAGER can read, but cannot record a review. */
@@ -179,6 +198,8 @@ public class InternalCategoryOwnerReviewService {
         UUID categoryId, String version, Decision decision,
         String status, Instant recordedAt) {}
     public record Submission(ReviewReceipt review, boolean replayed) {}
+    public record ReviewReadiness(UUID merchantId, UUID storeId, UUID categoryId,
+            String expectedVersion, String status) {}
     public record ReviewPage(UUID merchantId, UUID storeId, UUID categoryId,
         InternalCategoryProposal.Status categoryStatus, int page, int limit,
         boolean hasNext, List<ReviewReceipt> reviews) {}

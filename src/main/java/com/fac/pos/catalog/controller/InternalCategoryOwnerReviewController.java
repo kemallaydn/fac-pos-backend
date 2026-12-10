@@ -94,6 +94,28 @@ public class InternalCategoryOwnerReviewController {
         }
     }
 
+    /** Read-only authorization/version check, not permission to publish or reserve. */
+    @GetMapping("/readiness")
+    public ResponseEntity<InternalCategoryOwnerReviewService.ReviewReadiness> readiness(
+            Authentication authentication,
+            @PathVariable("categoryId") UUID categoryId,
+            @RequestParam("merchantId") UUID merchantId,
+            @RequestParam("storeId") UUID storeId) {
+        String actor = identity.requireIdentityId(authentication);
+        try {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
+                reviews.readiness(actor, merchantId, storeId, categoryId));
+        } catch (NoSuchElementException unavailable) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                "Category proposal unavailable");
+        } catch (IllegalArgumentException badInput) {
+            throw invalid();
+        } catch (InternalCategoryOwnerReviewService.ReviewConflictException conflict) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Category review version unavailable");
+        }
+    }
+
     /** Exact original OWNER evidence lookup; never creates or retries a review. */
     @GetMapping("/{requestId}")
     public ResponseEntity<InternalCategoryOwnerReviewService.ReviewReceipt> ownReceipt(

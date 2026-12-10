@@ -166,4 +166,46 @@ class InternalCategoryOwnerReviewControllerTest {
         assertFalse(missing.getReason().contains("private"));
     }
 
+    @Test
+    void readinessReturnsScopedVersionAndNoStore() {
+        when(identity.requireIdentityId(authentication)).thenReturn("owner");
+        when(service.readiness("owner", merchant, store, category)).thenReturn(
+            new InternalCategoryOwnerReviewService.ReviewReadiness(
+                merchant, store, category, "0", "REVIEW_ONLY_UNVERIFIED"));
+        var response = controller.readiness(authentication, category, merchant, store);
+        assertEquals(200, response.getStatusCode().value());
+        assertEquals("no-store", response.getHeaders().getCacheControl());
+        assertEquals(category, response.getBody().categoryId());
+        assertEquals("0", response.getBody().expectedVersion());
+        assertEquals("REVIEW_ONLY_UNVERIFIED", response.getBody().status());
+        verify(service).readiness("owner", merchant, store, category);
+        verifyNoMoreInteractions(service);
+    }
+
+    @Test
+    void readinessDenialsAreNotConvertedToSuccessOrLeaked() {
+        when(identity.requireIdentityId(authentication))
+            .thenThrow(new AuthenticationCredentialsNotFoundException("anonymous"));
+        assertThrows(AuthenticationCredentialsNotFoundException.class, () ->
+            controller.readiness(authentication, category, merchant, store));
+        verifyNoInteractions(service);
+        reset(identity);
+        when(identity.requireIdentityId(authentication)).thenReturn("owner");
+        when(service.readiness("owner", merchant, store, category))
+            .thenThrow(new AccessDeniedException("denied"));
+        assertThrows(AccessDeniedException.class, () ->
+            controller.readiness(authentication, category, merchant, store));
+        doThrow(new NoSuchElementException("private evidence"))
+            .when(service).readiness("owner", merchant, store, category);
+        var missing = assertThrows(ResponseStatusException.class, () ->
+            controller.readiness(authentication, category, merchant, store));
+        assertEquals(404, missing.getStatusCode().value());
+        assertFalse(missing.getReason().contains("private"));
+        doThrow(new InternalCategoryOwnerReviewService.ReviewConflictException())
+            .when(service).readiness("owner", merchant, store, category);
+        assertEquals(409, assertThrows(ResponseStatusException.class, () ->
+            controller.readiness(authentication, category, merchant, store))
+            .getStatusCode().value());
+    }
+
 }

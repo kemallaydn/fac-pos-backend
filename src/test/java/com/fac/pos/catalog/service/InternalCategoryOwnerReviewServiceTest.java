@@ -243,4 +243,74 @@ class InternalCategoryOwnerReviewServiceTest {
         verifyNoInteractions(audit);
     }
 
+    @Test
+    void readinessReturnsZeroThenLatestMerchantCategoryVersionWithoutWrites() {
+        ready(MerchantRole.OWNER, reviewer);
+        var initial = service.readiness("signed-owner", merchant, store, categoryId);
+        assertEquals(merchant, initial.merchantId());
+        assertEquals(store, initial.storeId());
+        assertEquals(categoryId, initial.categoryId());
+        assertEquals("0", initial.expectedVersion());
+        assertEquals("REVIEW_ONLY_UNVERIFIED", initial.status());
+        when(events.findTopByMerchantIdAndCategoryIdOrderByVersionDesc(merchant, categoryId))
+            .thenReturn(Optional.of(new InternalCategoryReviewEvent(
+                request, merchant, UUID.randomUUID(), categoryId, reviewer,
+                999_999_999_999L, Decision.NEEDS_REVISION, now)));
+        assertEquals("999999999999",
+            service.readiness("signed-owner", merchant, store, categoryId).expectedVersion());
+        verify(events, times(2)).findTopByMerchantIdAndCategoryIdOrderByVersionDesc(merchant, categoryId);
+        verifyNoMoreInteractions(events);
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void readinessDeniesManagerAndOwnProposalBeforeReadingVersion() {
+        ready(MerchantRole.MANAGER, reviewer);
+        assertThrows(AccessDeniedException.class, () ->
+            service.readiness("signed-owner", merchant, store, categoryId));
+        verifyNoInteractions(categories, events, audit);
+        ready(MerchantRole.OWNER, maker);
+        assertThrows(AccessDeniedException.class, () ->
+            service.readiness("signed-owner", merchant, store, categoryId));
+        verifyNoInteractions(events, audit);
+    }
+
+    @Test
+    void readinessRejectsInvalidScopeDeniedStoreAndMissingProposal() {
+        assertThrows(IllegalArgumentException.class, () ->
+            service.readiness("signed-owner", merchant, store, null));
+        verifyNoInteractions(auth, categories, events, audit);
+        when(auth.requireStorePermission("signed-owner", merchant, store, PosPermission.MANAGE_CATALOG))
+            .thenThrow(new AccessDeniedException("denied"));
+        assertThrows(AccessDeniedException.class, () ->
+            service.readiness("signed-owner", merchant, store, categoryId));
+        verifyNoInteractions(categories, events, audit);
+        reset(auth);
+        ready(MerchantRole.OWNER, reviewer);
+        when(categories.findByIdAndMerchantIdAndStatus(
+            categoryId, merchant, InternalCategoryProposal.Status.PROPOSED_UNVERIFIED))
+            .thenReturn(Optional.empty());
+        assertThrows(NoSuchElementException.class, () ->
+            service.readiness("signed-owner", merchant, store, categoryId));
+        verifyNoInteractions(events, audit);
+    }
+
+    @Test
+    void readinessRejectsExhaustedVersionAndForeignEvidence() {
+        ready(MerchantRole.OWNER, reviewer);
+        when(events.findTopByMerchantIdAndCategoryIdOrderByVersionDesc(merchant, categoryId))
+            .thenReturn(Optional.of(event(request, merchant, reviewer,
+                1_000_000_000_000L, Decision.NEEDS_REVISION)));
+        assertThrows(InternalCategoryOwnerReviewService.ReviewConflictException.class, () ->
+            service.readiness("signed-owner", merchant, store, categoryId));
+        when(events.findTopByMerchantIdAndCategoryIdOrderByVersionDesc(merchant, categoryId))
+            .thenReturn(Optional.of(event(request, UUID.randomUUID(), reviewer,
+                1L, Decision.NEEDS_REVISION)));
+        assertThrows(IllegalStateException.class, () ->
+            service.readiness("signed-owner", merchant, store, categoryId));
+        verify(events, times(2)).findTopByMerchantIdAndCategoryIdOrderByVersionDesc(merchant, categoryId);
+        verifyNoMoreInteractions(events);
+        verifyNoInteractions(audit);
+    }
+
 }

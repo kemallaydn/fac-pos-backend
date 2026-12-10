@@ -705,6 +705,45 @@ paths:
         '403': { description: Denied role/store or maker-checker. }
         '404': { description: Proposal unavailable or feature OFF. }
         '409': { description: Idempotency or version CAS conflict. }
+  /api/v1/internal-category-proposals/{categoryId}/reviews/readiness:
+    get:
+      tags: [Catalog]
+      operationId: inspectIndependentCategoryReviewReadinessV1
+      summary: Verify independent OWNER and current review version before creating a durable intent
+      description: |
+        Requires both default-OFF category proposal and review flags, verified
+        OWNER with MANAGE_CATALOG on the exact merchant/store, distinct from the
+        proposal author. No proposer or reviewer identity is returned.
+        A successful read is neither a reservation nor a promise of POST
+        success: POST repeats authorization and version CAS. No approval,
+        publication or financial authority. Cache-Control no-store.
+      x-fac-feature-flag: fac.pos.catalog.internal-category-review-enabled
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: categoryId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: merchantId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Exact current scope and review version, no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [merchantId, storeId, categoryId, expectedVersion, status]
+                properties:
+                  merchantId: { type: string, format: uuid }
+                  storeId: { type: string, format: uuid }
+                  categoryId: { type: string, format: uuid }
+                  expectedVersion: { type: string, pattern: '^(0|[1-9][0-9]{0,11})$' }
+                  status: { type: string, enum: [REVIEW_ONLY_UNVERIFIED] }
+        '400': { description: Invalid identifiers. }
+        '401': { description: Missing verified principal. }
+        '403': { description: Denied role/store or independent reviewer requirement. }
+        '404': { description: Proposal unavailable or feature OFF. }
+        '409': { description: No further review version available. }
   /api/v1/internal-category-proposals/{categoryId}/reviews/{requestId}:
     get:
       tags: [Catalog]

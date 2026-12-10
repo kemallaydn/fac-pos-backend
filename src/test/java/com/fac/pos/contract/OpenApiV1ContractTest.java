@@ -97,6 +97,7 @@ class OpenApiV1ContractTest {
             "/api/v1/internal-category-proposals/{categoryId}/products",
             "/api/v1/internal-category-proposals/{categoryId}/reviews",
             "/api/v1/internal-category-proposals/{categoryId}/reviews/{requestId}",
+            "/api/v1/internal-category-proposals/{categoryId}/reviews/readiness",
             "/api/v1/internal-stock-count-proposals",
             "/api/v1/internal-stock-count-proposals/{id}",
             "/api/v1/internal-stock-count-proposals/compare",
@@ -334,6 +335,23 @@ class OpenApiV1ContractTest {
             .get("content"));
         assertEquals("#/components/schemas/InternalCategoryReviewEvidence",
             map(map(exactReviewContent.get("application/json")).get("schema")).get("$ref"));
+        var categoryPreflightPath = map(paths.get(categoryReviewPath + "/readiness"));
+        assertEquals(Set.of("get"), categoryPreflightPath.keySet());
+        var categoryReadinessGet = map(categoryPreflightPath.get("get"));
+        assertEquals("fac.pos.catalog.internal-category-review-enabled",
+            categoryReadinessGet.get("x-fac-feature-flag"));
+        assertEquals(3, ((java.util.List<?>) categoryReadinessGet.get("parameters")).size());
+        assertEquals(Set.of("200", "400", "401", "403", "404", "409"),
+            map(categoryReadinessGet.get("responses")).keySet());
+        var categoryPreflightContent = map(map(map(categoryReadinessGet.get("responses")).get("200"))
+            .get("content"));
+        var categoryPreflightSchema = map(map(categoryPreflightContent.get("application/json")).get("schema"));
+        assertEquals(Boolean.FALSE, categoryPreflightSchema.get("additionalProperties"));
+        var categoryPreflightProperties = map(categoryPreflightSchema.get("properties"));
+        assertEquals(Set.of("merchantId", "storeId", "categoryId", "expectedVersion", "status"),
+            categoryPreflightProperties.keySet());
+        assertEquals(java.util.List.of("REVIEW_ONLY_UNVERIFIED"),
+            map(categoryPreflightProperties.get("status")).get("enum"));
         var reviewSchemas = map(map(contract().get("components")).get("schemas"));
         var reviewEvidence = map(reviewSchemas.get("InternalCategoryReviewEvidence"));
         assertEquals(Set.of("requestId", "merchantId", "storeId", "categoryId",
@@ -539,6 +557,11 @@ class OpenApiV1ContractTest {
         GetMapping categoryReviewReceiptGet = InternalCategoryOwnerReviewController.class
             .getMethod("ownReceipt", Authentication.class, UUID.class, UUID.class,
                 UUID.class, UUID.class).getAnnotation(GetMapping.class);
+        GetMapping categoryReviewReadinessGet = InternalCategoryOwnerReviewController.class
+            .getMethod("readiness", Authentication.class, UUID.class, UUID.class, UUID.class)
+            .getAnnotation(GetMapping.class);
+        assertNotNull(categoryReviewReadinessGet);
+        assertEquals("/readiness", categoryReviewReadinessGet.value()[0]);
         assertNotNull(categoryReviewReceiptGet);
         assertEquals("/{requestId}", categoryReviewReceiptGet.value()[0]);
         assertEquals("/api/v1/internal-category-proposals/{categoryId}/reviews",
@@ -792,6 +815,7 @@ class OpenApiV1ContractTest {
             categoryProposalRoot.value()[0] + categoryProposalProducts.value()[0],
             categoryReviewRoot.value()[0],
             categoryReviewRoot.value()[0] + categoryReviewReceiptGet.value()[0],
+            categoryReviewRoot.value()[0] + categoryReviewReadinessGet.value()[0],
             stockRoot.value()[0],
             stockRoot.value()[0] + stockDetail.value()[0],
             stockRoot.value()[0] + stockComparisonGet.value()[0],
