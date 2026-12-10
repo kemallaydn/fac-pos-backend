@@ -272,6 +272,54 @@ class SplitTenderJournalIntegrationTest {
     }
 
     @Test
+    void historicalPrematureCashChangeBlocksFurtherTenderCommandsAndFundingSeal() {
+        UUID sale=bindQuote(),cash=UUID.randomUUID(),card=UUID.randomUUID();
+        var j=journal(NOW);
+        j.append(quote,sale,cashStart(0,cash,10000));
+        var confirmed=outcome(1,cash,SplitTenderJournal.Kind.CONFIRMED,10000L,UUID.randomUUID());
+        j.append(quote,sale,confirmed);
+        // Synthetic historic row: V61 checks event identity and arithmetic,
+        // while the application must enforce no change before full funding.
+        jdbc.update("""
+            INSERT INTO pos_sale_cash_confirmation_details
+                (merchant_id,store_id,terminal_id,actor_user_id,sale_key_id,quote_id,attempt_id,
+                 confirmation_version,confirmation_event_id,received_minor,applied_minor,change_minor)
+            VALUES (?,?,?,?,?,?,?,2,?,12000,10000,2000)
+            """,scope.merchantId(),scope.storeId(),scope.terminalId(),scope.actorId(),sale,
+            quote.quoteId(),cash,confirmed.eventId());
+        assertEquals(14000L,j.read(quote,sale).funding().remainingMinor());
+        assertThrows(IllegalStateException.class,()->j.append(quote,sale,start(2,card,14000)));
+        assertThrows(IllegalStateException.class,()->j.appendCashConfirmation(quote,sale,confirmed,
+            new SplitTenderJournal.CashDetail(12000,2000)));
+        assertEquals(2,j.read(quote,sale).version());
+
+        // Model an already-existing fully funded historical tender sequence,
+        // not a new authorized payment. Both synthetic rows bypass the Java
+        // admission path solely to exercise the independent seal guard.
+        jdbc.update("""
+            INSERT INTO pos_sale_tender_events
+                (merchant_id,store_id,terminal_id,actor_user_id,sale_key_id,quote_id,
+                 event_version,event_id,attempt_id,kind,method,amount_minor,evidence_id,recorded_at)
+            VALUES (?,?,?,?,?,?,3,?,?,'START','CARD',14000,NULL,?)
+            """,scope.merchantId(),scope.storeId(),scope.terminalId(),scope.actorId(),sale,
+            quote.quoteId(),UUID.randomUUID(),card,Timestamp.from(NOW));
+        jdbc.update("""
+            INSERT INTO pos_sale_tender_events
+                (merchant_id,store_id,terminal_id,actor_user_id,sale_key_id,quote_id,
+                 event_version,event_id,attempt_id,kind,method,amount_minor,evidence_id,recorded_at)
+            VALUES (?,?,?,?,?,?,4,?,?,'CONFIRMED',NULL,14000,?,?)
+            """,scope.merchantId(),scope.storeId(),scope.terminalId(),scope.actorId(),sale,
+            quote.quoteId(),UUID.randomUUID(),card,UUID.randomUUID(),Timestamp.from(NOW));
+        assertTrue(j.read(quote,sale).funding().fullyFunded());
+        assertThrows(IllegalStateException.class,()->j.seal(quote,sale,4));
+        assertEquals(4,j.read(quote,sale).version());
+        assertEquals(0,jdbc.queryForObject(
+            "SELECT count(*) FROM pos_sale_funding_seals WHERE sale_key_id=?",Integer.class,sale));
+        assertEquals(1,jdbc.queryForObject(
+            "SELECT count(*) FROM pos_sale_cash_confirmation_details WHERE sale_key_id=?",Integer.class,sale));
+    }
+
+    @Test
     void replayUnknownRecoveryAndFunding() {
         UUID sale=bindQuote(), attempt=UUID.randomUUID();
         var j=journal(NOW);

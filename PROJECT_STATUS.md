@@ -23,6 +23,10 @@
 - #271 full Java25/PG16 CI #48552741244 SUCCESS, squash main `b19e13d4a1fba5ea4a393959bdb519fae2f6c04c`. Mobile main `a36da50e19efaedbacf4b676f2bb96c99de3dec1` both main CI SUCCESS.
 - Existing bounded repeatable-read day snapshot now projects V61 recorded cash received/applied/change, missing historical detail count/applied, currency and completed/pending/reconciliation buckets. Unmatched or inconsistent details fail closed. Two PostgreSQL regressions authored; exact-head CI pending. V1/V2 HTTP response unchanged. Not cash drawer balance, payment-day report, net refund or fiscal X/Z close. No runtime writes/activation; #133 remains open.
 
+## 2026-12-10 | LEG-046 historical cash detail transition guard
+
+- Before any tender command or funding seal (including exact replay), validate persisted supplemental cash rows against exact scoped confirmation history and remaining payable amount at that event. Bound evidence to 20+1 rows under existing reservation lock; reject orphan/mismatched or premature-change evidence. Historical absent detail remains compatible; plain journal reads keep the base projection and do not aggregate optional receipt totals. Real PostgreSQL synthetic regression authored: malformed partial change blocks subsequent command/replay and seal even with fully funded tender history; no new events/seal or history rewrite. Local tests NOT RUN; full exact-head Java25/PG16 CI required. No migration, API, permission or production change.
+
 ## 2026-12-10 | LEG-046 | durable cash confirmation detail (SOURCE ONLY)
 
 - Backend #270 main `43bc3812dcafbd66883e06125f29cbe39dc3596a` CI #48550935573 SUCCESS. Mobile #372 merged `a36da50e19efaedbacf4b676f2bb96c99de3dec1` after both checks SUCCESS.
