@@ -1075,3 +1075,7 @@ merge checkpoint.
 ## 2026-12-10 | LEG-138 #143 closed audit action vocabulary
 
 - Inspected all 21 discovered `PosAuditService.record` production callers. Replaced syntax-only audit action admission with exact set of 34 existing producer codes, preserving event schema, historical data, approval tracking reference rules and OWNER history projection. Two regression tests authored. No DB migration, direct SQL guard, provider/financial activation or general PII compliance claim. Local tests NOT RUN; CI pending. #143 remains open.
+
+## 2026-12-10 | LEG-018 #101 | barcode alias contract limit
+
+- Backend alias append now checks merchant/product count against the existing mobile 200-barcode decoder bound. The 200th barcode remains valid; further appends return 409 without version/audit mutation. Shared list/search mapping rejects oversized historical identities instead of truncating. OpenAPI bound updated; four regression tests authored. No DB migration, provider change, product activation or financial authority. Local tests NOT RUN; full exact-head CI required. #101/#178 remain open.
