@@ -10,7 +10,44 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class PosAuditService {
-    private static final Pattern ACTION_CODE = Pattern.compile("[A-Z][A-Z0-9_]{0,47}");
+    // Closed vocabulary: each code is a reviewed fixed producer literal.
+    // Adding a business action requires a source change, not user/provider text.
+    private static final Set<String> ACTION_CODES = Set.of(
+        "OWNER_BOOTSTRAPPED",
+        "OPERATOR_PROVISIONED",
+        "MEMBERSHIP_GRANTED",
+        "MEMBERSHIP_ROLE_CHANGED",
+        "MEMBERSHIP_DEACTIVATED",
+        "STORE_ASSIGNED",
+        "TERMINAL_REGISTERED",
+        "TERMINAL_SUSPENDED",
+        "TERMINAL_REVOKED",
+        "TERMINAL_ACTIVATED",
+        "DEVICE_KEY_ADMITTED",
+        "DEVICE_KEY_REVOKED",
+        "DEVICE_PROOF_ISSUED",
+        "DEVICE_PROOF_VERIFIED",
+        "INTERNAL_PRICE_DRAFT_CREATED",
+        "INTERNAL_PRICE_DRAFT_REVISED",
+        "INTERNAL_CATALOG_PRODUCT_CREATED",
+        "INTERNAL_CATALOG_PRODUCT_UPDATED",
+        "INTERNAL_CATALOG_BARCODE_ADDED",
+        "INTERNAL_CATALOG_PRODUCT_DISABLED",
+        "PROVIDER_REFERENCE_REWRAPPED_V2",
+        "SALE_RECONCILIATION_OPENED",
+        "INTERNAL_PRICE_EVIDENCE_ENCRYPTED",
+        "INTERNAL_UNIT_DEFINITION_PROPOSED",
+        "INTERNAL_PRICE_REVIEW_PROPOSED",
+        "INTERNAL_PRICE_EVIDENCE_SUBMITTED",
+        "INTERNAL_CATEGORY_REVIEW_RECORDED",
+        "INTERNAL_CATEGORY_PROPOSED",
+        "INTERNAL_PRODUCT_CATEGORY_PROPOSED",
+        "PROVIDER_REFERENCE_ATTESTED",
+        "PROVIDER_REFERENCE_VAULTED",
+        "INTERNAL_PRICE_INTEGRITY_CHECKED",
+        "INTERNAL_UNIT_CONVERSION_PROPOSED",
+        "INTERNAL_STOCK_COUNT_PROPOSED"
+    );
     private static final Pattern APPROVAL_TICKET =
         Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}");
     private static final Set<String> ACTIONS_WITH_APPROVAL_TICKET =
@@ -28,7 +65,7 @@ public class PosAuditService {
             String action, UUID subjectId, String approvalReference) {
         // Audit actions are internal programmatic codes, not raw HTTP/provider text.
         // Reject unsafe data before it is saved; never echo rejected input in an error.
-        if (action == null || !ACTION_CODE.matcher(action).matches()) {
+        if (action == null || !ACTION_CODES.contains(action)) {
             throw new IllegalArgumentException("Invalid audit action code");
         }
         if (approvalReference != null && !validApprovalTicket(action, approvalReference)) {
