@@ -2,6 +2,10 @@
 
 - #275 post-merge full CI SUCCESS. Bound internal catalog list/search alias query to actual returned products × 200 + 1 overflow witness, preserving fail-closed aggregate and per-product guards. Two new regressions (service multi-product and PG repository limit), updated existing stubs. No API/schema/feature flag changes; exact-head CI pending; local/device tests NOT RUN. See docs/LEG_018_BOUNDED_ALIAS_PAGE_READ.md.
 
+## 2026-12-10 | POS-ARCH-003 B1.28 insert-only category review evidence
+
+- Assigned request UUID must not make a newly constructed immutable review event enter JPA merge admission. Use Persistable new-entity lifecycle so a fresh event must INSERT; an existing ID/version collision remains a database conflict, never another created receipt/audit. Exact service replay and default-OFF review-only semantics unchanged. Three real PostgreSQL integration regressions authored: repository duplicate ID, concurrent distinct OWNER requests at same version, concurrent identical request and explicit replay; assert one event, one audit and unchanged PROPOSED_UNVERIFIED category. Local tests NOT RUN; full exact-head Java25/PG16 CI required. No migration, financial or production changes.
+
 ## 2026-12-10 | LEG-102 #133 | gated cash funding report API
 
 - #272 full exact-head CI #48556014758 SUCCESS; merged as `9dbc5301cb42c667f3e0106f5be39858db5467c5`. New read-only same-snapshot sales/refunds/cash report uses existing authorization and default-OFF gate; OpenAPI and three service tests authored. CI pending; no live deployment, UI integration or official fiscal/drawer statement.
