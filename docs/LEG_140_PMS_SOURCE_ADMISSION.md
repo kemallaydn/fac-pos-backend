@@ -32,7 +32,7 @@ Other existing safety controls remain intact:
 - `PmsCatalogLookupService` still checks server-owned identity, active merchant/store/terminal and requested barcode before any provider call, and verifies result barcode identity.
 - No new endpoint, shared library, database migration, Spring auth rule, DTO, secret, payment/refund/cancellation event, terminal activation, OAuth token, provider SDK or pricing gate.
 
-This in-JVM cap is NOT cluster-wide, tenant-fair, or a DDoS ingress/WAF policy. A downstream in-flight HTTP call is not forcibly canceled by the gate; existing JDK request timeout applies to its configured request, and streaming response-body abort semantics require separate verified transport/staging work. A source-side `UNKNOWN` is not a 404 or a payment decline, and there is no financial POST retry. Global ServiceBus money operations remain **unimplemented/disabled**.
+This in-JVM cap is NOT cluster-wide, tenant-fair, or a DDoS ingress/WAF policy. The admission gate itself does not forcibly cancel an in-flight HTTP call. The complete-body deadline follow-up below adds a bounded transport cancellation request; real provider staging remains unverified. A source-side `UNKNOWN` is not a 404 or a payment decline, and there is no financial POST retry. Global ServiceBus money operations remain **unimplemented/disabled**.
 
 ## Deterministic test evidence and incomplete acceptance
 
@@ -41,3 +41,7 @@ This in-JVM cap is NOT cluster-wide, tenant-fair, or a DDoS ingress/WAF policy. 
 - Existing PMS parser, configuration, scope/security, complete backend Java25 Maven and PostgreSQL16 Testcontainers suites must still pass on exact PR-head GitHub Actions.
 - **NOT RUN from connected source API before CI:** local Java test command, real provider staging call, concurrency load benchmark on multiple JVMs, TLS/captive-portal/network outage, streaming body abort test, approved WAF/ingress rate controls, physical device, independent security review, PSP/TMS/fiscal or production deployment. Gate is not approval to enable the disabled PMS connector.
 - Keep [LEG-140 #144](https://github.com/kemallaydn/fac-pos-backend/issues/144) OPEN until distinct source contracts, distributed/ingress budgets, cancellation/slow-body coverage, staging and security approval are recorded; matrix P only.
+
+## LEG-140 | Complete-body deadline (2026-12-10)
+
+The read-only `getItem` transport now uses Java 25's bounded body subscriber with a 256 KiB limit, and waits on the complete async HTTP response with the existing five-second budget. Timeout or caller interruption requests best-effort cancellation of the exchange; downstream stream/socket release timing is not guaranteed by the JDK. No partial response is parsed; non-200 remains UNKNOWN (its body is also bounded). The two-second connect timeout, HTTPS origin validation, no redirects, no application retry, rate gate and default-OFF policy are unchanged. Synthetic loopback tests cover complete JSON and non-200, oversized chunked body and stalled partial body; no real provider credentials or calls. Local Java tests NOT RUN, exact-head CI pending. Staging, cluster-wide limits and independent security acceptance remain OPEN (#144).
