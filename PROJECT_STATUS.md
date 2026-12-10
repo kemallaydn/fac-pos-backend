@@ -1,3 +1,8 @@
+## 2026-12-10 | LEG-046 | durable cash confirmation detail (SOURCE ONLY)
+
+- Backend #270 main `43bc3812dcafbd66883e06125f29cbe39dc3596a` CI #48550935573 SUCCESS. Mobile #372 merged `a36da50e19efaedbacf4b676f2bb96c99de3dec1` after both checks SUCCESS.
+- V61 and dormant SplitTenderJournal.appendCashConfirmation record received/applied/change atomically against exact cash confirmation, with exact replay, no late generic replay retrofit and no overpayment of debt. Existing generic histories preserved. Three PG16 regressions and production restricted-role migration test authored. No runtime API, approved cash policy, payout or production deployment. Local tests NOT RUN; exact-head CI pending.
+
 ## 2026-12-10 | LEG-035 #105 basket VAT observation
 
 - #269 main CI #48545649095 SUCCESS. Frozen Logging.js:143–154 sums included VAT before rounding. Added exact rational basket VAT helper with explicit rounding, separate from existing per-line quote. Three regression tests authored; exact-head CI pending. No fiscal approval, fractional quantities, discount allocation or runtime wiring.
