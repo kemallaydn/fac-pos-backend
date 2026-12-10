@@ -82,6 +82,15 @@ final class DaySalesSnapshotReader {
     }
 
     Report read(DaySalesSummary.Scope scope,DaySalesSummary.Window window) {
+        return read(scope,window,false);
+    }
+
+    /** Optional V3 projection: same transaction, never needed by V1/V2. */
+    Report readWithCash(DaySalesSummary.Scope scope,DaySalesSummary.Window window) {
+        return read(scope,window,true);
+    }
+
+    private Report read(DaySalesSummary.Scope scope,DaySalesSummary.Window window,boolean withCash) {
         Objects.requireNonNull(scope);
         Objects.requireNonNull(window);
         return Objects.requireNonNull(tx.execute(status->{
@@ -135,7 +144,7 @@ final class DaySalesSnapshotReader {
                 var state=row.sealed()?lifecycle.read(new SaleLifecycleJournal.Scope(
                     scope.merchantId(),scope.storeId(),row.terminal(),row.sale())).state():SaleLifecycle.initial();
                 var sale=new DaySalesSummary.Sale(row.sale(),row.reserved(),quote,funding,state,row.openCase());
-                includeCashFunding(sale,cashFunding);
+                if(withCash) includeCashFunding(sale,cashFunding);
                 var refund=row.hasRefunds()?refunds.read(quote,row.sale()):null;
                 if(refund!=null && refund.version()==0)throw new IllegalStateException("Missing refund history");
                 sales.add(new DayRefundSummary.Entry(sale,refund==null?null:refund.ledger(),

@@ -181,7 +181,37 @@ class SplitTenderJournalIntegrationTest {
         var scopeForReport=new com.fac.pos.reporting.model.DaySalesSummary.Scope(scope.merchantId(),store);
         var day=new com.fac.pos.reporting.model.DaySalesSummary.Window(
             java.time.LocalDate.of(2026,11,24),java.time.ZoneId.of("Europe/Istanbul"));
-        return new DaySalesSnapshotReader(named,manager,Clock.fixed(NOW,ZoneOffset.UTC)).read(scopeForReport,day);
+        return new DaySalesSnapshotReader(named,manager,Clock.fixed(NOW,ZoneOffset.UTC)).readWithCash(scopeForReport,day);
+    }
+
+    @Test
+    void optionalCashSubtotalOverflowDoesNotInvalidateLegacySaleAndRefundReport() {
+        UUID sale=bindQuote(),first=UUID.randomUUID(),second=UUID.randomUUID();
+        var j=journal(NOW);
+        j.append(quote,sale,cashStart(0,first,10000));
+        j.appendCashConfirmation(quote,sale,
+            outcome(1,first,SplitTenderJournal.Kind.CONFIRMED,10000L,UUID.randomUUID()),
+            new SplitTenderJournal.CashDetail(10000,0));
+        j.append(quote,sale,cashStart(2,second,14000));
+        j.appendCashConfirmation(quote,sale,
+            outcome(3,second,SplitTenderJournal.Kind.CONFIRMED,14000L,UUID.randomUUID()),
+            new SplitTenderJournal.CashDetail(Long.MAX_VALUE,Long.MAX_VALUE-14000));
+        // Each synthetic receipt is individually valid; their received sum
+        // exceeds int64. The sale's confirmed applied amount still fits.
+        assertEquals(24000L,j.read(quote,sale).funding().confirmedMinor());
+        assertEquals(2,jdbc.queryForObject(
+            "SELECT count(*) FROM pos_sale_cash_confirmation_details WHERE sale_key_id=?",Integer.class,sale));
+        var reportScope=new com.fac.pos.reporting.model.DaySalesSummary.Scope(scope.merchantId(),scope.storeId());
+        var day=new com.fac.pos.reporting.model.DaySalesSummary.Window(
+            java.time.LocalDate.of(2026,11,24),java.time.ZoneId.of("Europe/Istanbul"));
+        var reader=new DaySalesSnapshotReader(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        assertThrows(ArithmeticException.class,()->reader.readWithCash(reportScope,day));
+        var legacy=reader.read(reportScope,day);
+        assertEquals(24000L,legacy.summary().byCurrency().get(quote.policy().currency()).pendingConfirmedMinor());
+        assertEquals(legacy.summary(),legacy.refunds().original());
+        assertTrue(legacy.cashFunding().isEmpty());
+        assertEquals(2,jdbc.queryForObject(
+            "SELECT count(*) FROM pos_sale_cash_confirmation_details WHERE sale_key_id=?",Integer.class,sale));
     }
 
     @Test
