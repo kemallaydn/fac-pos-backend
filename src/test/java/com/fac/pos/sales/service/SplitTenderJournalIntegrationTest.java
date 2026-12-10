@@ -177,6 +177,70 @@ class SplitTenderJournalIntegrationTest {
             new SplitTenderJournal.CashDetail(25000,1000)));
     }
 
+    private DaySalesSnapshotReader.Report cashReport(UUID store) {
+        var scopeForReport=new com.fac.pos.reporting.model.DaySalesSummary.Scope(scope.merchantId(),store);
+        var day=new com.fac.pos.reporting.model.DaySalesSummary.Window(
+            java.time.LocalDate.of(2026,11,24),java.time.ZoneId.of("Europe/Istanbul"));
+        return new DaySalesSnapshotReader(named,manager,Clock.fixed(NOW,ZoneOffset.UTC)).read(scopeForReport,day);
+    }
+
+    @Test
+    void cashReportDoesNotInventReceivedOrChangeForHistoricalCash() {
+        UUID sale=bindQuote(), first=UUID.randomUUID(), second=UUID.randomUUID();
+        var j=journal(NOW);
+        j.append(quote,sale,cashStart(0,first,10000));
+        j.append(quote,sale,outcome(1,first,SplitTenderJournal.Kind.CONFIRMED,10000L,UUID.randomUUID()));
+        j.append(quote,sale,cashStart(2,second,14000));
+        j.appendCashConfirmation(quote,sale,outcome(3,second,SplitTenderJournal.Kind.CONFIRMED,14000L,UUID.randomUUID()),
+            new SplitTenderJournal.CashDetail(20000,6000));
+        var key=new DaySalesSnapshotReader.CashKey(quote.policy().currency(),DaySalesSnapshotReader.CashBucket.PENDING);
+        var report=cashReport(scope.storeId());
+        var total=report.cashFunding().get(key);
+        assertEquals(new DaySalesSnapshotReader.CashTotals(1,1,14000,10000,20000,6000),total);
+        assertFalse(total.detailComplete());
+        assertEquals(24000L,total.confirmedAppliedMinor());
+        assertEquals(24000L,report.summary().byCurrency().get(quote.policy().currency()).pendingConfirmedMinor());
+        assertTrue(cashReport(UUID.randomUUID()).cashFunding().isEmpty());
+        assertThrows(UnsupportedOperationException.class,()->report.cashFunding().clear());
+
+        // The same cohort changes classification only after the existing lifecycle completes.
+        j.seal(quote,sale,4);
+        var ls=new SaleLifecycleJournal.Scope(scope.merchantId(),scope.storeId(),scope.terminalId(),sale);
+        var lifecycle=new SaleLifecycleJournal(named,manager,Clock.fixed(NOW,ZoneOffset.UTC));
+        new TmsRecordingIntent(named,manager,Clock.fixed(NOW,ZoneOffset.UTC)).prepare(quote,sale,UUID.randomUUID());
+        lifecycle.append(ls,new SaleLifecycleJournal.Command(UUID.randomUUID(),1,scope.actorId(),
+            com.fac.pos.sales.model.SaleLifecycle.Event.VERIFIED_RECORDED,UUID.randomUUID()));
+        new FiscalReceiptIntent(named,manager,Clock.fixed(NOW,ZoneOffset.UTC)).prepare(quote,sale,UUID.randomUUID(),2);
+        lifecycle.append(ls,new SaleLifecycleJournal.Command(UUID.randomUUID(),3,scope.actorId(),
+            com.fac.pos.sales.model.SaleLifecycle.Event.VERIFIED_RECEIPT_ISSUED,UUID.randomUUID()));
+        new SaleSyncIntent(named,manager,Clock.fixed(NOW,ZoneOffset.UTC)).prepare(quote,sale,UUID.randomUUID(),4);
+        lifecycle.append(ls,new SaleLifecycleJournal.Command(UUID.randomUUID(),5,scope.actorId(),
+            com.fac.pos.sales.model.SaleLifecycle.Event.VERIFIED_SYNCED,UUID.randomUUID()));
+        var complete=cashReport(scope.storeId());
+        assertFalse(complete.cashFunding().containsKey(key));
+        assertEquals(total,complete.cashFunding().get(new DaySalesSnapshotReader.CashKey(
+            quote.policy().currency(),DaySalesSnapshotReader.CashBucket.COMPLETED)));
+        assertEquals(24000L,complete.summary().byCurrency().get(quote.policy().currency()).completedCashMinor());
+    }
+
+    @Test
+    void cashReportKeepsConfirmedCashInReconciliationWhenCardIsUnknown() {
+        UUID sale=bindQuote(), cash=UUID.randomUUID(), card=UUID.randomUUID();
+        var j=journal(NOW);
+        j.append(quote,sale,cashStart(0,cash,10000));
+        j.appendCashConfirmation(quote,sale,outcome(1,cash,SplitTenderJournal.Kind.CONFIRMED,10000L,UUID.randomUUID()),
+            new SplitTenderJournal.CashDetail(10000,0));
+        j.append(quote,sale,start(2,card,14000));
+        j.append(quote,sale,outcome(3,card,SplitTenderJournal.Kind.UNKNOWN,null,null));
+        var report=cashReport(scope.storeId());
+        var key=new DaySalesSnapshotReader.CashKey(quote.policy().currency(),DaySalesSnapshotReader.CashBucket.RECONCILIATION);
+        var totals=report.cashFunding().get(key);
+        assertEquals(new DaySalesSnapshotReader.CashTotals(1,0,10000,0,10000,0),totals);
+        assertTrue(totals.detailComplete());
+        assertEquals(1,report.cashFunding().size());
+        assertEquals(10000L,report.summary().byCurrency().get(quote.policy().currency()).reconciliationConfirmedMinor());
+    }
+
     @Test
     void replayUnknownRecoveryAndFunding() {
         UUID sale=bindQuote(), attempt=UUID.randomUUID();
