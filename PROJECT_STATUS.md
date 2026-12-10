@@ -1,3 +1,7 @@
+## 2026-12-10 | LEG-102 #133 optional cash projection isolation
+
+- Separate V3 cash-inclusive snapshot reader from legacy V1/V2 sales/refund projection. Optional gross-received/change subtotal overflow cannot invalidate otherwise representable legacy applied/refund totals. V3 retains existing exact arithmetic, cash detail integrity checks, fail-closed semantics and same repeatable-read cohort. One service dispatch regression and one real PostgreSQL synthetic int64 boundary regression authored; local tests NOT RUN; require complete exact-head Java25/PG16 CI. No payment, API shape, schema or financial authority changes. #133 remains OPEN.
+
 ## 2026-12-10 | LEG-018 #101 bounded alias materialization
 
 - #275 post-merge full CI SUCCESS. Bound internal catalog list/search alias query to actual returned products × 200 + 1 overflow witness, preserving fail-closed aggregate and per-product guards. Two new regressions (service multi-product and PG repository limit), updated existing stubs. No API/schema/feature flag changes; exact-head CI pending; local/device tests NOT RUN. See docs/LEG_018_BOUNDED_ALIAS_PAGE_READ.md.
