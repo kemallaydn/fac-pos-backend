@@ -110,7 +110,7 @@ class ProductionMigrationBoundaryIntegrationTest {
         // The separate migrator applies all versions, never app credentials.
         // V56 adds dormant, unverified candidate stock balance/receipt
         // tables. This is schema existence, NOT runtime write authority.
-        assertEquals(58, jdbc.queryForObject("""
+        assertEquals(59, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
             """, Integer.class));
@@ -259,6 +259,33 @@ class ProductionMigrationBoundaryIntegrationTest {
                 WHERE tgrelid = ?::regclass AND tgname=?
                   AND NOT tgisinternal
                 """, Integer.class, parts[0], parts[1]));
+        }
+
+        // V59 is a dormant candidate-only explicit whole-basket release proof.
+        // Production must not register a release bean or grant any DML.
+        assertTrue(context.getBeansOfType(
+            com.fac.pos.inventory.model.InternalStockHoldCandidateBasketRelease.class)
+            .isEmpty());
+        for (String table : java.util.List.of(
+                "pos_internal_stock_hold_candidate_batch_releases",
+                "pos_internal_stock_hold_candidate_batch_release_lines")) {
+            assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM information_schema.tables
+                WHERE table_schema=current_schema() AND table_name=?
+                """, Integer.class, table));
+            for (String privilege : java.util.List.of("INSERT", "UPDATE", "DELETE")) {
+                assertEquals(Boolean.FALSE, jdbc.queryForObject(
+                    "SELECT has_table_privilege(?, ?)",
+                    Boolean.class, table, privilege));
+            }
+        }
+        for (String name : java.util.List.of(
+                "trg_candidate_batch_release_finality",
+                "trg_candidate_batch_release_line_guard")) {
+            assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM pg_trigger
+                WHERE tgname=? AND NOT tgisinternal
+                """, Integer.class, name));
         }
 
         // V48 is category proposal history only; production remains fail-closed.

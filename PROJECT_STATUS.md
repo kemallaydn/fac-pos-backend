@@ -1,3 +1,10 @@
+## 2026-12-10 | LEG-034 B1.38 | explicit atomic candidate basket release (SOURCE-ONLY)
+
+- Verified backend main `b085c3caa411ddf2ce4dfb64e694ebe6be853c2c`; post-merge CI #48368223262 SUCCESS for prior B1.37 only. No open PR at start in backend/mobile.
+- V59 new immutable candidate release header/line proof and unregistered `InternalStockHoldCandidateBasketRelease`: a V58 HELD basket can be explicitly RELEASED only when **all** V57 holds are still untouched; PostgreSQL one-transaction V57 release receipts and scoped V56 balance restoration, with exact idempotent replay, no partial commit on stale/fulfilled hold.
+- PG16 source tests authored for full success, duplicate/restart, prior partial FULFILL rollback and SQL forged completion. Production boundary now requires V59 and proves runtime role has no write rights, no Spring release bean. [B1.38 design](docs/POS_ARCH_003_B138_ATOMIC_BASKET_RELEASE_POSTGRES.md). Exact-head Java25/Postgres16 CI **NOT YET VERIFIED**; local tests/device/provider NOT RUN.
+- No actual inventory authority, automatic release on PSP UNKNOWN, approved currency/unit/price/tax, quote, checkout, production DML or fiscal integration. Official #207 and mobile #327 OPEN. Backend LEG-034 #104 is GitHub CLOSED as of 2026-12-10, not acceptance of real stock.
+
 ## 2026-12-09 | LEG-034 B1.37 | PostgreSQL atomic candidate basket holds (source-only)
 
 - Partial open [LEG-034 #104](https://github.com/kemallaydn/fac-pos-backend/issues/104); do not treat **closed backend epic #178** as production acceptance. Legacy pinned `NetworkProxy.js` `stockBarcode.quantity` cannot establish real inventory. Current source remains `SIMULATION_ONLY_UNVERIFIED`; no approved stock/unit/price/checkout.

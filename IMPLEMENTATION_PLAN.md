@@ -1,3 +1,11 @@
+## LEG-034 B1.38 | Candidate whole-basket explicit release
+
+- [x] Source-only V59 RELEASE receipt and exact V57 per-line evidence; immutable PostgreSQL finality.
+- [x] Dormant, non-Spring Java JDBC all-or-none RELEASE transaction for previously HELD untouched V58 basket; exact request replay, no payment/timeout API.
+- [x] PG16 integration and production DML-denial tests authored.
+- [ ] Exact PR HEAD Java25 + PostgreSQL16 Testcontainers CI SUCCESS, then squash merge and main CI recheck. Local Java/Postgres/Android/provider NOT RUN.
+- [ ] Externally verified merchant opening stock, legal unit/currency/VAT/price, signed quote, PSP UNKNOWN reconciliation, device/fiscal acceptance. Production sale remains disabled.
+
 ## LEG-034 B1.37 | Multi-line candidate stock contention safety
 
 - [x] Source/test-only V58 immutable batch and scoped line receipts, outcome/line-count/HELD-completeness trigger and default-denied production DB role.
