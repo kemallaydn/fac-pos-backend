@@ -53,8 +53,8 @@ class IdentityDraftServiceTest {
     void createsServerIssuedUuidForMobileWithoutInsecureJavascriptRandomness() {
         when(repository.insert(any(UUID.class), eq(merchant), eq(store), eq(terminal),
             eq(author), eq(lines), eq(instant))).thenReturn(1);
-        when(repository.find(eq(merchant), any(UUID.class))).thenAnswer(invocation -> {
-            UUID generated = invocation.getArgument(1);
+        when(repository.findOwned(eq(merchant), eq(store), eq(terminal), eq(author), any(UUID.class))).thenAnswer(invocation -> {
+            UUID generated = invocation.getArgument(4);
             return Optional.of(new Row(generated, merchant, store, terminal,
                 author, 1, lines, instant));
         });
@@ -70,7 +70,7 @@ class IdentityDraftServiceTest {
     @Test
     void createsIdempotentlyWithoutMoneyOrExternalProviderCalls() {
         when(repository.insert(draft, merchant, store, terminal, author, lines, instant)).thenReturn(1);
-        when(repository.find(merchant, draft)).thenReturn(Optional.of(row(1, author, store, lines)));
+        when(repository.findOwned(merchant, store, terminal, author, draft)).thenReturn(Optional.of(row(1, author, store, lines)));
 
         var created = service.create("verified-user", cmd(null, lines));
         assertEquals("UNPRICED", created.status());
@@ -82,10 +82,10 @@ class IdentityDraftServiceTest {
     @Test
     void identicalReplayAcceptsOriginalRowButDifferentDraftConflicts() {
         when(repository.insert(draft, merchant, store, terminal, author, lines, instant)).thenReturn(0);
-        when(repository.find(merchant, draft)).thenReturn(Optional.of(row(1, author, store, lines)));
+        when(repository.findOwned(merchant, store, terminal, author, draft)).thenReturn(Optional.of(row(1, author, store, lines)));
         assertEquals(1, service.create("verified-user", cmd(null, lines)).version());
 
-        when(repository.find(merchant, draft)).thenReturn(Optional.of(
+        when(repository.findOwned(merchant, store, terminal, author, draft)).thenReturn(Optional.of(
             row(1, author, store, List.of(new IdentityDraftLine(
                 "8690000000012", "DIFFERENT", "Ürün", 2)))));
         assertEquals(409, assertThrows(ResponseStatusException.class,
@@ -94,13 +94,13 @@ class IdentityDraftServiceTest {
 
     @Test
     void replaysOnOtherAuthorStoreOrAdvancedRevisionAreDenied() {
-        when(repository.find(merchant, draft)).thenReturn(Optional.of(row(1, UUID.randomUUID(), store, lines)));
+        when(repository.findOwned(merchant, store, terminal, author, draft)).thenReturn(Optional.of(row(1, UUID.randomUUID(), store, lines)));
         assertEquals(409, assertThrows(ResponseStatusException.class,
             () -> service.create("verified-user", cmd(null, lines))).getStatusCode().value());
-        when(repository.find(merchant, draft)).thenReturn(Optional.of(row(1, author, UUID.randomUUID(), lines)));
+        when(repository.findOwned(merchant, store, terminal, author, draft)).thenReturn(Optional.of(row(1, author, UUID.randomUUID(), lines)));
         assertEquals(409, assertThrows(ResponseStatusException.class,
             () -> service.create("verified-user", cmd(null, lines))).getStatusCode().value());
-        when(repository.find(merchant, draft)).thenReturn(Optional.of(row(2, author, store, lines)));
+        when(repository.findOwned(merchant, store, terminal, author, draft)).thenReturn(Optional.of(row(2, author, store, lines)));
         assertEquals(409, assertThrows(ResponseStatusException.class,
             () -> service.create("verified-user", cmd(null, lines))).getStatusCode().value());
     }
@@ -136,7 +136,7 @@ class IdentityDraftServiceTest {
     void versionedUpdateIsAtomicAndConflictsAreNeverSilentlyOverwritten() {
         when(repository.update(draft, merchant, store, terminal, author, 1, lines, instant))
             .thenReturn(1);
-        when(repository.find(merchant, draft)).thenReturn(Optional.of(row(2, author, store, lines)));
+        when(repository.findOwned(merchant, store, terminal, author, draft)).thenReturn(Optional.of(row(2, author, store, lines)));
         assertEquals(2, service.update("verified-user", cmd(1, lines)).version());
 
         when(repository.update(draft, merchant, store, terminal, author, 1, lines, instant))
@@ -158,14 +158,42 @@ class IdentityDraftServiceTest {
 
     @Test
     void readIsStrictlyOwnerAndStoreScopedAfterFreshTerminalCheck() {
-        when(repository.find(merchant, draft)).thenReturn(Optional.of(row(3, author, store, lines)));
+        when(repository.findOwned(merchant, store, terminal, author, draft)).thenReturn(Optional.of(row(3, author, store, lines)));
         assertEquals(3, service.get("verified-user", merchant, store, terminal, draft).version());
-        when(repository.find(merchant, draft)).thenReturn(Optional.of(row(3, UUID.randomUUID(), store, lines)));
+        when(repository.findOwned(merchant, store, terminal, author, draft)).thenReturn(Optional.of(row(3, UUID.randomUUID(), store, lines)));
         assertEquals(404, assertThrows(ResponseStatusException.class,
             () -> service.get("verified-user", merchant, store, terminal, draft)).getStatusCode().value());
-        when(repository.find(merchant, draft)).thenReturn(Optional.empty());
+        when(repository.findOwned(merchant, store, terminal, author, draft)).thenReturn(Optional.empty());
         assertEquals(404, assertThrows(ResponseStatusException.class,
             () -> service.get("verified-user", merchant, store, terminal, draft)).getStatusCode().value());
+    }
+
+    @Test
+    void scopedLookupMissPreservesNotFoundAndCreateConflict() {
+        when(repository.findOwned(merchant, store, terminal, author, draft)).thenReturn(Optional.empty());
+        assertEquals(404, assertThrows(ResponseStatusException.class,
+            () -> service.get("verified-user", merchant, store, terminal, draft)).getStatusCode().value());
+        assertEquals(409, assertThrows(ResponseStatusException.class,
+            () -> service.create("verified-user", cmd(null, lines))).getStatusCode().value());
+        verify(repository, times(2)).findOwned(merchant, store, terminal, author, draft);
+    }
+
+    @Test
+    void exactLookupRejectsUnexpectedMerchantTerminalAndDraftIdInReadback() {
+        for (Row unexpected : List.of(
+            new Row(draft, UUID.randomUUID(), store, terminal, author, 1, lines, instant),
+            new Row(draft, merchant, store, UUID.randomUUID(), author, 1, lines, instant),
+            new Row(UUID.randomUUID(), merchant, store, terminal, author, 1, lines, instant))) {
+            when(repository.findOwned(merchant, store, terminal, author, draft))
+                .thenReturn(Optional.of(unexpected));
+            assertEquals(404, assertThrows(ResponseStatusException.class,
+                () -> service.get("verified-user", merchant, store, terminal, draft)).getStatusCode().value());
+            assertEquals(409, assertThrows(ResponseStatusException.class,
+                () -> service.create("verified-user", cmd(null, lines))).getStatusCode().value());
+            when(repository.update(draft, merchant, store, terminal, author, 1, lines, instant))
+                .thenReturn(1);
+            assertThrows(IllegalStateException.class, () -> service.update("verified-user", cmd(1, lines)));
+        }
     }
 
     @Test

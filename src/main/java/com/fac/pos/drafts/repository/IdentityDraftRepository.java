@@ -67,12 +67,15 @@ public class IdentityDraftRepository {
                 .addValue("version", expectedVersion));
     }
 
-    public Optional<Row> find(UUID merchantId, UUID id) {
+    /** Exact owned draft: scope in SQL before any foreign JSON is materialized. */
+    public Optional<Row> findOwned(UUID merchant, UUID store, UUID terminal, UUID user, UUID id) {
         var rows = sql.query("""
             SELECT id, merchant_id, store_id, terminal_id, created_by_user_id,
                    version, items_json::text AS items_json, updated_at
-              FROM pos_identity_drafts WHERE merchant_id = :merchant AND id = :id
-            """, new MapSqlParameterSource().addValue("merchant", merchantId).addValue("id", id),
+              FROM pos_identity_drafts
+             WHERE id = :id AND merchant_id = :merchant AND store_id = :store
+               AND terminal_id = :terminal AND created_by_user_id = :user
+            """, params(id, merchant, store, terminal, user),
             (rs, row) -> new Row(
                 rs.getObject("id", UUID.class),
                 rs.getObject("merchant_id", UUID.class),

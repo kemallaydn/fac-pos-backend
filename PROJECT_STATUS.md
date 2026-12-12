@@ -1156,3 +1156,7 @@ merge checkpoint.
 ## 2026-12-12 | POS-CAT-006 #161 | Bounded unit-proposal continuation
 
 - Preserve all returned unverified unit definition and conversion candidates at page 1000 while returning hasNext=false; earlier pages retain normal Slice continuation. Two service regressions (eight boundary cases) verify exact rows, permission, no mutation/audit and rejection beyond the bound. OpenAPI semantics clarified for both reads. Full Java/PostgreSQL CI required; local tests NOT RUN. Existing external measurement, hardware, pricing, stock, payment and rollout gates unchanged. [Session](docs/agent/sessions/2026-12-12-unit-proposal-final-page.md).
+
+## 2026-12-12 | POS-BE-018 / POS-BE-002 | Fully scoped draft payload reads
+
+- Exact draft GET and create/update response readback select by merchant/store/terminal/verified author/draft ID in SQL before materializing JSON. Retain service-level scope and exact-ID verification; existing 404/409 semantics and version CAS unchanged. Two unit regressions and extended PostgreSQL repository fixture cover scope mismatch and malformed foreign JSON nonmaterialization. Full local Java/PostgreSQL NOT RUN; require exact-head Verify before merge. No schema, API shape, financial/provider/device or production changes. [Session](docs/agent/sessions/2026-12-12-draft-owned-read-sql.md).

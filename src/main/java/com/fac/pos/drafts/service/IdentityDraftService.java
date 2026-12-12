@@ -58,11 +58,12 @@ public class IdentityDraftService {
         int inserted = repository.insert(draftId, request.merchantId(), request.storeId(),
             request.terminalId(), user, List.copyOf(request.items()), at);
         if (inserted != 0 && inserted != 1) throw new IllegalStateException("Draft insert failed");
-        Row row = repository.find(request.merchantId(), draftId).orElseThrow(
+        Row row = repository.findOwned(request.merchantId(), request.storeId(),
+            request.terminalId(), user, draftId).orElseThrow(
             () -> new ResponseStatusException(HttpStatus.CONFLICT, "Draft identifier collision"));
         // Create replays are idempotent ONLY when the full owner/scope/identity list matches.
-        if (!sameScope(row, request.storeId(), request.terminalId(), user)
-                || !row.items().equals(request.items()) || row.version() != 1) {
+        if (!sameScope(row, request.merchantId(), request.storeId(), request.terminalId(), user)
+                || !draftId.equals(row.id()) || !row.items().equals(request.items()) || row.version() != 1) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Draft identifier conflict");
         }
         return toResponse(row);
@@ -79,9 +80,11 @@ public class IdentityDraftService {
         if (updated != 1) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Draft version/scope conflict");
         }
-        Row row = repository.find(request.merchantId(), request.draftId())
+        Row row = repository.findOwned(request.merchantId(), request.storeId(),
+            request.terminalId(), user, request.draftId())
             .orElseThrow(() -> new IllegalStateException("Updated draft unavailable"));
-        if (!sameScope(row, request.storeId(), request.terminalId(), user)) {
+        if (!sameScope(row, request.merchantId(), request.storeId(), request.terminalId(), user)
+                || !request.draftId().equals(row.id())) {
             throw new IllegalStateException("Updated draft scope changed");
         }
         return toResponse(row);
@@ -109,9 +112,9 @@ public class IdentityDraftService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Missing draft context");
         }
         UUID user = authorize(identity, merchant, store, terminal);
-        Row row = repository.find(merchant, draftId)
+        Row row = repository.findOwned(merchant, store, terminal, user, draftId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Draft not found"));
-        if (!sameScope(row, store, terminal, user)) {
+        if (!sameScope(row, merchant, store, terminal, user) || !draftId.equals(row.id())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Draft not found");
         }
         return toResponse(row);
@@ -125,7 +128,7 @@ public class IdentityDraftService {
         UUID user = authorize(identity, merchant, store, terminal);
         Row row = repository.latest(merchant, store, terminal, user)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Draft not found"));
-        if (!merchant.equals(row.merchantId()) || !sameScope(row, store, terminal, user)) {
+        if (!sameScope(row, merchant, store, terminal, user)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Draft not found");
         }
         return toResponse(row);
@@ -182,8 +185,8 @@ public class IdentityDraftService {
             identity, merchant, store, terminal).userId();
     }
 
-    private static boolean sameScope(Row row, UUID store, UUID terminal, UUID user) {
-        return store.equals(row.storeId()) && terminal.equals(row.terminalId())
+    private static boolean sameScope(Row row, UUID merchant, UUID store, UUID terminal, UUID user) {
+        return merchant.equals(row.merchantId()) && store.equals(row.storeId()) && terminal.equals(row.terminalId())
             && user.equals(row.userId());
     }
 

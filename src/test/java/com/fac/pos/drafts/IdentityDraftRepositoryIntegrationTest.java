@@ -67,14 +67,17 @@ class IdentityDraftRepositoryIntegrationTest {
         var items = List.of(new IdentityDraftLine("0869000000001", "SKU-001", "Ürün", 2));
         assertEquals(1, drafts.insert(draft, merchant, store, terminal, user, items, now));
         assertEquals(0, drafts.insert(draft, merchant, store, terminal, user, items, now));
-        var original = drafts.find(merchant, draft).orElseThrow();
+        var original = drafts.findOwned(merchant, store, terminal, user, draft).orElseThrow();
         assertEquals(1, original.version());
         assertEquals(items, original.items());
         assertEquals(user, original.userId());
         assertEquals(terminal, original.terminalId());
         assertEquals("array", jdbc.queryForObject(
             "SELECT jsonb_typeof(items_json) FROM pos_identity_drafts WHERE id=?", String.class, draft));
-        assertTrue(drafts.find(UUID.randomUUID(), draft).isEmpty());
+        assertTrue(drafts.findOwned(UUID.randomUUID(), store, terminal, user, draft).isEmpty());
+        assertTrue(drafts.findOwned(merchant, UUID.randomUUID(), terminal, user, draft).isEmpty());
+        assertTrue(drafts.findOwned(merchant, store, UUID.randomUUID(), user, draft).isEmpty());
+        assertTrue(drafts.findOwned(merchant, store, terminal, UUID.randomUUID(), draft).isEmpty());
         assertEquals(draft, drafts.latest(merchant, store, terminal, user).orElseThrow().id());
         assertTrue(drafts.latest(merchant, store, terminal, UUID.randomUUID()).isEmpty());
         assertTrue(drafts.latest(merchant, UUID.randomUUID(), terminal, user).isEmpty());
@@ -88,8 +91,8 @@ class IdentityDraftRepositoryIntegrationTest {
             modified, now.plusSeconds(1)));
         assertEquals(0, drafts.update(draft, merchant, store, terminal, user, 1,
             items, now.plusSeconds(2)));
-        assertEquals(2, drafts.find(merchant, draft).orElseThrow().version());
-        assertEquals(modified, drafts.find(merchant, draft).orElseThrow().items());
+        assertEquals(2, drafts.findOwned(merchant, store, terminal, user, draft).orElseThrow().version());
+        assertEquals(modified, drafts.findOwned(merchant, store, terminal, user, draft).orElseThrow().items());
 
         UUID newer = UUID.randomUUID();
         assertEquals(1, drafts.insert(newer, merchant, store, terminal, user,
@@ -132,9 +135,25 @@ class IdentityDraftRepositoryIntegrationTest {
         assertEquals(0, drafts.delete(newer, merchant, store, UUID.randomUUID(), user, 1));
         assertEquals(1, drafts.delete(newer, merchant, store, terminal, user, 1));
         assertEquals(0, drafts.delete(newer, merchant, store, terminal, user, 1));
-        assertTrue(drafts.find(merchant, newer).isEmpty());
+        assertTrue(drafts.findOwned(merchant, store, terminal, user, newer).isEmpty());
         assertEquals(draft, drafts.latest(merchant, store, terminal, user).orElseThrow().id());
         assertEquals(List.of(draft), drafts.history(merchant, store, terminal, user, 10)
             .stream().map(IdentityDraftRepository.Summary::id).toList());
+        // V16 admits arrays with malformed line fields. Foreign scope must be
+        // excluded by SQL before the JSON payload is deserialized.
+        UUID corruptDraft = UUID.randomUUID();
+        assertEquals(1, drafts.insert(corruptDraft, merchant, store, terminal, user, items, now));
+        assertEquals(1, jdbc.update(
+            "UPDATE pos_identity_drafts SET items_json = CAST(? AS jsonb) WHERE id = ?",
+            "[{\"quantity\":\"not-an-integer\"}]", corruptDraft));
+        assertTrue(drafts.findOwned(UUID.randomUUID(), store, terminal, user, corruptDraft).isEmpty());
+        assertTrue(drafts.findOwned(merchant, UUID.randomUUID(), terminal, user, corruptDraft).isEmpty());
+        assertTrue(drafts.findOwned(merchant, store, UUID.randomUUID(), user, corruptDraft).isEmpty());
+        assertTrue(drafts.findOwned(merchant, store, terminal, UUID.randomUUID(), corruptDraft).isEmpty());
+        var failure = assertThrows(RuntimeException.class,
+            () -> drafts.findOwned(merchant, store, terminal, user, corruptDraft));
+        assertTrue(java.util.stream.Stream.iterate((Throwable) failure,
+            java.util.Objects::nonNull, Throwable::getCause)
+            .anyMatch(cause -> "Persisted identity draft is invalid".equals(cause.getMessage())));
     }
 }
