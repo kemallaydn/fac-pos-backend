@@ -84,8 +84,11 @@ public class IdentityDraftService {
             request.terminalId(), user, request.draftId())
             .orElseThrow(() -> new IllegalStateException("Updated draft unavailable"));
         if (!sameScope(row, request.merchantId(), request.storeId(), request.terminalId(), user)
-                || !request.draftId().equals(row.id())) {
-            throw new IllegalStateException("Updated draft scope changed");
+                || !request.draftId().equals(row.id())
+                || row.version() != (long) request.expectedVersion() + 1
+                || !request.items().equals(row.items())) {
+            // Roll back a write whose readback is not the exact intended revision.
+            throw new IllegalStateException("Updated draft readback mismatch");
         }
         return toResponse(row);
     }
