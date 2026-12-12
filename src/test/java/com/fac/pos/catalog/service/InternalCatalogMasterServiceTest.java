@@ -292,4 +292,62 @@ class InternalCatalogMasterServiceTest {
             service.searchForAttestedTerminal("reader", merchant, store, terminal, "Elma", 0, 20));
     }
 
+
+    @Test
+    void invalidPersistedLabelsNeverBecomeSuccessfulCatalogReads() {
+        UUID terminal = UUID.randomUUID(), id = UUID.randomUUID();
+        when(auth.requireActiveTerminalForSale("reader", merchant, store, terminal))
+            .thenReturn(new PosAuthorizationService.AuthorizedStore(
+                user, merchant, store, MerchantRole.CASHIER));
+        var alias = new InternalCatalogBarcode(
+            UUID.randomUUID(), merchant, id, "000123", Instant.now());
+        when(barcodes.findByMerchantIdAndBarcode(merchant, "000123"))
+            .thenReturn(Optional.of(alias));
+        when(barcodes.findByMerchantIdAndProductIdInOrderByBarcodeAsc(
+            eq(merchant), eq(List.of(id)), eq(PageRequest.of(0, 201))))
+            .thenReturn(List.of(alias));
+
+        for (String label : List.of("Elma\tKutu", "Elma\u0080Kutu",
+                "\u2003Elma", "El\ud800ma", "X".repeat(201))) {
+            var historical = new InternalCatalogProduct(id, merchant, "SKU", label, Instant.now());
+            when(products.findByIdAndMerchantIdAndActiveTrue(id, merchant))
+                .thenReturn(Optional.of(historical));
+            when(products.findByMerchantIdAndActiveTrue(eq(merchant), any(Pageable.class)))
+                .thenReturn(new SliceImpl<>(List.of(historical)));
+            when(products.searchActiveMerchantIdentity(eq(merchant), eq("SKU"), any(Pageable.class)))
+                .thenReturn(new SliceImpl<>(List.of(historical)));
+
+            assertThrows(IllegalStateException.class,
+                () -> service.findByBarcode("reader", merchant, store, "000123"));
+            assertThrows(IllegalStateException.class,
+                () -> service.lookupForAttestedTerminal(
+                    "reader", merchant, store, terminal, "000123"));
+            assertThrows(IllegalStateException.class,
+                () -> service.listProducts("owner", merchant, store, 0, 20));
+            assertThrows(IllegalStateException.class,
+                () -> service.searchForAttestedTerminal(
+                    "reader", merchant, store, terminal, "SKU", 0, 20));
+        }
+
+        var valid = new InternalCatalogProduct(id, merchant, "SKU", "İncir 🍎", Instant.now());
+        when(products.findByIdAndMerchantIdAndActiveTrue(id, merchant))
+            .thenReturn(Optional.of(valid));
+        when(products.findByMerchantIdAndActiveTrue(eq(merchant), any(Pageable.class)))
+            .thenReturn(new SliceImpl<>(List.of(valid)));
+        when(products.searchActiveMerchantIdentity(eq(merchant), eq("SKU"), any(Pageable.class)))
+            .thenReturn(new SliceImpl<>(List.of(valid)));
+        assertEquals("İncir 🍎", service.findByBarcode("reader", merchant, store, "000123")
+            .orElseThrow().description());
+        assertEquals("İncir 🍎", service.lookupForAttestedTerminal(
+            "reader", merchant, store, terminal, "000123").item().description());
+        assertEquals("İncir 🍎", service.listProducts("owner", merchant, store, 0, 20)
+            .products().getFirst().description());
+        assertEquals(List.of("000123"), service.searchForAttestedTerminal(
+            "reader", merchant, store, terminal, "SKU", 0, 20)
+            .products().getFirst().barcodes());
+        verifyNoInteractions(audit);
+        verify(products, never()).saveAndFlush(any());
+        verify(barcodes, never()).saveAndFlush(any());
+    }
+
 }
