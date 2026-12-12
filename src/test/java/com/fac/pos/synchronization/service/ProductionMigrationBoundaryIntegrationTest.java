@@ -110,7 +110,7 @@ class ProductionMigrationBoundaryIntegrationTest {
         // The separate migrator applies all versions, never app credentials.
         // V56 adds dormant, unverified candidate stock balance/receipt
         // tables. This is schema existence, NOT runtime write authority.
-        assertEquals(61, jdbc.queryForObject("""
+        assertEquals(62, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
             """, Integer.class));
@@ -138,6 +138,19 @@ class ProductionMigrationBoundaryIntegrationTest {
         assertEquals(Boolean.FALSE, jdbc.queryForObject(
             "SELECT has_table_privilege('pos_internal_unit_conversion_candidates', 'INSERT')",
             Boolean.class));
+        // V62 is an additive exact-scope draft history index, not an API grant.
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pg_index i
+            JOIN pg_class c ON c.oid=i.indexrelid
+            WHERE i.indrelid='pos_identity_drafts'::regclass
+              AND c.relname='idx_pos_identity_drafts_owner_terminal_history'
+              AND i.indisvalid AND i.indisready AND NOT i.indisunique
+            """, Integer.class));
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pg_indexes
+            WHERE schemaname=current_schema() AND tablename='pos_identity_drafts'
+              AND indexname='idx_pos_identity_drafts_actor_scope'
+            """, Integer.class));
         // V47 is proposal history, not current stock or production authority.
         assertEquals(1, jdbc.queryForObject("""
             SELECT count(*) FROM information_schema.tables
