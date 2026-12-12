@@ -937,6 +937,8 @@ paths:
         permission are mandatory. Identity only; no price, stock, VAT, units or
         signed quote. Pages are deterministic for a fixed database but do not
         imply a snapshot across concurrent writes.
+        hasNext denotes an admissible continuation, not total catalog completeness;
+        page 1000 retains its results with hasNext=false. Refine query if needed.
       x-fac-feature-flag: fac.pos.catalog.internal-master-enabled
       security:
         - bearerAuth: []
@@ -1583,6 +1585,8 @@ paths:
         Trimmed printable query of 2..64 characters, page 0..1000 and limit
         1..20. No PMS/ERP provider fallback, category approval, price, VAT,
         stock, unit conversion, reserved quantity, quote, payment or sale.
+        hasNext denotes an admissible continuation, not total catalog completeness;
+        page 1000 retains its results with hasNext=false. Refine query if needed.
       x-fac-feature-flag: fac.pos.catalog.internal-master-enabled
       security:
         - bearerAuth: []
