@@ -105,7 +105,7 @@ public class InternalUnitConversionCandidateService {
         var slice = candidates.findByMerchantIdAndStatus(
             merchantId, Status.PROPOSED_UNVERIFIED,
             PageRequest.of(page, limit, Sort.by(Sort.Direction.DESC, "createdAt", "id")));
-        return new Page(merchantId, storeId, page, limit, slice.hasNext(),
+        return new Page(merchantId, storeId, page, limit, page < 1000 && slice.hasNext(),
             List.copyOf(slice.getContent().stream().map(
                 InternalUnitConversionCandidateService::receipt).toList()));
     }

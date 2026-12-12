@@ -15,6 +15,9 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.SliceImpl;
+import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import java.util.List;
 import org.springframework.security.access.AccessDeniedException;
@@ -102,6 +105,41 @@ class InternalUnitConversionCandidateServiceTest {
             () -> service.propose("owner", merchant, store, a, b, 2, 4));
         assertThrows(IllegalArgumentException.class,
             () -> service.propose("owner", merchant, store, a, b, 0, 1));
+        verifyNoInteractions(auth, units, repo, audit, jdbc);
+    }
+
+    @Test
+    void boundedContinuationPreservesExactCandidateAtFinalPermittedPage() {
+        UUID id = UUID.randomUUID();
+        UUID originStore = UUID.randomUUID();
+        UUID lower = UUID.fromString("00000000-0000-4000-8000-000000000001");
+        UUID upper = UUID.fromString("00000000-0000-4000-8000-000000000002");
+        var entry = new InternalUnitConversionCandidate(id, merchant, originStore,
+            lower, upper, new UnverifiedUnitRatio(1000, 1), UUID.randomUUID(), Instant.now());
+        var state = InternalUnitConversionCandidate.Status.PROPOSED_UNVERIFIED;
+        var sort = Sort.by(Sort.Direction.DESC, "createdAt", "id");
+        for (int page : new int[]{999, 1000}) {
+            var pageable = PageRequest.of(page, 1, sort);
+            for (boolean next : new boolean[]{true, false}) {
+                when(repo.findByMerchantIdAndStatus(merchant, state, pageable))
+                    .thenReturn(new SliceImpl<>(List.of(entry), pageable, next));
+                var result = service.list("owner", merchant, store, page, 1);
+                assertEquals(merchant, result.merchantId());
+                assertEquals(store, result.storeId());
+                assertEquals(page, result.page());
+                assertEquals(1, result.limit());
+                assertEquals(page < 1000 && next, result.hasNext());
+                assertEquals(List.of(new InternalUnitConversionCandidateService.Receipt(
+                    id, merchant, originStore, lower, upper, 1000, 1, state)), result.candidates());
+            }
+        }
+        verify(auth, times(4)).requireStorePermission(
+            "owner", merchant, store, PosPermission.MANAGE_CATALOG);
+        verify(repo, never()).saveAndFlush(any());
+        verifyNoInteractions(units, audit, jdbc);
+        clearInvocations(auth, repo);
+        assertThrows(IllegalArgumentException.class,
+            () -> service.list("owner", merchant, store, 1001, 1));
         verifyNoInteractions(auth, units, repo, audit, jdbc);
     }
 }

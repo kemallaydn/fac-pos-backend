@@ -1135,3 +1135,8 @@ merge checkpoint.
 ## 2026-12-10 | LEG-018 #101 coherent internal catalog page snapshot
 
 - Manager list and attested-terminal identity search now read each product slice and bounded alias batch in one read-only REPEATABLE_READ transaction, including existing initial authorization. No cross-request pagination consistency or financial authorization guarantee. Real PostgreSQL HTTP regression authored with a controlled concurrent atomic name/alias fixture change; in-flight page retains old snapshot and fresh read sees both edits. Local tests NOT RUN; exact-head Java25/PostgreSQL CI required. No schema, flags, price/stock/payment or production change. #101 remains open.
+
+
+## 2026-12-12 | POS-CAT-006 #161 | Bounded unit-proposal continuation
+
+- Preserve all returned unverified unit definition and conversion candidates at page 1000 while returning hasNext=false; earlier pages retain normal Slice continuation. Two service regressions (eight boundary cases) verify exact rows, permission, no mutation/audit and rejection beyond the bound. OpenAPI semantics clarified for both reads. Full Java/PostgreSQL CI required; local tests NOT RUN. Existing external measurement, hardware, pricing, stock, payment and rollout gates unchanged. [Session](docs/agent/sessions/2026-12-12-unit-proposal-final-page.md).

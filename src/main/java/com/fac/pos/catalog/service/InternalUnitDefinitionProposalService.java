@@ -90,7 +90,7 @@ public class InternalUnitDefinitionProposalService {
         List<UnitProposalReceipt> entries = slice.getContent().stream()
             .map(InternalUnitDefinitionProposalService::receipt).toList();
         return new UnitProposalPage(merchantId, storeId, page, limit,
-            slice.hasNext(), List.copyOf(entries));
+            page < 1000 && slice.hasNext(), List.copyOf(entries));
     }
 
     private static void validate(String code, Dimension dimension, int digits) {
