@@ -105,6 +105,11 @@ class InternalCatalogProductMutationTest {
         assertThrows(IllegalArgumentException.class,
             () -> service.renameDescription("owner", merchant, store,
                 productId, 4L, "Elma\nBozuk"));
+        for (String invalid : new String[]{"El\ud800ma", "El\udc00ma", "\udc00\ud800", "El\u0080ma"}) {
+            assertThrows(IllegalArgumentException.class, () ->
+                service.renameDescription("owner", merchant, store, productId, 4L, invalid));
+        }
+        assertEquals("Elma", product.getDescription());
         verifyNoInteractions(products, barcodes, audit);
         verifyNoInteractions(authorization);
     }

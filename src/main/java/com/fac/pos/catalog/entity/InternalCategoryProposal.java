@@ -1,5 +1,6 @@
 package com.fac.pos.catalog.entity;
 
+import com.fac.pos.catalog.model.InternalCatalogText;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -45,10 +46,7 @@ public class InternalCategoryProposal {
         this.merchantId = Objects.requireNonNull(merchantId);
         this.originStoreId = Objects.requireNonNull(originStoreId);
         if (categoryCode == null || !categoryCode.matches("[A-Z][A-Z0-9_-]{0,31}")
-                || displayName == null || displayName.length() < 1
-                || displayName.length() > 120 || displayName.isBlank()
-                || !displayName.equals(displayName.strip())
-                || displayName.chars().anyMatch(Character::isISOControl)) {
+                || !InternalCatalogText.validLabel(displayName, 120)) {
             throw new IllegalArgumentException("Invalid category proposal");
         }
         this.categoryCode = categoryCode;

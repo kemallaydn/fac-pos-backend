@@ -108,9 +108,12 @@ class InternalProductCategoryProposalServiceTest {
                 service.proposeCategory("owner", merchant, store, code, "Valid Name"));
         }
         for (String name : new String[]{"", " ", " trailing", "Trailing ", "bad\nname",
-                "A".repeat(121)}) {
+                "A".repeat(121), "El\ud800ma", "El\udc00ma", "\udc00\ud800", "El\u0080ma"}) {
             assertThrows(IllegalArgumentException.class, () ->
                 service.proposeCategory("owner", merchant, store, "DRINKS", name));
+            assertThrows(IllegalArgumentException.class, () ->
+                new InternalCategoryProposal(categoryId, merchant, store, "DRINKS",
+                    name, actor, Instant.now()));
         }
         assertThrows(IllegalArgumentException.class, () ->
             service.proposeProductCategory("owner", merchant, store, null, categoryId));
