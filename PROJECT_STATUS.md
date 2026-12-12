@@ -1,3 +1,7 @@
+## 2026-12-12 | LEG-018 #101 | Server catalog search Unicode admission
+
+- Share optional and required query admission across both controllers and service. Reject isolated/reversed UTF-16 surrogate code units and existing ISO controls before identity, authorization or repository reads. Preserve literal Turkish text, valid supplementary Unicode, original strip/length rules and optional filter semantics. Three pure JUnit cases plus controller/service regressions authored; Java25/PostgreSQL CI required before squash, local full tests NOT RUN. Existing financial and external acceptance gates unchanged. [Session](docs/agent/sessions/2026-12-12T1300Z-internal-catalog-query-unicode.md).
+
 ## 2026-12-12 | LEG-018 #101 | Bounded last-page continuation
 
 - Both manager catalog list and attested-terminal identity search already reject pages greater than 1000. Preserve the last permitted page's products and aliases while returning hasNext=false there even when the underlying database Slice has more rows. Earlier pages retain normal Slice continuation; this is not a guarantee of complete catalog enumeration. Matches existing strict mobile decoder and UI bounds.

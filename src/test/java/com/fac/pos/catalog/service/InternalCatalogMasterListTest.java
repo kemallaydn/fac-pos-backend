@@ -88,9 +88,14 @@ class InternalCatalogMasterListTest {
     @Test
     void searchRejectsMalformedTermsBeforeAnyDatabaseAccess() {
         for (String query : new String[]{" leading", "trailing ", "line\nfeed",
-                "x".repeat(65)}) {
+                "x".repeat(65), "El\ud800ma", "El\udc00ma", "\udc00\ud800", "El\u0080ma"}) {
             assertThrows(IllegalArgumentException.class,
                 () -> service.listProducts("owner", merchantId, storeId, 0, 20, query));
+        }
+        for (String query : new String[]{"El\ud800ma", "El\udc00ma", "\udc00\ud800", "El\u0080ma"}) {
+            assertThrows(IllegalArgumentException.class,
+                () -> service.searchForAttestedTerminal("reader", merchantId, storeId,
+                    UUID.randomUUID(), query, 0, 20));
         }
         verifyNoInteractions(authorization, products, barcodes, audit);
     }
