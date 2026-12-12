@@ -1,3 +1,7 @@
+## 2026-12-12 | LEG-018 #101 | Stored catalog label integrity
+
+- Internal identity list/search and exact barcode lookup reject persisted descriptions outside the current bounded Unicode write admission instead of publishing invalid identities. Existing valid literal labels and exact aliases are unchanged. No automatic repair, deletion, normalization, audit or financial authority. Privileged versioned rename remains an explicit repair path; no schema/API shape/flag/provider changes. One service regression (five malformed labels across four read routes plus valid Unicode) and one PostgreSQL historical-row/repair regression authored. Local Java/PG NOT RUN; exact-head Verify required. Device/staging and verified catalog acceptance remain open. [Session](docs/agent/sessions/2026-12-12-catalog-read-label-integrity.md).
+
 ## 2026-12-12 | LEG-016/018 #100/#101 | Catalog label Unicode admission
 
 - Product create/rename and category proposal now share the existing bounded literal Unicode search admission; reject isolated/reversed UTF-16 surrogates before authorization or repository writes. Category entity uses the same rule. Preserve exact Turkish/supplementary characters, existing whitespace/control/nonblank and UTF-16 length limits. Two new pure JUnit tests and extended service/entity regressions authored; local full suite NOT RUN, exact-head Verify required. No schema/API/flag or operational financial change. [Session](docs/agent/sessions/2026-12-12-catalog-label-unicode.md).
