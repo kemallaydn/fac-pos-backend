@@ -20,6 +20,7 @@ import com.fac.pos.authorization.repository.MerchantMembershipRepository;
 import com.fac.pos.catalog.repository.InternalCatalogBarcodeRepository;
 import com.fac.pos.catalog.entity.InternalCatalogBarcode;
 import com.fac.pos.catalog.repository.InternalCatalogProductRepository;
+import com.fac.pos.catalog.service.InternalCatalogMasterService;
 import com.fac.pos.terminal.entity.Terminal;
 import com.fac.pos.terminal.entity.TerminalActivationRecord;
 import com.fac.pos.terminal.entity.TerminalEnrollmentChallenge;
@@ -90,6 +91,7 @@ class InternalCatalogAdminControllerIntegrationTest {
     @Autowired TerminalEnrollmentChallengeRepository challengeRepository;
     @Autowired TrustedTerminalDeviceKeyRepository trustedKeyRepository;
     @Autowired JdbcTemplate jdbc;
+    @Autowired InternalCatalogMasterService catalogService;
     @Autowired DataSource dataSource;
 
     private record Scope(UUID merchantId, UUID storeId, String bearer, UUID userId) {}
@@ -1050,6 +1052,42 @@ class InternalCatalogAdminControllerIntegrationTest {
             .orElseThrow().getProductId());
         assertEquals(second, barcodes.findByMerchantIdAndBarcode(owner.merchantId(), "0000000202")
             .orElseThrow().getProductId());
+    }
+
+
+    @Test
+    void persistedControlLabelIsNotPublishedByCatalogReadServices() throws Exception {
+        Scope owner = scope(MerchantRole.OWNER);
+        UUID productId = registerProduct(owner, "SKU-HISTORICAL", "0000000789");
+        String actor = users.findById(owner.userId()).orElseThrow().getIdentityId();
+        long originalVersion = version(productId);
+        String historical = "Elma\tKutu";
+        // V36 accepts this historical/direct-import value: btrim only trims spaces.
+        assertEquals(1, jdbc.update(
+            "UPDATE pos_internal_catalog_products SET description = ? WHERE id = ?",
+            historical, productId));
+        assertThrows(IllegalStateException.class, () -> catalogService.listProducts(
+            actor, owner.merchantId(), owner.storeId(), 0, 20));
+        assertThrows(IllegalStateException.class, () -> catalogService.findByBarcode(
+            actor, owner.merchantId(), owner.storeId(), "0000000789"));
+
+        // Reads must not silently rewrite, delete or normalize the stored identity.
+        assertEquals(historical, jdbc.queryForObject(
+            "SELECT description FROM pos_internal_catalog_products WHERE id = ?",
+            String.class, productId));
+        assertEquals(originalVersion, version(productId));
+        assertEquals(1, jdbc.queryForObject(
+            "SELECT count(*) FROM pos_audit_events WHERE merchant_id = ? AND subject_id = ?",
+            Integer.class, owner.merchantId(), productId));
+
+        catalogService.renameDescription(actor, owner.merchantId(), owner.storeId(),
+            productId, originalVersion, "İncir 🍎");
+        var repaired = catalogService.listProducts(
+            actor, owner.merchantId(), owner.storeId(), 0, 20).products().getFirst();
+        assertEquals("İncir 🍎", repaired.description());
+        assertEquals(List.of("0000000789"), repaired.barcodes());
+        assertEquals("İncir 🍎", catalogService.findByBarcode(
+            actor, owner.merchantId(), owner.storeId(), "0000000789").orElseThrow().description());
     }
 
 }
