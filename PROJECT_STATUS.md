@@ -1,3 +1,7 @@
+## 2026-12-12 | POS-BE-023 | Exact owner-terminal draft history index
+
+- Additive V62 nonunique B-tree matches merchant/store/terminal/author and descending updated_at/id keyset. Preserve the V16 index, queries, DTOs, authorization and data. PG16 regression checks exact index definition and interleaved owner/terminal pages with timestamp ties; production migration test checks V62 and both indexes. Full local Java/PG NOT RUN; exact-head Verify required. No measured speedup or production migration claimed; schedule index build in an approved migration window. No financial or privilege changes. [Session](docs/agent/sessions/2026-12-12-draft-history-scope-index.md).
+
 ## 2026-12-12 | LEG-018 #101 | Stored catalog label integrity
 
 - Internal identity list/search and exact barcode lookup reject persisted descriptions outside the current bounded Unicode write admission instead of publishing invalid identities. Existing valid literal labels and exact aliases are unchanged. No automatic repair, deletion, normalization, audit or financial authority. Privileged versioned rename remains an explicit repair path; no schema/API shape/flag/provider changes. One service regression (five malformed labels across four read routes plus valid Unicode) and one PostgreSQL historical-row/repair regression authored. Local Java/PG NOT RUN; exact-head Verify required. Device/staging and verified catalog acceptance remain open. [Session](docs/agent/sessions/2026-12-12-catalog-read-label-integrity.md).
