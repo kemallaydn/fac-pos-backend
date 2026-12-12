@@ -118,7 +118,7 @@ public class InternalProductCategoryProposalService {
         var rows = slice.getContent().stream()
             .map(row -> categoryReceipt(row, merchantId)).toList();
         return new CategoryPage(merchantId, storeId, page, limit,
-            slice.hasNext(), List.copyOf(rows));
+            page < 1000 && slice.hasNext(), List.copyOf(rows));
     }
 
     /** Assignments are merchant-wide; never authoritative category routing. */
@@ -135,7 +135,7 @@ public class InternalProductCategoryProposalService {
         var rows = slice.getContent().stream()
             .map(row -> assignmentReceipt(row, merchantId, productId)).toList();
         return new AssignmentPage(merchantId, storeId, productId, page, limit,
-            slice.hasNext(), List.copyOf(rows));
+            page < 1000 && slice.hasNext(), List.copyOf(rows));
     }
 
 
@@ -183,7 +183,7 @@ public class InternalProductCategoryProposalService {
                 item.getId(), item.getSku(), item.getDescription(), link.getStatus());
         }).toList();
         return new CategoryProductPage(merchantId, storeId, categoryId,
-            category.getStatus(), page, limit, slice.hasNext(), List.copyOf(rows));
+            category.getStatus(), page, limit, page < 1000 && slice.hasNext(), List.copyOf(rows));
     }
 
     private static void validatePage(UUID merchantId, UUID storeId, int page, int limit) {
