@@ -172,6 +172,8 @@ paths:
         reduced numerator and denominator are decimal strings, never binary
         floating point, and cannot authorize price, scale, weighted barcode,
         inventory, quote, sale, tax, reserve or payment.
+        hasNext describes an admissible next request; it is false on page 1000
+        even if further rows exist. Returned rows are not truncated.
       x-fac-feature-flag: fac.pos.catalog.internal-unit-conversion-proposal-enabled
       security:
         - bearerAuth: []
@@ -240,6 +242,8 @@ paths:
         before any DB read. Merchant-wide history can include other origin stores.
         Every row is PROPOSED_UNVERIFIED, never a certified measurement,
         conversion, cashier quantity, stock balance or price approval.
+        hasNext describes an admissible next request; it is false on page 1000
+        even if further rows exist. Returned rows are not truncated.
       x-fac-feature-flag: fac.pos.catalog.internal-unit-proposal-enabled
       security:
         - bearerAuth: []

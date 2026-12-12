@@ -11,9 +11,13 @@ import com.fac.pos.catalog.entity.InternalUnitDefinitionProposal;
 import com.fac.pos.catalog.entity.InternalUnitDefinitionProposal.Dimension;
 import com.fac.pos.catalog.repository.InternalUnitDefinitionProposalRepository;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.SliceImpl;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 
 /** Authorize before any unit lookup; no financial authority. */
@@ -92,5 +96,38 @@ class InternalUnitDefinitionProposalServiceTest {
         assertThrows(IllegalArgumentException.class,
             () -> new InternalUnitDefinitionProposal(UUID.randomUUID(), merchant, store,
                 "EA", Dimension.COUNT, 7, UUID.randomUUID(), Instant.now()));
+    }
+
+    @Test
+    void boundedContinuationPreservesUnverifiedRowsAtFinalPermittedPage() {
+        UUID id = UUID.randomUUID();
+        UUID originStore = UUID.randomUUID();
+        var entry = new InternalUnitDefinitionProposal(id, merchant, originStore,
+            "KG", Dimension.MASS, 3, UUID.randomUUID(), Instant.now());
+        var state = InternalUnitDefinitionProposal.Status.PROPOSED_UNVERIFIED;
+        var sort = Sort.by(Sort.Direction.DESC, "createdAt", "id");
+        for (int page : new int[]{999, 1000}) {
+            var pageable = PageRequest.of(page, 1, sort);
+            for (boolean next : new boolean[]{true, false}) {
+                when(repository.findByMerchantIdAndStatus(merchant, state, pageable))
+                    .thenReturn(new SliceImpl<>(List.of(entry), pageable, next));
+                var result = service.listProposals("manager", merchant, store, page, 1);
+                assertEquals(merchant, result.merchantId());
+                assertEquals(store, result.storeId());
+                assertEquals(page, result.page());
+                assertEquals(1, result.limit());
+                assertEquals(page < 1000 && next, result.hasNext());
+                assertEquals(List.of(new InternalUnitDefinitionProposalService.UnitProposalReceipt(
+                    id, merchant, originStore, "KG", Dimension.MASS, 3, state)), result.units());
+            }
+        }
+        verify(authorization, times(4)).requireStorePermission(
+            "manager", merchant, store, PosPermission.MANAGE_CATALOG);
+        verify(repository, never()).saveAndFlush(any());
+        verifyNoInteractions(audit);
+        clearInvocations(authorization, repository);
+        assertThrows(IllegalArgumentException.class,
+            () -> service.listProposals("manager", merchant, store, 1001, 1));
+        verifyNoInteractions(authorization, repository, audit);
     }
 }
