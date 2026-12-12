@@ -1,3 +1,7 @@
+## 2026-12-12 | LEG-016/018 #100/#101 | Catalog label Unicode admission
+
+- Product create/rename and category proposal now share the existing bounded literal Unicode search admission; reject isolated/reversed UTF-16 surrogates before authorization or repository writes. Category entity uses the same rule. Preserve exact Turkish/supplementary characters, existing whitespace/control/nonblank and UTF-16 length limits. Two new pure JUnit tests and extended service/entity regressions authored; local full suite NOT RUN, exact-head Verify required. No schema/API/flag or operational financial change. [Session](docs/agent/sessions/2026-12-12-catalog-label-unicode.md).
+
 ## 2026-12-12 | POS-ARCH-003 | Stock observation last-page continuation
 
 - `hasNext` now false at page 1000 even if more history exists; returned rows and store scope unchanged. Four boundary combinations, invalid next request, no writes/audit tested in one JUnit regression (authored, pending CI). OpenAPI aligned with existing mobile decoder. No operational inventory/financial/provider changes. [Session](docs/agent/sessions/2026-12-12-stock-observation-final-page.md).

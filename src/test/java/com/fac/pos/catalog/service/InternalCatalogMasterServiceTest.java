@@ -76,7 +76,11 @@ class InternalCatalogMasterServiceTest {
             service.register("owner", merchant, store, "SKU", " Bad", "000123"));
         assertThrows(IllegalArgumentException.class, () ->
             service.register("owner", merchant, store, "SKU", "Bad\nName", "000123"));
-        verifyNoInteractions(products, barcodes, audit);
+        for (String invalid : new String[]{"El\ud800ma", "El\udc00ma", "\udc00\ud800", "El\u0080ma"}) {
+            assertThrows(IllegalArgumentException.class, () ->
+                service.register("owner", merchant, store, "SKU", invalid, "000123"));
+        }
+        verifyNoInteractions(auth, products, barcodes, audit);
     }
 
     @Test

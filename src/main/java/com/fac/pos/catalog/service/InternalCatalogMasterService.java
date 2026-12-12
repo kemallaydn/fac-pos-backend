@@ -1,5 +1,6 @@
 package com.fac.pos.catalog.service;
 
+import com.fac.pos.catalog.model.InternalCatalogText;
 import com.fac.pos.catalog.model.InternalCatalogSearchText;
 import com.fac.pos.audit.service.PosAuditService;
 import com.fac.pos.authorization.service.PosAuthorizationService;
@@ -344,9 +345,7 @@ public class InternalCatalogMasterService {
     }
 
     private static void validateDescription(String description) {
-        if (description == null || description.isBlank()
-                || description.length() > 200 || !description.equals(description.strip())
-                || description.chars().anyMatch(Character::isISOControl)) {
+        if (!InternalCatalogText.validLabel(description, 200)) {
             throw new IllegalArgumentException("Invalid product description");
         }
     }

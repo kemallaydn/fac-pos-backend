@@ -1,5 +1,6 @@
 package com.fac.pos.catalog.service;
 
+import com.fac.pos.catalog.model.InternalCatalogText;
 import com.fac.pos.audit.service.PosAuditService;
 import com.fac.pos.authorization.service.PosAuthorizationService;
 import com.fac.pos.authorization.service.PosPermission;
@@ -60,10 +61,7 @@ public class InternalProductCategoryProposalService {
         }
         // Validation is intentionally identical to the immutable JPA constructor.
         if (code == null || !code.matches("[A-Z][A-Z0-9_-]{0,31}")
-                || displayName == null || displayName.isBlank()
-                || displayName.length() > 120
-                || !displayName.equals(displayName.strip())
-                || displayName.chars().anyMatch(Character::isISOControl)) {
+                || !InternalCatalogText.validLabel(displayName, 120)) {
             throw new IllegalArgumentException("Invalid category proposal");
         }
         var scope = authorization.requireStorePermission(
