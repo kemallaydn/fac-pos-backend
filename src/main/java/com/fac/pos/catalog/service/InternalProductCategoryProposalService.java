@@ -177,6 +177,9 @@ public class InternalProductCategoryProposalService {
                 // A coherent snapshot must contain every identity selected by the page.
                 throw new IllegalStateException("Category proposal product unavailable");
             }
+            if (!InternalCatalogText.validLabel(item.getDescription(), 200)) {
+                throw new IllegalStateException("Invalid stored category product description");
+            }
             return new CategoryProductEntry(link.getId(), link.getOriginStoreId(),
                 item.getId(), item.getSku(), item.getDescription(), link.getStatus());
         }).toList();
@@ -196,6 +199,9 @@ public class InternalProductCategoryProposalService {
         if (!merchantId.equals(value.getMerchantId())
                 || value.getStatus() != InternalCategoryProposal.Status.PROPOSED_UNVERIFIED) {
             throw new IllegalStateException("Inconsistent category proposal identity");
+        }
+        if (!InternalCatalogText.validLabel(value.getDisplayName(), 120)) {
+            throw new IllegalStateException("Invalid stored category display name");
         }
         return new CategoryReceipt(value.getId(), value.getMerchantId(),
             value.getOriginStoreId(), value.getCategoryCode(), value.getDisplayName(),
