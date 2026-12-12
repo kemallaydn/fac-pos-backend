@@ -1,3 +1,7 @@
+## 2026-12-12 | POS-ARCH-003 | Stock observation last-page continuation
+
+- `hasNext` now false at page 1000 even if more history exists; returned rows and store scope unchanged. Four boundary combinations, invalid next request, no writes/audit tested in one JUnit regression (authored, pending CI). OpenAPI aligned with existing mobile decoder. No operational inventory/financial/provider changes. [Session](docs/agent/sessions/2026-12-12-stock-observation-final-page.md).
+
 ## 2026-12-12 | LEG-018 #101 | Server catalog search Unicode admission
 
 - Share optional and required query admission across both controllers and service. Reject isolated/reversed UTF-16 surrogate code units and existing ISO controls before identity, authorization or repository reads. Preserve literal Turkish text, valid supplementary Unicode, original strip/length rules and optional filter semantics. Three pure JUnit cases plus controller/service regressions authored; Java25/PostgreSQL CI required before squash, local full tests NOT RUN. Existing financial and external acceptance gates unchanged. [Session](docs/agent/sessions/2026-12-12T1300Z-internal-catalog-query-unicode.md).

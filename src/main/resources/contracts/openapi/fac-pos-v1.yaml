@@ -382,6 +382,8 @@ paths:
         Every entry is an independent historical PROPOSED_UNVERIFIED observation,
         NEVER current/available/reserved inventory or approved unit measurement.
         This route cannot price, sell, reserve or approve inventory.
+        hasNext describes an admissible next request; it is false on page 1000
+        even if further rows exist. Returned rows are preserved.
       x-fac-feature-flag: fac.pos.inventory.stock-count-proposal-enabled
       security:
         - bearerAuth: []
