@@ -286,4 +286,40 @@ class InternalStockCountProposalServiceTest {
     }
 
 
+
+    @Test
+    void continuationOnlyAdvertisesAnAdmissiblePageAndPreservesObservation() {
+        allow();
+        UUID id = UUID.randomUUID();
+        var observation = new InternalStockCountProposal(id, merchant, store,
+            productId, unitId, 0L, actor, Instant.now());
+        var sort = org.springframework.data.domain.Sort.by(
+            org.springframework.data.domain.Sort.Direction.DESC, "createdAt", "id");
+        for (int page : new int[]{999, 1000}) {
+            var pageable = PageRequest.of(page, 1, sort);
+            for (boolean next : new boolean[]{true, false}) {
+                when(repo.findByMerchantIdAndStoreIdAndStatus(
+                    merchant, store, Status.PROPOSED_UNVERIFIED, pageable))
+                    .thenReturn(new SliceImpl<>(List.of(observation), pageable, next));
+                var result = service.list("owner", merchant, store, page, 1);
+                assertEquals(merchant, result.merchantId());
+                assertEquals(store, result.storeId());
+                assertEquals(page, result.page());
+                assertEquals(1, result.limit());
+                assertEquals(page < 1000 && next, result.hasNext());
+                assertEquals(List.of(new InternalStockCountProposalService.Receipt(
+                    id, merchant, store, productId, unitId, 0L,
+                    Status.PROPOSED_UNVERIFIED)), result.observations());
+            }
+        }
+        verify(auth, times(4)).requireStorePermission(
+            "owner", merchant, store, PosPermission.MANAGE_CATALOG);
+        verify(repo, never()).save(any());
+        verify(repo, never()).saveAndFlush(any());
+        verifyNoInteractions(products, units, audit);
+        clearInvocations(auth, repo);
+        assertThrows(IllegalArgumentException.class,
+            () -> service.list("owner", merchant, store, 1001, 1));
+        verifyNoInteractions(auth, repo, products, units, audit);
+    }
 }

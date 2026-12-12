@@ -149,7 +149,8 @@ public class InternalStockCountProposalService {
             PageRequest.of(page, limit, Sort.by(Sort.Direction.DESC, "createdAt", "id")));
         var rows = slice.getContent().stream()
             .map(row -> receiptScoped(row, merchantId, storeId)).toList();
-        return new Page(merchantId, storeId, page, limit, slice.hasNext(), List.copyOf(rows));
+        return new Page(merchantId, storeId, page, limit,
+            page < 1000 && slice.hasNext(), List.copyOf(rows));
     }
 
     private static Receipt receiptScoped(InternalStockCountProposal proposal,
