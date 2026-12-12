@@ -544,6 +544,8 @@ paths:
         MANAGE_CATALOG permission may list PROPOSED_UNVERIFIED category histories.
         Categories are proposals, never published, priced or routable in checkout.
         Cache-Control no-store. Pages are not transactional snapshots.
+        hasNext denotes permitted continuation, not total history completeness.
+        Page 1000 retains its rows with hasNext=false.
       x-fac-feature-flag: fac.pos.catalog.internal-category-proposal-enabled
       security:
         - bearerAuth: []
@@ -637,6 +639,8 @@ paths:
         Verified OWNER or MANAGER with MANAGE_CATALOG on exact merchant/store.
         Reviews are not published categories or approved price/unit/tax/stock.
         Bounded live history, Cache-Control no-store.
+        hasNext denotes permitted continuation, not total history completeness.
+        Page 1000 retains its rows with hasNext=false.
       x-fac-feature-flag: fac.pos.catalog.internal-category-review-enabled
       security:
         - bearerAuth: []
@@ -788,6 +792,8 @@ paths:
         page; not a transactional snapshot. No per-product price, stock,
         fiscal, payment, approved units or sellable-product authorization.
         Cache-Control no-store; no provider fallback.
+        hasNext denotes permitted continuation, not total history completeness.
+        Page 1000 retains its rows with hasNext=false.
       x-fac-feature-flag: fac.pos.catalog.internal-category-proposal-enabled
       security:
         - bearerAuth: []
@@ -841,6 +847,8 @@ paths:
         Default OFF. Authorized merchant/store OWNER or MANAGER with MANAGE_CATALOG.
         Assignment history is PROPOSED_UNVERIFIED, never a live product category.
         Cache-Control no-store. No category approval, stock or sale capability.
+        hasNext denotes permitted continuation, not total history completeness.
+        Page 1000 retains its rows with hasNext=false.
       x-fac-feature-flag: fac.pos.catalog.internal-category-proposal-enabled
       security:
         - bearerAuth: []
