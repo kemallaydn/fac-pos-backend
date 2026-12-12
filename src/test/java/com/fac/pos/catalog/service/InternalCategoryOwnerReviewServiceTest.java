@@ -184,6 +184,38 @@ class InternalCategoryOwnerReviewServiceTest {
     }
 
     @Test
+    void reviewHistoryRetainsLastPageEvidenceButNeverAdvertisesPage1001() {
+        ready(MerchantRole.MANAGER, reviewer);
+        var current = event(request, merchant, reviewer, 2L, Decision.NEEDS_REVISION);
+        for (int page : new int[] {999, 1000}) {
+            for (boolean more : new boolean[] {true, false}) {
+                var pageable = PageRequest.of(page, 1,
+                    org.springframework.data.domain.Sort.by(
+                        org.springframework.data.domain.Sort.Direction.DESC, "version"));
+                when(events.findByMerchantIdAndCategoryId(merchant, categoryId, pageable))
+                    .thenReturn(new SliceImpl<>(List.of(current), pageable, more));
+                var result = service.list("signed-owner", merchant, store, categoryId, page, 1);
+                assertEquals(merchant, result.merchantId());
+                assertEquals(store, result.storeId());
+                assertEquals(categoryId, result.categoryId());
+                assertEquals(page, result.page());
+                assertEquals(1, result.limit());
+                assertEquals(page < 1000 && more, result.hasNext());
+                assertEquals(InternalCategoryProposal.Status.PROPOSED_UNVERIFIED,
+                    result.categoryStatus());
+                assertEquals(1, result.reviews().size());
+                assertEquals(request, result.reviews().getFirst().requestId());
+                assertEquals("2", result.reviews().getFirst().version());
+                assertEquals("REVIEW_ONLY_UNVERIFIED", result.reviews().getFirst().status());
+            }
+        }
+        verify(auth, times(4)).requireStorePermission(
+            "signed-owner", merchant, store, PosPermission.MANAGE_CATALOG);
+        verifyNoInteractions(audit);
+        verify(events, never()).saveAndFlush(any());
+    }
+
+    @Test
     void missingOrWrongMerchantCategoryFailsClosedAfterStoreAuth() {
         ready(MerchantRole.OWNER, reviewer);
         when(categories.findByIdAndMerchantIdAndStatus(

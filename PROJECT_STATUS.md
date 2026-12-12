@@ -19,6 +19,11 @@
 
 - #275 post-merge full CI SUCCESS. Bound internal catalog list/search alias query to actual returned products × 200 + 1 overflow witness, preserving fail-closed aggregate and per-product guards. Two new regressions (service multi-product and PG repository limit), updated existing stubs. No API/schema/feature flag changes; exact-head CI pending; local/device tests NOT RUN. See docs/LEG_018_BOUNDED_ALIAS_PAGE_READ.md.
 
+## 2026-12-12 | LEG-017 / LEG-016 | Bounded category page continuation
+
+- Four existing read-only category proposal endpoints (list, assignment history, reverse product identities and OWNER review history) already reject page >1000. At the final page retain all valid rows, but report hasNext=false regardless of the underlying Slice; earlier pages retain the normal continuation value. This aligns with existing strict mobile decoders without asserting complete history or category publication.
+- Two service regression methods authored, exercising four routes at pages 999/1000 with both underlying continuation values (16 route/boundary cases), exact retained identity and no writes/audit. Four OpenAPI GET descriptions clarified. Full Java25/Maven/PG16 CI NOT RUN at authoring; require exact-head Verify SUCCESS before squash. No schema, API shape, permission, flag, price, stock, payment or production changes. Backend #100 and mobile #81 remain open. [Session](docs/agent/sessions/2026-12-12-leg-017-category-last-page.md).
+
 ## 2026-12-10 | POS-ARCH-003 B1.27 coherent category product snapshot
 
 - Reverse category proposal page uses one PostgreSQL REPEATABLE_READ transaction for authorized category, active association Slice and product identity batch. Concurrent product disable/rename cannot mix statement revisions within that page; a new request excludes disabled identities. No instant revocation or cross-page consistency claim. Real PG16 independent connection lock/disable regression authored; local tests NOT RUN; complete exact-head Java25/PG16 CI required. No new API/schema, category publication, financial or production authority.

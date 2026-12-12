@@ -162,7 +162,7 @@ public class InternalCategoryOwnerReviewService {
             .map(entry -> receipt(entry, merchantId, categoryId)).toList();
         return new ReviewPage(merchantId, storeId, categoryId,
             InternalCategoryProposal.Status.PROPOSED_UNVERIFIED,
-            page, limit, slice.hasNext(), List.copyOf(reviews));
+            page, limit, page < 1000 && slice.hasNext(), List.copyOf(reviews));
     }
 
     private InternalCategoryProposal category(UUID merchantId, UUID categoryId) {

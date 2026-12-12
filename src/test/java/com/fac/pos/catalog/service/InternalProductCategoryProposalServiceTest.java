@@ -216,6 +216,65 @@ class InternalProductCategoryProposalServiceTest {
         verifyNoInteractions(audit);
     }
 
+    @Test void categoryListsRetainLastPageRowsButNeverAdvertisePage1001() {
+        allow();
+        var category = category(merchant);
+        var link = new InternalProductCategoryProposal(UUID.randomUUID(),
+            merchant, store, productId, categoryId, actor, Instant.now());
+        var product = new InternalCatalogProduct(productId, merchant,
+            "SKU-01", "Water", Instant.now());
+        when(categories.findByIdAndMerchantIdAndStatus(
+            categoryId, merchant, InternalCategoryProposal.Status.PROPOSED_UNVERIFIED))
+            .thenReturn(Optional.of(category));
+        when(products.findByMerchantIdAndIdInAndActiveTrue(merchant, List.of(productId)))
+            .thenReturn(List.of(product));
+        for (int page : new int[] {999, 1000}) {
+            for (boolean more : new boolean[] {true, false}) {
+                var pageable = PageRequest.of(page, 1,
+                    org.springframework.data.domain.Sort.by(
+                        org.springframework.data.domain.Sort.Direction.DESC, "createdAt", "id"));
+                when(categories.findByMerchantIdAndStatus(
+                    merchant, InternalCategoryProposal.Status.PROPOSED_UNVERIFIED, pageable))
+                    .thenReturn(new SliceImpl<>(List.of(category), pageable, more));
+                when(assignments.findByMerchantIdAndProductIdAndStatus(
+                    merchant, productId, InternalProductCategoryProposal.Status.PROPOSED_UNVERIFIED,
+                    pageable)).thenReturn(new SliceImpl<>(List.of(link), pageable, more));
+                when(assignments.findActiveProductHistoryForCategory(
+                    merchant, categoryId, InternalProductCategoryProposal.Status.PROPOSED_UNVERIFIED,
+                    pageable)).thenReturn(new SliceImpl<>(List.of(link), pageable, more));
+
+                var listed = service.listCategories("owner", merchant, store, page, 1);
+                var assigned = service.listProductCategories(
+                    "owner", merchant, store, productId, page, 1);
+                var reversed = service.listProposedCategoryProducts(
+                    "owner", merchant, store, categoryId, page, 1);
+                boolean expected = page < 1000 && more;
+                assertEquals(expected, listed.hasNext());
+                assertEquals(expected, assigned.hasNext());
+                assertEquals(expected, reversed.hasNext());
+                assertEquals(page, listed.page());
+                assertEquals(page, assigned.page());
+                assertEquals(page, reversed.page());
+                assertEquals(merchant, listed.merchantId());
+                assertEquals(store, assigned.storeId());
+                assertEquals(categoryId, reversed.categoryId());
+                assertEquals(1, listed.categories().size());
+                assertEquals(1, assigned.assignments().size());
+                assertEquals(1, reversed.products().size());
+                assertEquals(categoryId, listed.categories().getFirst().id());
+                assertEquals(link.getId(), assigned.assignments().getFirst().id());
+                assertEquals(productId, reversed.products().getFirst().productId());
+                assertEquals("SKU-01", reversed.products().getFirst().sku());
+                assertEquals(InternalCategoryProposal.Status.PROPOSED_UNVERIFIED, reversed.status());
+            }
+        }
+        verify(auth, times(12)).requireStorePermission(
+            "owner", merchant, store, PosPermission.MANAGE_CATALOG);
+        verify(categories, never()).saveAndFlush(any());
+        verify(assignments, never()).saveAndFlush(any());
+        verifyNoInteractions(audit);
+    }
+
     @Test void reverseCategoryReadRequiresPermissionBeforeAnyRepositoryAccess() {
         when(auth.requireStorePermission("cashier", merchant, store,
             PosPermission.MANAGE_CATALOG))
