@@ -1,3 +1,7 @@
+## 2026-12-12 | POS-BE-018 | Bounded draft revision and exact update readback
+
+- PostgreSQL integer revision CAS admits the last representable version and returns the existing 409 conflict on exhaustion without overflow or item mutation. Exact owner-scoped update readback must match the requested ordered items and next revision, otherwise the transaction rolls back. GET/history/versioned DELETE remain available at the final revision. Two service tests plus PostgreSQL boundary coverage authored; full local Java/PG NOT RUN, exact-head Verify required. No schema/API shape, financial, provider or production changes. [Session](docs/agent/sessions/2026-12-12-draft-revision-exhaustion.md).
+
 ## 2026-12-12 | LEG-018 #101 | Stored catalog label integrity
 
 - Internal identity list/search and exact barcode lookup reject persisted descriptions outside the current bounded Unicode write admission instead of publishing invalid identities. Existing valid literal labels and exact aliases are unchanged. No automatic repair, deletion, normalization, audit or financial authority. Privileged versioned rename remains an explicit repair path; no schema/API shape/flag/provider changes. One service regression (five malformed labels across four read routes plus valid Unicode) and one PostgreSQL historical-row/repair regression authored. Local Java/PG NOT RUN; exact-head Verify required. Device/staging and verified catalog acceptance remain open. [Session](docs/agent/sessions/2026-12-12-catalog-read-label-integrity.md).
