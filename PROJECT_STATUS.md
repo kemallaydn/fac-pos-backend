@@ -1160,3 +1160,7 @@ merge checkpoint.
 ## 2026-12-12 | POS-BE-018 / POS-BE-002 | Fully scoped draft payload reads
 
 - Exact draft GET and create/update response readback select by merchant/store/terminal/verified author/draft ID in SQL before materializing JSON. Retain service-level scope and exact-ID verification; existing 404/409 semantics and version CAS unchanged. Two unit regressions and extended PostgreSQL repository fixture cover scope mismatch and malformed foreign JSON nonmaterialization. Full local Java/PostgreSQL NOT RUN; require exact-head Verify before merge. No schema, API shape, financial/provider/device or production changes. [Session](docs/agent/sessions/2026-12-12-draft-owned-read-sql.md).
+
+## 2026-12-12 | LEG-016 #100 / LEG-017 | Consistent category identity read admission
+
+- Reuse bounded literal Unicode admission for persisted category display names and reverse category product descriptions. Malformed historical labels fail closed before publication; invalid category labels also block new assignment proposals. Valid Turkish/supplementary labels and exact links preserved. No automatic normalization, repair or deletion; historical data and audit remain unchanged. Two service tests and one actual PostgreSQL fixture regression authored, full local Java/PG NOT RUN, exact-head Verify required. No schema, API shape, flags, provider, price, inventory or financial changes. [Session](docs/agent/sessions/2026-12-12-category-read-label-integrity.md).
