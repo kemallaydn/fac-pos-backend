@@ -111,8 +111,11 @@ public class InternalCatalogMasterService {
         return barcodes.findByMerchantIdAndBarcode(merchantId, barcode)
             .flatMap(entry -> products.findByIdAndMerchantIdAndActiveTrue(
                 entry.getProductId(), merchantId)
-                .map(product -> new CatalogItemSnapshot(
-                    entry.getBarcode(), product.getSku(), product.getDescription())));
+                .map(product -> {
+                    requireValidStoredDescription(product);
+                    return new CatalogItemSnapshot(
+                        entry.getBarcode(), product.getSku(), product.getDescription());
+                }));
     }
 
     /**
@@ -202,6 +205,7 @@ public class InternalCatalogMasterService {
             aliases.add(code.getBarcode());
         }
         var items = rows.stream().map(product -> {
+            requireValidStoredDescription(product);
             var codes = codesByProduct.get(product.getId());
             if (codes == null || codes.isEmpty()) {
                 // Never pass an incomplete product/empty barcode as trustworthy.
@@ -341,6 +345,13 @@ public class InternalCatalogMasterService {
     private static void validateCode(String value) {
         if (value == null || !value.matches("[A-Za-z0-9._-]{1,64}")) {
             throw new IllegalArgumentException("Invalid catalog identity");
+        }
+    }
+
+    /** Do not publish historical labels that bypassed the current write admission. */
+    private static void requireValidStoredDescription(InternalCatalogProduct product) {
+        if (!InternalCatalogText.validLabel(product.getDescription(), 200)) {
+            throw new IllegalStateException("Invalid stored catalog description");
         }
     }
 
