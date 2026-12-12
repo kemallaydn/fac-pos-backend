@@ -99,7 +99,8 @@ class InternalCatalogAdminControllerTest {
 
     @Test
     void invalidSearchAndPageCannotResolveIdentityOrReachCatalog() {
-        for (String query : new String[]{" leading", "trailing ", "x".repeat(65)}) {
+        for (String query : new String[]{" leading", "trailing ", "x".repeat(65),
+                "El\ud800ma", "El\udc00ma", "\udc00\ud800", "El\u0080ma"}) {
             assertEquals(400, assertThrows(ResponseStatusException.class,
                 () -> controller.list(authentication, merchant, store, 0, 20, query))
                 .getStatusCode().value());

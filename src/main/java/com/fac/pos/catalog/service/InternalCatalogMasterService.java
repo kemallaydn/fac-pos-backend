@@ -1,5 +1,6 @@
 package com.fac.pos.catalog.service;
 
+import com.fac.pos.catalog.model.InternalCatalogSearchText;
 import com.fac.pos.audit.service.PosAuditService;
 import com.fac.pos.authorization.service.PosAuthorizationService;
 import com.fac.pos.authorization.service.PosPermission;
@@ -133,8 +134,7 @@ public class InternalCatalogMasterService {
                 || limit < 1 || limit > 50) {
             throw new IllegalArgumentException("Invalid catalog page");
         }
-        if (query != null && (query.length() > 64 || !query.equals(query.strip())
-                || query.chars().anyMatch(Character::isISOControl))) {
+        if (!InternalCatalogSearchText.validOptional(query)) {
             throw new IllegalArgumentException("Invalid catalog search");
         }
         authorization.requireStorePermission(
@@ -154,9 +154,7 @@ public class InternalCatalogMasterService {
             String query, int page, int limit) {
         if (merchantId == null || storeId == null || terminalId == null ||
                 page < 0 || page > 1000 || limit < 1 || limit > 20 ||
-                query == null || query.length() < 2 || query.length() > 64 ||
-                !query.equals(query.strip()) ||
-                query.chars().anyMatch(Character::isISOControl)) {
+                !InternalCatalogSearchText.validRequired(query)) {
             throw new IllegalArgumentException("Invalid internal identity search");
         }
         authorization.requireActiveTerminalForSale(

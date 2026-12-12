@@ -1,5 +1,6 @@
 package com.fac.pos.catalog.controller;
 
+import com.fac.pos.catalog.model.InternalCatalogSearchText;
 import com.fac.pos.catalog.service.InternalCatalogMasterService;
 import com.fac.pos.catalog.service.InternalCatalogMasterService.RegisteredProduct;
 import com.fac.pos.catalog.service.InternalCatalogMasterService.ListedProducts;
@@ -48,9 +49,7 @@ public class InternalCatalogAdminController {
             @RequestParam(name = "limit", defaultValue = "20") int limit,
             @RequestParam(name = "query", required = false) String query) {
         if (page < 0 || page > 1000 || limit < 1 || limit > 50 ||
-                (query != null && (query.length() > 64 ||
-                    !query.equals(query.strip()) ||
-                    query.chars().anyMatch(Character::isISOControl)))) {
+                !InternalCatalogSearchText.validOptional(query)) {
             throw invalid();
         }
         String actor = identity.requireIdentityId(authentication);

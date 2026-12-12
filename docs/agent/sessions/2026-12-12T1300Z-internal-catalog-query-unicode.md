@@ -7,3 +7,7 @@ Connected GitHub editor; no local checkout. Repo kemallaydn/fac-pos-backend; bra
 Reject malformed UTF-16 surrogate sequences before manager or terminal identity search can reach authorization/database. Retain existing length, strip, control rules and valid Unicode literals. Legacy ProductSearchModal/index.js supplies free text (OBSERVED); Unicode admission is a modern boundary. No schema, permissions, flags, pricing, stock, payment or production changes.
 
 Full app/Java/PG and device/staging/provider tests NOT RUN locally. Existing financial and device release gates remain closed. Next: narrow implementation and regressions, status checkpoint, exact-head CI before squash.
+
+## PAUSED_CI
+
+Shared InternalCatalogSearchText admits existing optional/required query shapes and rejects isolated/reversed UTF-16 surrogates before controller identity resolution or service authorization/database. Valid paired supplementary code points and literal Turkish text preserved. Three new unit tests and existing controller/service negative cases extended. Local Maven/PG16 NOT RUN; require complete exact-head Verify before squash. No API shape, data migration, flags, provider or finance changes. Next: PR CI and exact head verification, then final checkpoint comment.
