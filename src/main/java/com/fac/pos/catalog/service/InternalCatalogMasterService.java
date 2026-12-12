@@ -211,8 +211,9 @@ public class InternalCatalogMasterService {
             return new ListedProduct(product.getId(), product.getSku(),
                 product.getDescription(), List.copyOf(codes));
         }).toList();
+        // hasNext describes an admissible next request, not total catalog completeness.
         return new ListedProducts(merchantId, storeId, page, limit,
-            slice.hasNext(), List.copyOf(items));
+            page < 1000 && slice.hasNext(), List.copyOf(items));
     }
 
     /** An INTERNAL identity is NOT a priced/stocked product or sellable quote. */

@@ -1,3 +1,9 @@
+## 2026-12-12 | LEG-018 #101 | Bounded last-page continuation
+
+- Both manager catalog list and attested-terminal identity search already reject pages greater than 1000. Preserve the last permitted page's products and aliases while returning hasNext=false there even when the underlying database Slice has more rows. Earlier pages retain normal Slice continuation; this is not a guarantee of complete catalog enumeration. Matches existing strict mobile decoder and UI bounds.
+- Service regression covers both authorized callers, page 999 and page 1000, exact identity/aliases and no audit write; both OpenAPI descriptions clarify continuation semantics. Source commits 7c6561d9 and a1a947fc, contract commit 7a1bf657. New Java/Maven/PG16 CI NOT RUN at authoring. Require exact-head complete CI before squash. #101 stays OPEN pending wider legacy/device/staging acceptance; no API shape, schema, permission, feature flag, finance or production changes.
+- [Session](docs/agent/sessions/2026-12-12-leg-018-internal-catalog-final-page.md).
+
 ## 2026-12-11 | LEG-017 | Independent OWNER review preflight before durable intent
 
 - Backend #287 and mobile #393/#394/#395 merged after exact-head required CI SUCCESS. Native bridge #396 remains pending. New GET-only preflight under existing default-OFF review flags shares independent OWNER/store authorization with POST and exact receipt recovery; returns scoped current version without author identity or review/audit write. Self-review and non-OWNER are denied before version access. Exhausted version returns 409. Existing contracts/POST checks preserved.
