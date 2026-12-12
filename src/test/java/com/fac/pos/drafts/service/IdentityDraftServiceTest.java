@@ -146,6 +146,45 @@ class IdentityDraftServiceTest {
     }
 
     @Test
+    void finalRepresentableRevisionIsUsableButExhaustedUpdatesConflict() {
+        int max = Integer.MAX_VALUE;
+        when(repository.update(draft, merchant, store, terminal, author, max - 1, lines, instant))
+            .thenReturn(1);
+        when(repository.findOwned(merchant, store, terminal, author, draft))
+            .thenReturn(Optional.of(row(max, author, store, lines)));
+        assertEquals(max, service.update("verified-user", cmd(max - 1, lines)).version());
+        assertEquals(max, service.get("verified-user", merchant, store, terminal, draft).version());
+
+        when(repository.update(draft, merchant, store, terminal, author, max, lines, instant))
+            .thenReturn(0);
+        clearInvocations(repository);
+        assertEquals(409, assertThrows(ResponseStatusException.class,
+            () -> service.update("verified-user", cmd(max, lines))).getStatusCode().value());
+        verify(repository, never()).findOwned(any(), any(), any(), any(), any());
+        when(repository.delete(draft, merchant, store, terminal, author, max)).thenReturn(1);
+        service.delete("verified-user", merchant, store, terminal, draft, max);
+    }
+
+    @Test
+    void updateRejectsUnexpectedRevisionAndChangedItemsInReadback() {
+        when(repository.update(draft, merchant, store, terminal, author, 1, lines, instant))
+            .thenReturn(1);
+        for (Row unexpected : List.of(
+            row(1, author, store, lines),
+            row(3, author, store, lines),
+            row(2, author, store, List.of(new IdentityDraftLine(
+                "8690000000012", "SKU-12", "Ürün", 3))))) {
+            when(repository.findOwned(merchant, store, terminal, author, draft))
+                .thenReturn(Optional.of(unexpected));
+            assertThrows(IllegalStateException.class,
+                () -> service.update("verified-user", cmd(1, lines)));
+        }
+        when(repository.findOwned(merchant, store, terminal, author, draft))
+            .thenReturn(Optional.of(row(2, author, store, lines)));
+        assertEquals(lines, service.update("verified-user", cmd(1, lines)).items());
+    }
+
+    @Test
     void mostRecentDraftIsResolvedOnlyAfterActiveTerminalAuthorization() {
         when(repository.latest(merchant, store, terminal, author))
             .thenReturn(Optional.of(row(5, author, store, lines)));
