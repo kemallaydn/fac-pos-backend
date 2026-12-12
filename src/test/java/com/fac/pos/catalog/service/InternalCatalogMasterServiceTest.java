@@ -209,6 +209,42 @@ class InternalCatalogMasterServiceTest {
     }
 
     @Test
+    void managerAndTerminalKeepLastPageRowsButNeverAdvertiseAnInvalidNextPage() {
+        UUID terminal = UUID.randomUUID(), id = UUID.randomUUID();
+        when(auth.requireActiveTerminalForSale("reader", merchant, store, terminal))
+            .thenReturn(new PosAuthorizationService.AuthorizedStore(
+                user, merchant, store, MerchantRole.CASHIER));
+        var product = new InternalCatalogProduct(
+            id, merchant, "SKU-APPLE", "Elma", Instant.now());
+        when(products.searchActiveMerchantIdentity(
+            eq(merchant), eq("Elma"), any(Pageable.class)))
+            .thenAnswer(invocation -> new SliceImpl<>(List.of(product),
+                invocation.getArgument(2, Pageable.class), true));
+        when(barcodes.findByMerchantIdAndProductIdInOrderByBarcodeAsc(
+            eq(merchant), eq(List.of(id)), eq(PageRequest.of(0, 201))))
+            .thenReturn(List.of(new InternalCatalogBarcode(
+                UUID.randomUUID(), merchant, id, "000123", Instant.now())));
+
+        for (int page : new int[] {999, 1000}) {
+            var managerPage = service.listProducts(
+                "owner", merchant, store, page, 1, "Elma");
+            var terminalPage = service.searchForAttestedTerminal(
+                "reader", merchant, store, terminal, "Elma", page, 1);
+            assertEquals(page, managerPage.page());
+            assertEquals(page < 1000, managerPage.hasNext());
+            assertEquals(managerPage, terminalPage);
+            assertEquals(1, managerPage.products().size());
+            assertEquals(id, managerPage.products().getFirst().id());
+            assertEquals(List.of("000123"), managerPage.products().getFirst().barcodes());
+        }
+        verify(auth, times(2)).requireStorePermission(
+            "owner", merchant, store, PosPermission.MANAGE_CATALOG);
+        verify(auth, times(2)).requireActiveTerminalForSale(
+            "reader", merchant, store, terminal);
+        verifyNoInteractions(audit);
+    }
+
+    @Test
     void unauthorizedOrInvalidTerminalSearchNeverReadsMerchantCatalog() {
         UUID terminal = UUID.randomUUID();
         when(auth.requireActiveTerminalForSale("foreign", merchant, store, terminal))
