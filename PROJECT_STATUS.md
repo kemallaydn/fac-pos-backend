@@ -1,3 +1,7 @@
+## 2026-12-13 | POS-ARCH-003 #178 | Exact stock observation receipt integrity
+
+- Validate exact requested product/unit IDs before saving and exact saved observation identity, scope, product/unit, quantity and observer before audit. Exact single reads and both comparison operands reject wrong IDs; all receipt paths reject missing dimensions, wrong state or out-of-range atoms. Reject incomplete read scope before authorization. Five JUnit regressions authored using synthetic inconsistent repository responses. Full local Java/PG NOT RUN; require exact-head full Verify SUCCESS. No schema, API shape, audit format, flag, provider or operational stock/financial changes. [Session](docs/agent/sessions/2026-12-13-stock-observation-receipt-integrity.md).
+
 ## 2026-12-12 | POS-BE-023 | Exact owner-terminal draft history index
 
 - Additive V62 nonunique B-tree matches merchant/store/terminal/author and descending updated_at/id keyset. Preserve the V16 index, queries, DTOs, authorization and data. PG16 regression checks exact index definition and interleaved owner/terminal pages with timestamp ties; production migration test checks V62 and both indexes. Full local Java/PG NOT RUN; exact-head Verify required. No measured speedup or production migration claimed; schedule index build in an approved migration window. No financial or privilege changes. [Session](docs/agent/sessions/2026-12-12-draft-history-scope-index.md).
