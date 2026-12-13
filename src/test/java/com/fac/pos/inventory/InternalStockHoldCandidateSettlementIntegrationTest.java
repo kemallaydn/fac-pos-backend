@@ -440,4 +440,86 @@ class InternalStockHoldCandidateSettlementIntegrationTest {
         assertEquals(0, balance(pending, "reserved_atoms"));
     }
 
+
+    @Test
+    void consistencyDetectsReleaseFulfillmentDriftEvenWhenConservationAndVersionsMatch() {
+        Scope scope = seed(10), foreign = seed(3);
+        UUID holdId = place(scope, 6);
+        settlement().apply(UUID.randomUUID(), holdId, scope, 0, Action.RELEASE, 2);
+        settlement().apply(UUID.randomUUID(), holdId, scope, 1, Action.FULFILL, 3);
+        var consistency = new InternalStockHoldCandidateConsistency(dataSource);
+        assertEquals(Result.CONSISTENT, consistency.inspect(scope));
+        assertEquals(1, jdbc.update("""
+            UPDATE pos_internal_stock_hold_candidate_states
+            SET released_atoms=3, fulfilled_atoms=2 WHERE hold_id=?
+            """, holdId));
+        assertEquals(1, balance(scope, "reserved_atoms"));
+        assertEquals(1, hold(holdId, "remaining_atoms"));
+        assertEquals(2, hold(holdId, "hold_version"));
+        assertEquals(Result.INCONSISTENT, consistency.inspect(scope));
+        assertEquals(Result.CONSISTENT, consistency.inspect(foreign));
+        assertEquals(3, hold(holdId, "released_atoms"));
+        assertEquals(2, hold(holdId, "fulfilled_atoms"));
+        assertEquals(2, eventCount(holdId));
+    }
+
+    @Test
+    void consistencyRejectsDuplicateOrGappedAppliedVersionsEvenWhenTotalsMatch() {
+        for (long secondVersion : new long[]{0, 2}) {
+            Scope scope = seed(10);
+            UUID holdId = place(scope, 4);
+            settlement().apply(UUID.randomUUID(), holdId, scope, 0, Action.RELEASE, 1);
+            // A synthetic writer can advance the state and finalize a receipt
+            // whose own CHECKs are valid, but whose version sequence is not.
+            UUID request = UUID.randomUUID();
+            assertEquals(1, jdbc.update("""
+                INSERT INTO pos_internal_stock_hold_candidate_settlements
+                  (request_id, hold_id, action, requested_atoms, expected_hold_version)
+                VALUES (?, ?, 'RELEASE', 1, ?)
+                """, request, holdId, secondVersion));
+            assertEquals(1, jdbc.update("""
+                UPDATE pos_internal_stock_hold_candidate_settlements
+                SET outcome='APPLIED', result_hold_version=? WHERE request_id=?
+                """, secondVersion + 1, request));
+            assertEquals(1, jdbc.update("""
+                UPDATE pos_internal_stock_hold_candidate_states
+                SET released_atoms=2, remaining_atoms=2, hold_version=2 WHERE hold_id=?
+                """, holdId));
+            assertEquals(1, jdbc.update("""
+                UPDATE pos_internal_stock_hold_candidate_balances
+                SET reserved_atoms=2, version=3
+                WHERE merchant_id=? AND store_id=? AND product_id=? AND unit_id=?
+                """, scope.merchantId(), scope.storeId(), scope.productId(), scope.unitId()));
+            var consistency = new InternalStockHoldCandidateConsistency(dataSource);
+            assertEquals(Result.INCONSISTENT, consistency.inspect(scope));
+            assertEquals(2, eventCount(holdId));
+            assertEquals(2, balance(scope, "reserved_atoms"));
+            assertEquals(2, hold(holdId, "released_atoms"));
+        }
+    }
+
+    @Test
+    void consistencyRejectsCommittedPendingSettlementAndMissingVersionEvidence() {
+        Scope pending = seed(5), missing = seed(5), clean = seed(5);
+        UUID pendingHold = place(pending, 2), missingHold = place(missing, 2);
+        place(clean, 2);
+        assertEquals(1, jdbc.update("""
+            INSERT INTO pos_internal_stock_hold_candidate_settlements
+              (request_id, hold_id, action, requested_atoms, expected_hold_version)
+            VALUES (?, ?, 'FULFILL', 1, 0)
+            """, UUID.randomUUID(), pendingHold));
+        assertEquals(1, jdbc.update("""
+            UPDATE pos_internal_stock_hold_candidate_states
+            SET hold_version=1 WHERE hold_id=?
+            """, missingHold));
+        var consistency = new InternalStockHoldCandidateConsistency(dataSource);
+        assertEquals(Result.INCONSISTENT, consistency.inspect(pending));
+        assertEquals(Result.INCONSISTENT, consistency.inspect(missing));
+        assertEquals(Result.CONSISTENT, consistency.inspect(clean));
+        assertEquals(2, balance(pending, "reserved_atoms"));
+        assertEquals(1, eventCount(pendingHold));
+        assertEquals(0, eventCount(missingHold));
+        assertEquals(1, hold(missingHold, "hold_version"));
+    }
+
 }
