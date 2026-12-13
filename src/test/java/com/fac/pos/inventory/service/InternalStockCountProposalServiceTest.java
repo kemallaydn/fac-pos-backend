@@ -322,4 +322,115 @@ class InternalStockCountProposalServiceTest {
             () -> service.list("owner", merchant, store, 1001, 1));
         verifyNoInteractions(auth, repo, products, units, audit);
     }
+
+
+    @Test
+    void proposalRejectsWrongSameMerchantProductOrUnitBeforeSaving() {
+        validSources();
+        when(products.findByIdAndMerchantIdAndActiveTrue(productId, merchant))
+            .thenReturn(Optional.of(new InternalCatalogProduct(
+                UUID.randomUUID(), merchant, "SKU-OTHER", "Wrong product", Instant.now())));
+        assertThrows(IllegalStateException.class,
+            () -> service.propose("owner", merchant, store, productId, unitId, 5));
+        verifyNoInteractions(units, audit);
+        when(products.findByIdAndMerchantIdAndActiveTrue(productId, merchant))
+            .thenReturn(Optional.of(new InternalCatalogProduct(
+                productId, merchant, "SKU-001", "Correct product", Instant.now())));
+        when(units.findByIdAndMerchantIdAndStatus(unitId, merchant,
+            InternalUnitDefinitionProposal.Status.PROPOSED_UNVERIFIED))
+            .thenReturn(Optional.of(new InternalUnitDefinitionProposal(
+                UUID.randomUUID(), merchant, store, "EA", Dimension.COUNT, 0,
+                actor, Instant.now())));
+        assertThrows(IllegalStateException.class,
+            () -> service.propose("owner", merchant, store, productId, unitId, 5));
+        verify(repo, never()).saveAndFlush(any());
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void proposalRejectsMismatchedSavedEvidenceBeforeAudit() {
+        validSources();
+        for (String field : List.of("id", "merchant", "store", "product", "unit", "quantity", "observer")) {
+            when(repo.saveAndFlush(any(InternalStockCountProposal.class))).thenAnswer(invocation -> {
+                InternalStockCountProposal candidate = invocation.getArgument(0);
+                return new InternalStockCountProposal(
+                    field.equals("id") ? UUID.randomUUID() : candidate.getId(),
+                    field.equals("merchant") ? UUID.randomUUID() : merchant,
+                    field.equals("store") ? UUID.randomUUID() : store,
+                    field.equals("product") ? UUID.randomUUID() : productId,
+                    field.equals("unit") ? UUID.randomUUID() : unitId,
+                    field.equals("quantity") ? 6 : 5,
+                    field.equals("observer") ? UUID.randomUUID() : actor,
+                    candidate.getCreatedAt());
+            });
+            assertThrows(IllegalStateException.class,
+                () -> service.propose("owner", merchant, store, productId, unitId, 5), field);
+        }
+        when(repo.saveAndFlush(any(InternalStockCountProposal.class))).thenReturn(null);
+        assertThrows(IllegalStateException.class,
+            () -> service.propose("owner", merchant, store, productId, unitId, 5));
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void exactReadAndBothComparisonOperandsRejectWrongSameScopeIdentity() {
+        allow();
+        UUID id = UUID.randomUUID(), other = UUID.randomUUID();
+        var wrong = new InternalStockCountProposal(UUID.randomUUID(), merchant, store,
+            productId, unitId, 3, actor, Instant.now());
+        when(repo.findByIdAndMerchantIdAndStoreIdAndStatus(
+            id, merchant, store, Status.PROPOSED_UNVERIFIED)).thenReturn(Optional.of(wrong));
+        assertThrows(IllegalStateException.class,
+            () -> service.read("owner", merchant, store, id));
+        assertThrows(IllegalStateException.class,
+            () -> service.compare("owner", merchant, store, id, other));
+        verify(repo, never()).findByIdAndMerchantIdAndStoreIdAndStatus(
+            other, merchant, store, Status.PROPOSED_UNVERIFIED);
+        when(repo.findByIdAndMerchantIdAndStoreIdAndStatus(
+            id, merchant, store, Status.PROPOSED_UNVERIFIED)).thenReturn(Optional.of(
+                new InternalStockCountProposal(id, merchant, store, productId, unitId, 5,
+                    actor, Instant.now())));
+        when(repo.findByIdAndMerchantIdAndStoreIdAndStatus(
+            other, merchant, store, Status.PROPOSED_UNVERIFIED)).thenReturn(Optional.of(wrong));
+        assertThrows(IllegalStateException.class,
+            () -> service.compare("owner", merchant, store, id, other));
+        verifyNoInteractions(audit, products, units);
+    }
+
+    @Test
+    void malformedPersistedQuantityOrMissingDimensionCannotEscapeReadOrList() {
+        allow();
+        UUID id = UUID.randomUUID();
+        for (String field : List.of("negative", "oversized", "product", "unit", "id", "status")) {
+            var row = mock(InternalStockCountProposal.class);
+            when(row.getId()).thenReturn(field.equals("id") ? null : id);
+            when(row.getMerchantId()).thenReturn(merchant);
+            when(row.getStoreId()).thenReturn(store);
+            when(row.getProductId()).thenReturn(field.equals("product") ? null : productId);
+            when(row.getUnitProposalId()).thenReturn(field.equals("unit") ? null : unitId);
+            when(row.getStatus()).thenReturn(field.equals("status") ? null : Status.PROPOSED_UNVERIFIED);
+            when(row.getQuantityAtoms()).thenReturn(field.equals("negative") ? -1L
+                : field.equals("oversized") ? InternalStockCountProposal.MAX_QUANTITY_ATOMS + 1 : 0L);
+            when(repo.findByIdAndMerchantIdAndStoreIdAndStatus(
+                id, merchant, store, Status.PROPOSED_UNVERIFIED)).thenReturn(Optional.of(row));
+            when(repo.findByMerchantIdAndStoreIdAndStatus(
+                eq(merchant), eq(store), eq(Status.PROPOSED_UNVERIFIED), any()))
+                .thenReturn(new SliceImpl<>(List.of(row), PageRequest.of(0, 20), false));
+            assertThrows(IllegalStateException.class,
+                () -> service.read("owner", merchant, store, id), field);
+            assertThrows(IllegalStateException.class,
+                () -> service.list("owner", merchant, store, 0, 20), field);
+        }
+        verifyNoInteractions(audit, products, units);
+    }
+
+    @Test
+    void incompleteExactReadScopeIsRejectedBeforeAnyAuthorizationOrLookup() {
+        UUID id = UUID.randomUUID();
+        assertThrows(IllegalArgumentException.class,
+            () -> service.read("owner", null, store, id));
+        assertThrows(IllegalArgumentException.class,
+            () -> service.read("owner", merchant, null, id));
+        verifyNoInteractions(auth, products, units, repo, audit);
+    }
 }
