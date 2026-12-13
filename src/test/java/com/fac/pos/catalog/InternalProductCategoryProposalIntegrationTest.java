@@ -942,4 +942,62 @@ class InternalProductCategoryProposalIntegrationTest {
             """, Integer.class, maker.merchant()));
     }
 
+
+    @Test
+    void categoryReadRejectsHistoricalLabelsWithoutChangingStoredProposalsOrProducts() {
+        var owner = scope(MerchantRole.OWNER);
+        UUID productId = product(owner);
+        var category = categories.proposeCategory(owner.identity(), owner.merchant(),
+            owner.store(), "FRUIT", "Meyve 🍎");
+        var link = categories.proposeProductCategory(owner.identity(), owner.merchant(),
+            owner.store(), productId, category.id());
+        assertEquals("Meyve 🍎", categories.listCategories(owner.identity(), owner.merchant(),
+            owner.store(), 0, 20).categories().getFirst().displayName());
+
+        // V36 permits an internal control character; the service no longer publishes it.
+        String malformedProduct = "Elma\tKutu";
+        assertEquals(1, jdbc.update(
+            "UPDATE pos_internal_catalog_products SET description=? WHERE id=?",
+            malformedProduct, productId));
+        assertThrows(IllegalStateException.class, () -> categories.listProposedCategoryProducts(
+            owner.identity(), owner.merchant(), owner.store(), category.id(), 0, 20));
+        assertEquals(malformedProduct, jdbc.queryForObject(
+            "SELECT description FROM pos_internal_catalog_products WHERE id=?",
+            String.class, productId));
+
+        // Restore a valid fixture without changing the proposal relationship.
+        assertEquals(1, jdbc.update(
+            "UPDATE pos_internal_catalog_products SET description=? WHERE id=?",
+            "İncir 🍎", productId));
+        var restored = categories.listProposedCategoryProducts(owner.identity(), owner.merchant(),
+            owner.store(), category.id(), 0, 20).products().getFirst();
+        assertEquals("İncir 🍎", restored.description());
+        assertEquals(link.id(), restored.proposalId());
+
+        // PostgreSQL counts Unicode characters; the Java admission bounds UTF-16 units.
+        UUID historicalId = UUID.randomUUID();
+        String historicalName = "🍎".repeat(61);
+        assertEquals(1, jdbc.update("""
+            INSERT INTO pos_internal_category_proposals
+            (id, merchant_id, origin_store_id, category_code, display_name,
+             proposed_by, status, created_at)
+            VALUES (?,?,?,?,?,?,'PROPOSED_UNVERIFIED',now())
+            """, historicalId, owner.merchant(), owner.store(), "HISTORICAL",
+            historicalName, owner.actor()));
+        assertThrows(IllegalStateException.class, () -> categories.listCategories(
+            owner.identity(), owner.merchant(), owner.store(), 0, 20));
+        assertThrows(IllegalStateException.class, () -> categories.listProposedCategoryProducts(
+            owner.identity(), owner.merchant(), owner.store(), historicalId, 0, 20));
+        assertEquals(historicalName, jdbc.queryForObject(
+            "SELECT display_name FROM pos_internal_category_proposals WHERE id=?",
+            String.class, historicalId));
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_product_category_proposals WHERE merchant_id=?
+            """, Integer.class, owner.merchant()));
+        assertEquals(2, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_audit_events WHERE merchant_id=?
+              AND action IN ('INTERNAL_CATEGORY_PROPOSED','INTERNAL_PRODUCT_CATEGORY_PROPOSED')
+            """, Integer.class, owner.merchant()));
+    }
+
 }
