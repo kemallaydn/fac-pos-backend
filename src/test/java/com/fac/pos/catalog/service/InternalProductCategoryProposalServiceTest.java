@@ -352,4 +352,63 @@ class InternalProductCategoryProposalServiceTest {
             any(), anyList());
     }
 
+
+    @Test void historicalCategoryLabelsAreRejectedBeforePublicationOrNewAssignments() {
+        validReferences();
+        var historical = spy(category(merchant));
+        when(categories.findByMerchantIdAndStatus(eq(merchant),
+            eq(InternalCategoryProposal.Status.PROPOSED_UNVERIFIED), any()))
+            .thenReturn(new SliceImpl<>(List.of(historical), PageRequest.of(0, 20), false));
+        when(categories.findByIdAndMerchantIdAndStatus(categoryId, merchant,
+            InternalCategoryProposal.Status.PROPOSED_UNVERIFIED))
+            .thenReturn(Optional.of(historical));
+
+        for (String label : List.of("Bad\tName", "\u2003Name", "El\ud800ma",
+                "🍎".repeat(61))) {
+            doReturn(label).when(historical).getDisplayName();
+            assertThrows(IllegalStateException.class, () ->
+                service.listCategories("owner", merchant, store, 0, 20));
+            assertThrows(IllegalStateException.class, () ->
+                service.listProposedCategoryProducts("owner", merchant, store, categoryId, 0, 20));
+            assertThrows(IllegalStateException.class, () ->
+                service.proposeProductCategory("owner", merchant, store, productId, categoryId));
+        }
+        doReturn("İçecek 🍎").when(historical).getDisplayName();
+        assertEquals("İçecek 🍎",
+            service.listCategories("owner", merchant, store, 0, 20).categories().getFirst().displayName());
+        verifyNoInteractions(assignments, audit);
+        verify(categories, never()).saveAndFlush(any());
+    }
+
+    @Test void categoryProductProjectionUsesTheSameLabelAdmissionAsCatalogSearch() {
+        allow();
+        when(categories.findByIdAndMerchantIdAndStatus(categoryId, merchant,
+            InternalCategoryProposal.Status.PROPOSED_UNVERIFIED))
+            .thenReturn(Optional.of(category(merchant)));
+        var link = new InternalProductCategoryProposal(UUID.randomUUID(),
+            merchant, store, productId, categoryId, actor, Instant.now());
+        when(assignments.findActiveProductHistoryForCategory(eq(merchant), eq(categoryId),
+            eq(InternalProductCategoryProposal.Status.PROPOSED_UNVERIFIED), any()))
+            .thenReturn(new SliceImpl<>(List.of(link), PageRequest.of(0, 20), false));
+
+        for (String label : List.of("Elma\tKutu", "\u2003Elma", "El\ud800ma",
+                "🍎".repeat(101))) {
+            when(products.findByMerchantIdAndIdInAndActiveTrue(merchant, List.of(productId)))
+                .thenReturn(List.of(new InternalCatalogProduct(productId, merchant,
+                    "SKU-01", label, Instant.now())));
+            assertThrows(IllegalStateException.class, () ->
+                service.listProposedCategoryProducts("owner", merchant, store, categoryId, 0, 20));
+        }
+        when(products.findByMerchantIdAndIdInAndActiveTrue(merchant, List.of(productId)))
+            .thenReturn(List.of(new InternalCatalogProduct(productId, merchant,
+                "SKU-01", "İncir 🍎", Instant.now())));
+        var result = service.listProposedCategoryProducts("owner", merchant, store, categoryId, 0, 20);
+        assertEquals(link.getId(), result.products().getFirst().proposalId());
+        assertEquals(productId, result.products().getFirst().productId());
+        assertEquals("İncir 🍎", result.products().getFirst().description());
+        verifyNoInteractions(audit);
+        verify(products, never()).saveAndFlush(any());
+        verify(assignments, never()).saveAndFlush(any());
+    }
+
 }
