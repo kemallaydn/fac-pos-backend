@@ -139,6 +139,26 @@ class IdentityDraftRepositoryIntegrationTest {
         assertEquals(draft, drafts.latest(merchant, store, terminal, user).orElseThrow().id());
         assertEquals(List.of(draft), drafts.history(merchant, store, terminal, user, 10)
             .stream().map(IdentityDraftRepository.Summary::id).toList());
+        // PostgreSQL INTEGER admits the last revision, but must not evaluate
+        // version + 1 at exhaustion. The final revision remains readable/deletable.
+        UUID exhausted = UUID.randomUUID();
+        assertEquals(1, drafts.insert(exhausted, merchant, store, terminal, user, items, now));
+        assertEquals(1, jdbc.update("UPDATE pos_identity_drafts SET version = ? WHERE id = ?",
+            Integer.MAX_VALUE - 1, exhausted));
+        assertEquals(1, drafts.update(exhausted, merchant, store, terminal, user,
+            Integer.MAX_VALUE - 1, modified, now.plusSeconds(10)));
+        var finalRevision = drafts.findOwned(merchant, store, terminal, user, exhausted).orElseThrow();
+        assertEquals(Integer.MAX_VALUE, finalRevision.version());
+        assertEquals(modified, finalRevision.items());
+        assertEquals(now.plusSeconds(10), finalRevision.updatedAt());
+        assertEquals(0, drafts.update(exhausted, merchant, store, terminal, user,
+            Integer.MAX_VALUE, items, now.plusSeconds(11)));
+        assertEquals(finalRevision,
+            drafts.findOwned(merchant, store, terminal, user, exhausted).orElseThrow());
+        assertEquals(Integer.MAX_VALUE, drafts.history(merchant, store, terminal, user, 1)
+            .getFirst().version());
+        assertEquals(1, drafts.delete(exhausted, merchant, store, terminal, user, Integer.MAX_VALUE));
+
         // V16 admits arrays with malformed line fields. Foreign scope must be
         // excluded by SQL before the JSON payload is deserialized.
         UUID corruptDraft = UUID.randomUUID();

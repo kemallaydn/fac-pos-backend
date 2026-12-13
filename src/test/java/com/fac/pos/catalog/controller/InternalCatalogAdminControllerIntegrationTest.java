@@ -216,10 +216,11 @@ class InternalCatalogAdminControllerIntegrationTest {
                     } while (!blocked && !reading.isDone() && System.nanoTime() < deadline);
                 }
                 assertTrue(blocked, "Reader reached the blocked alias query");
+                // Advance the persisted timestamp, independent of JVM/Docker clock skew.
                 try (var rename = writer.prepareStatement("""
                     UPDATE pos_internal_catalog_products
                     SET description = 'Yeni Elma', row_version = row_version + 1,
-                        updated_at = clock_timestamp()
+                        updated_at = updated_at + INTERVAL '1 microsecond'
                     WHERE id = ? AND merchant_id = ?
                     """)) {
                     rename.setObject(1, productId);

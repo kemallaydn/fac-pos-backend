@@ -49,7 +49,7 @@ public class IdentityDraftRepository {
                    updated_at = :at
              WHERE id = :id AND merchant_id = :merchant AND store_id = :store
                AND terminal_id = :terminal AND created_by_user_id = :user
-               AND version = :version
+               AND version = :version AND version < 2147483647
             """, params(id, merchantId, storeId, terminalId, userId)
                 .addValue("version", expectedVersion)
                 .addValue("items", json(items)).addValue("at", java.sql.Timestamp.from(at)));
