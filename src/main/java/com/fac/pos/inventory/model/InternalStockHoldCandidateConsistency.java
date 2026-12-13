@@ -23,11 +23,11 @@ public final class InternalStockHoldCandidateConsistency {
     }
 
     /**
-     * Compare one exact candidate balance with the remaining quantities of
-     * its HELD receipts. A single PostgreSQL statement observes one snapshot,
-     * including during concurrent atomic admissions and settlements.
-     * A missing balance is never treated as a valid zero balance.
-     * This does not prove event history, actual inventory or permission.
+     * Compare one exact candidate balance with its HELD states and reconcile
+     * each hold's released/fulfilled atoms and version with applied events.
+     * One PostgreSQL statement observes one snapshot, including during atomic
+     * admissions and settlements. A missing balance is not a valid zero balance.
+     * This is an invariant check, not proof of actual inventory or permission.
      */
     public Result inspect(Scope scope) {
         Objects.requireNonNull(scope);
@@ -39,6 +39,16 @@ public final class InternalStockHoldCandidateConsistency {
                         OR (r.outcome = 'HELD' AND
                             (s.hold_id IS NULL OR s.original_atoms <> r.requested_atoms))
                         OR (r.outcome <> 'HELD' AND s.hold_id IS NOT NULL)
+                        OR (r.outcome = 'HELD' AND (
+                             e.pending_count > 0
+                             OR s.released_atoms::numeric <> e.released_atoms
+                             OR s.fulfilled_atoms::numeric <> e.fulfilled_atoms
+                             OR s.hold_version <> e.applied_count
+                             OR e.applied_count <> e.distinct_versions
+                             OR (e.applied_count > 0 AND
+                                 (e.first_version <> 0 OR
+                                  e.last_version <> s.hold_version - 1))
+                           ))
                    ) > 0 THEN 'INCONSISTENT'
                    WHEN b.reserved_atoms::numeric <> COALESCE(
                      sum(s.remaining_atoms) FILTER (WHERE r.outcome = 'HELD'), 0)
@@ -51,6 +61,24 @@ public final class InternalStockHoldCandidateConsistency {
                    AND r.product_id = b.product_id AND r.unit_id = b.unit_id
                  LEFT JOIN pos_internal_stock_hold_candidate_states s
                    ON s.hold_id = r.hold_id
+                 LEFT JOIN LATERAL (
+                   SELECT count(*) FILTER (WHERE outcome = 'PENDING') AS pending_count,
+                          count(*) FILTER (WHERE outcome = 'APPLIED') AS applied_count,
+                          count(DISTINCT expected_hold_version)
+                            FILTER (WHERE outcome = 'APPLIED') AS distinct_versions,
+                          min(expected_hold_version)
+                            FILTER (WHERE outcome = 'APPLIED') AS first_version,
+                          max(expected_hold_version)
+                            FILTER (WHERE outcome = 'APPLIED') AS last_version,
+                          COALESCE(sum(requested_atoms)
+                            FILTER (WHERE outcome = 'APPLIED' AND action = 'RELEASE'), 0)
+                            AS released_atoms,
+                          COALESCE(sum(requested_atoms)
+                            FILTER (WHERE outcome = 'APPLIED' AND action = 'FULFILL'), 0)
+                            AS fulfilled_atoms
+                   FROM pos_internal_stock_hold_candidate_settlements
+                   WHERE hold_id = s.hold_id
+                 ) e ON true
                  WHERE b.merchant_id = ? AND b.store_id = ?
                    AND b.product_id = ? AND b.unit_id = ?
                  GROUP BY b.reserved_atoms
