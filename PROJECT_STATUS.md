@@ -1,3 +1,7 @@
+## 2026-12-12 | POS-BE-023 | Exact owner-terminal draft history index
+
+- Additive V62 nonunique B-tree matches merchant/store/terminal/author and descending updated_at/id keyset. Preserve the V16 index, queries, DTOs, authorization and data. PG16 regression checks exact index definition and interleaved owner/terminal pages with timestamp ties; production migration test checks V62 and both indexes. Full local Java/PG NOT RUN; exact-head Verify required. No measured speedup or production migration claimed; schedule index build in an approved migration window. No financial or privilege changes. [Session](docs/agent/sessions/2026-12-12-draft-history-scope-index.md).
+
 ## 2026-12-12 | POS-ARCH-003 #178 / LEG-034 | Candidate settlement journal consistency
 
 - Extend B1.41's unregistered read-only PostgreSQL diagnostic to compare each HELD state's released/fulfilled sums and contiguous unique versions against APPLIED settlement events, reject committed PENDING events, and retain exact four-dimensional balance scope and MISSING_BALANCE. Lateral per-hold aggregation avoids double counting remaining atoms across events. Three additional PostgreSQL regressions authored; full local Java/PG NOT RUN. Require exact-head Verify before squash. No schema, API, automatic repair, actual inventory, provider, payment or production authority. [Session](docs/agent/sessions/2026-12-12-candidate-stock-settlement-consistency.md).

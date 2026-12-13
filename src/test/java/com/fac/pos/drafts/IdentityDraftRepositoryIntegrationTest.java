@@ -42,6 +42,68 @@ class IdentityDraftRepositoryIntegrationTest {
 
     @Test
     @Transactional
+    void ownerTerminalKeysetIndexMatchesQueriesAndKeepsInterleavedScopesSeparate() {
+        String definition = jdbc.queryForObject("""
+            SELECT pg_get_indexdef(indexrelid)
+            FROM pg_index
+            WHERE indrelid='pos_identity_drafts'::regclass
+              AND indexrelid='idx_pos_identity_drafts_owner_terminal_history'::regclass
+              AND indisvalid AND indisready
+            """, String.class);
+        assertNotNull(definition);
+        assertTrue(definition.contains("USING btree (merchant_id, store_id, terminal_id, "
+            + "created_by_user_id, updated_at DESC, id DESC)"), definition);
+
+        Instant now = Instant.parse("2026-11-21T12:00:00Z");
+        Timestamp at = Timestamp.from(now);
+        UUID merchant = UUID.randomUUID(), store = UUID.randomUUID();
+        UUID terminal = UUID.randomUUID(), otherTerminal = UUID.randomUUID();
+        UUID user = UUID.randomUUID(), otherUser = UUID.randomUUID();
+        jdbc.update("INSERT INTO pos_merchants (id,code,name,status,created_at,updated_at) "
+            + "VALUES (?,?,?,'ACTIVE',?,?)", merchant, "M-" + merchant, "Merchant", at, at);
+        jdbc.update("INSERT INTO pos_stores (id,merchant_id,code,name,status,created_at,updated_at) "
+            + "VALUES (?,?,?,?,'ACTIVE',?,?)", store, merchant, "S-" + store, "Store", at, at);
+        for (UUID t : List.of(terminal, otherTerminal)) {
+            jdbc.update("INSERT INTO pos_terminals (id,merchant_id,store_id,code,status,created_at,updated_at) "
+                + "VALUES (?,?,?,?,'PENDING',?,?)", t, merchant, store, "T-" + t, at, at);
+        }
+        for (UUID u : List.of(user, otherUser)) {
+            jdbc.update("INSERT INTO pos_users (id,identity_id,display_name,active,created_at,updated_at) "
+                + "VALUES (?,?,?,true,?,?)", u, "history-index-" + u, "Operator", at, at);
+        }
+
+        var items = List.of(new IdentityDraftLine("0869000000001", "SKU-001", "Ürün", 2));
+        UUID low = UUID.fromString("00000000-0000-0000-0000-000000000011");
+        UUID high = UUID.fromString("ffffffff-ffff-ffff-ffff-fffffffffff1");
+        UUID newest = UUID.randomUUID(), oldest = UUID.randomUUID();
+        UUID foreignTerminal = UUID.randomUUID(), foreignAuthor = UUID.randomUUID();
+        assertEquals(1, drafts.insert(low, merchant, store, terminal, user, items, now));
+        assertEquals(1, drafts.insert(high, merchant, store, terminal, user, items, now));
+        assertEquals(1, drafts.insert(newest, merchant, store, terminal, user, items, now.plusSeconds(1)));
+        assertEquals(1, drafts.insert(oldest, merchant, store, terminal, user, items, now.minusSeconds(1)));
+        assertEquals(1, drafts.insert(foreignTerminal, merchant, store, otherTerminal, user,
+            items, now.plusSeconds(2)));
+        assertEquals(1, drafts.insert(foreignAuthor, merchant, store, terminal, otherUser,
+            items, now.plusSeconds(3)));
+
+        assertEquals(newest, drafts.latest(merchant, store, terminal, user).orElseThrow().id());
+        var first = drafts.history(merchant, store, terminal, user, 2);
+        assertEquals(List.of(newest, high),
+            first.stream().map(IdentityDraftRepository.Summary::id).toList());
+        var second = drafts.historyBefore(merchant, store, terminal, user, 2,
+            first.getLast().updatedAt(), first.getLast().id());
+        assertEquals(List.of(low, oldest),
+            second.stream().map(IdentityDraftRepository.Summary::id).toList());
+        assertTrue(drafts.historyBefore(merchant, store, terminal, user, 2,
+            second.getLast().updatedAt(), second.getLast().id()).isEmpty());
+        assertEquals(List.of(foreignTerminal), drafts.history(merchant, store, otherTerminal, user, 2)
+            .stream().map(IdentityDraftRepository.Summary::id).toList());
+        assertEquals(List.of(foreignAuthor), drafts.history(merchant, store, terminal, otherUser, 2)
+            .stream().map(IdentityDraftRepository.Summary::id).toList());
+    }
+
+    @Test
+    @Transactional
     void insertsJsonbWithTenantForeignKeysAndVersionedCompareAndSet() {
         Instant now = Instant.parse("2026-11-21T12:00:00Z");
         Timestamp at = Timestamp.from(now);
