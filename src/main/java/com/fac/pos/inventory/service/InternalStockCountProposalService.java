@@ -64,13 +64,14 @@ public class InternalStockCountProposalService {
             verifiedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
         var product = products.findByIdAndMerchantIdAndActiveTrue(productId, merchantId)
             .orElseThrow(() -> new NoSuchElementException("Internal product unavailable"));
-        if (!merchantId.equals(product.getMerchantId()) || !product.isActive()) {
+        if (!productId.equals(product.getId()) || !merchantId.equals(product.getMerchantId())
+                || !product.isActive()) {
             throw new IllegalStateException("Inconsistent internal product scope");
         }
         var unit = units.findByIdAndMerchantIdAndStatus(unitProposalId, merchantId,
             InternalUnitDefinitionProposal.Status.PROPOSED_UNVERIFIED)
             .orElseThrow(() -> new NoSuchElementException("Unit proposal unavailable"));
-        if (!merchantId.equals(unit.getMerchantId())
+        if (!unitProposalId.equals(unit.getId()) || !merchantId.equals(unit.getMerchantId())
                 || unit.getStatus() != InternalUnitDefinitionProposal.Status.PROPOSED_UNVERIFIED) {
             throw new IllegalStateException("Inconsistent unit proposal scope");
         }
@@ -78,21 +79,27 @@ public class InternalStockCountProposalService {
             merchantId, storeId, productId, unitProposalId,
             quantityAtoms, scope.userId(), clock.instant());
         var saved = observations.saveAndFlush(candidate);
+        var receipt = receiptExact(saved, merchantId, storeId, candidate.getId());
+        if (!productId.equals(receipt.productId())
+                || !unitProposalId.equals(receipt.unitProposalId())
+                || receipt.quantityAtoms() != quantityAtoms
+                || !scope.userId().equals(saved.getObservedBy())) {
+            throw new IllegalStateException("Inconsistent saved count proposal evidence");
+        }
         audit.record(merchantId, storeId, null, scope.userId(),
-            "INTERNAL_STOCK_COUNT_PROPOSED", saved.getId(), null);
-        return receiptScoped(saved, merchantId, storeId);
+            "INTERNAL_STOCK_COUNT_PROPOSED", receipt.id(), null);
+        return receipt;
     }
 
     /** A different store must not read this store's count history. */
     @Transactional(readOnly = true)
     public Receipt read(String verifiedActor, UUID merchantId, UUID storeId, UUID id) {
-        if (id == null) throw new IllegalArgumentException("Missing count proposal ID");
+        if (merchantId == null || storeId == null || id == null) {
+            throw new IllegalArgumentException("Missing count proposal scope or ID");
+        }
         authorization.requireStorePermission(
             verifiedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
-        return receiptScoped(observations.findByIdAndMerchantIdAndStoreIdAndStatus(
-            id, merchantId, storeId, Status.PROPOSED_UNVERIFIED)
-            .orElseThrow(() -> new NoSuchElementException("Count proposal unavailable")),
-            merchantId, storeId);
+        return findExact(merchantId, storeId, id);
     }
 
 
@@ -110,23 +117,12 @@ public class InternalStockCountProposalService {
         }
         authorization.requireStorePermission(
             verifiedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
-        var from = receiptScoped(observations.findByIdAndMerchantIdAndStoreIdAndStatus(
-            fromId, merchantId, storeId, Status.PROPOSED_UNVERIFIED)
-            .orElseThrow(() -> new NoSuchElementException("Count proposal unavailable")),
-            merchantId, storeId);
-        var to = receiptScoped(observations.findByIdAndMerchantIdAndStoreIdAndStatus(
-            toId, merchantId, storeId, Status.PROPOSED_UNVERIFIED)
-            .orElseThrow(() -> new NoSuchElementException("Count proposal unavailable")),
-            merchantId, storeId);
+        var from = findExact(merchantId, storeId, fromId);
+        var to = findExact(merchantId, storeId, toId);
         if (!from.productId().equals(to.productId())
                 || !from.unitProposalId().equals(to.unitProposalId())) {
             // Mismatched product or unapproved unit dimensions cannot be subtracted.
             throw new NoSuchElementException("Incompatible count proposal identities");
-        }
-        if (from.quantityAtoms() < 0 || to.quantityAtoms() < 0
-                || from.quantityAtoms() > InternalStockCountProposal.MAX_QUANTITY_ATOMS
-                || to.quantityAtoms() > InternalStockCountProposal.MAX_QUANTITY_ATOMS) {
-            throw new IllegalStateException("Invalid persisted observation quantity");
         }
         return new Comparison(merchantId, storeId, from.productId(),
             from.unitProposalId(), fromId, toId, from.quantityAtoms(),
@@ -153,12 +149,33 @@ public class InternalStockCountProposalService {
             page < 1000 && slice.hasNext(), List.copyOf(rows));
     }
 
+    private Receipt findExact(UUID merchantId, UUID storeId, UUID id) {
+        return receiptExact(observations.findByIdAndMerchantIdAndStoreIdAndStatus(
+            id, merchantId, storeId, Status.PROPOSED_UNVERIFIED)
+            .orElseThrow(() -> new NoSuchElementException("Count proposal unavailable")),
+            merchantId, storeId, id);
+    }
+
+    private static Receipt receiptExact(InternalStockCountProposal proposal,
+            UUID merchantId, UUID storeId, UUID id) {
+        var receipt = receiptScoped(proposal, merchantId, storeId);
+        if (!id.equals(receipt.id())) {
+            throw new IllegalStateException("Inconsistent unverified count identity");
+        }
+        return receipt;
+    }
+
     private static Receipt receiptScoped(InternalStockCountProposal proposal,
             UUID merchantId, UUID storeId) {
-        if (!merchantId.equals(proposal.getMerchantId())
+        if (proposal == null || !merchantId.equals(proposal.getMerchantId())
                 || !storeId.equals(proposal.getStoreId())
                 || proposal.getStatus() != Status.PROPOSED_UNVERIFIED) {
             throw new IllegalStateException("Inconsistent unverified count scope");
+        }
+        if (proposal.getId() == null || proposal.getProductId() == null
+                || proposal.getUnitProposalId() == null || proposal.getQuantityAtoms() < 0
+                || proposal.getQuantityAtoms() > InternalStockCountProposal.MAX_QUANTITY_ATOMS) {
+            throw new IllegalStateException("Invalid persisted observation evidence");
         }
         return new Receipt(proposal.getId(), proposal.getMerchantId(),
             proposal.getStoreId(), proposal.getProductId(),
