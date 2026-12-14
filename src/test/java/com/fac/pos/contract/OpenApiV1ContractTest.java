@@ -225,6 +225,14 @@ class OpenApiV1ContractTest {
         assertEquals("fac.pos.inventory.stock-count-proposal-enabled",
             stockWrite.get("x-fac-feature-flag"));
         assertTrue(map(stockRead.get("responses")).containsKey("200"));
+        var stockReadParameters = (java.util.List<?>) stockRead.get("parameters");
+        assertEquals(6, stockReadParameters.size());
+        for (String dimension : Set.of("productId", "unitProposalId")) {
+            var parameter = stockReadParameters.stream().map(OpenApiV1ContractTest::map)
+                .filter(value -> dimension.equals(value.get("name"))).findFirst().orElseThrow();
+            assertEquals(Boolean.FALSE, parameter.get("required"));
+            assertEquals("uuid", map(parameter.get("schema")).get("format"));
+        }
         assertTrue(map(stockWrite.get("responses")).containsKey("201"));
         Map<?, ?> stockCreateSchema = map(map(map(map(stockWrite.get("requestBody"))
             .get("content")).get("application/json")).get("schema"));
@@ -619,7 +627,8 @@ class OpenApiV1ContractTest {
         RequestMapping stockRoot = InternalStockCountProposalReadController.class
             .getAnnotation(RequestMapping.class);
         GetMapping stockList = InternalStockCountProposalReadController.class.getMethod(
-            "list", Authentication.class, UUID.class, UUID.class, int.class, int.class)
+            "list", Authentication.class, UUID.class, UUID.class, int.class, int.class,
+            String.class, String.class)
             .getAnnotation(GetMapping.class);
         GetMapping stockDetail = InternalStockCountProposalReadController.class.getMethod(
             "read", Authentication.class, UUID.class, UUID.class, UUID.class)
