@@ -110,7 +110,7 @@ class ProductionMigrationBoundaryIntegrationTest {
         // The separate migrator applies all versions, never app credentials.
         // V56 adds dormant, unverified candidate stock balance/receipt
         // tables. This is schema existence, NOT runtime write authority.
-        assertEquals(62, jdbc.queryForObject("""
+        assertEquals(63, jdbc.queryForObject("""
             SELECT max(version::integer) FROM flyway_schema_history
             WHERE success = true
             """, Integer.class));
@@ -164,6 +164,23 @@ class ProductionMigrationBoundaryIntegrationTest {
         assertEquals(Boolean.FALSE, jdbc.queryForObject(
             "SELECT has_table_privilege('pos_internal_stock_count_proposals', 'INSERT')",
             Boolean.class));
+        // V63 only adds a historical read index; the existing V47 index stays.
+        for (String index : java.util.List.of("idx_internal_stock_count_store_history",
+                "idx_internal_stock_count_dimension_history")) {
+            assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM pg_index i
+                JOIN pg_class c ON c.oid=i.indexrelid
+                WHERE i.indrelid='pos_internal_stock_count_proposals'::regclass
+                  AND c.relname=? AND i.indisvalid AND i.indisready AND NOT i.indisunique
+                """, Integer.class, index));
+        }
+        assertTrue(context.getBeansOfType(
+            com.fac.pos.inventory.controller.InternalStockCountProposalReadController.class).isEmpty());
+        for (String privilege : java.util.List.of("UPDATE", "DELETE")) {
+            assertEquals(Boolean.FALSE, jdbc.queryForObject(
+                "SELECT has_table_privilege('pos_internal_stock_count_proposals', ?)",
+                Boolean.class, privilege));
+        }
         // V54 stock candidate rows are mathematical evidence, never sellable stock.
         assertEquals(1, jdbc.queryForObject("""
             SELECT count(*) FROM information_schema.tables
