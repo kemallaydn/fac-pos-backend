@@ -706,4 +706,86 @@ class InternalStockCountProposalIntegrationTest {
             AND action='INTERNAL_STOCK_COUNT_PROPOSED'
             """, Integer.class, owner.merchant(), owner.store()));
     }
+
+
+    @Test
+    void v63DimensionHistoryIndexPreservesBothReadPathsAndExactTimestampTies() {
+        String definition = jdbc.queryForObject("""
+            SELECT pg_get_indexdef(indexrelid)
+            FROM pg_index
+            WHERE indrelid='pos_internal_stock_count_proposals'::regclass
+              AND indexrelid='idx_internal_stock_count_dimension_history'::regclass
+              AND indisvalid AND indisready AND NOT indisunique
+            """, String.class);
+        assertNotNull(definition);
+        assertTrue(definition.contains("USING btree (merchant_id, store_id, product_id, "
+            + "unit_proposal_id, status, created_at DESC, id DESC)"), definition);
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM pg_index
+            WHERE indrelid='pos_internal_stock_count_proposals'::regclass
+              AND indexrelid='idx_internal_stock_count_store_history'::regclass
+              AND indisvalid AND indisready
+            """, Integer.class));
+
+        var owner = scope(MerchantRole.MANAGER);
+        UUID productId = product(owner), otherProduct = product(owner), unitId = unit(owner);
+        UUID otherUnit = UUID.randomUUID();
+        units.saveAndFlush(new InternalUnitDefinitionProposal(otherUnit,
+            owner.merchant(), owner.store(), "BOX", Dimension.COUNT,
+            0, owner.user(), Instant.now()));
+        UUID sibling = UUID.randomUUID();
+        stores.saveAndFlush(new Store(sibling, owner.merchant(),
+            "INDEX-SIBLING", "Index sibling", Instant.now()));
+        var foreign = scope(MerchantRole.OWNER);
+        UUID foreignProduct = product(foreign), foreignUnit = unit(foreign);
+
+        // Insert synthetic historical fixtures at controlled timestamps. No
+        // mutation of an existing observation or production stock is involved.
+        String insert = """
+            INSERT INTO pos_internal_stock_count_proposals
+              (id, merchant_id, store_id, product_id, unit_proposal_id,
+               quantity_atoms, observed_by, status, created_at)
+            VALUES (?, ?, ?, ?, ?, 1, ?, 'PROPOSED_UNVERIFIED', ?)
+            """;
+        Instant at = Instant.parse("2026-01-01T00:00:00Z");
+        var tie = java.sql.Timestamp.from(at);
+        UUID low = UUID.randomUUID(), high = UUID.randomUUID();
+        // PostgreSQL orders UUIDs lexicographically by bytes.
+        if (low.toString().compareTo(high.toString()) > 0) {
+            UUID swap = low; low = high; high = swap;
+        }
+        UUID newest = UUID.randomUUID();
+        for (UUID id : List.of(low, high)) {
+            assertEquals(1, jdbc.update(insert, id, owner.merchant(), owner.store(),
+                productId, unitId, owner.user(), tie));
+        }
+        var later = java.sql.Timestamp.from(at.plusSeconds(1));
+        assertEquals(1, jdbc.update(insert, newest, owner.merchant(), owner.store(),
+            productId, unitId, owner.user(), later));
+        assertEquals(1, jdbc.update(insert, UUID.randomUUID(), owner.merchant(), owner.store(),
+            otherProduct, unitId, owner.user(), later));
+        assertEquals(1, jdbc.update(insert, UUID.randomUUID(), owner.merchant(), owner.store(),
+            productId, otherUnit, owner.user(), later));
+        assertEquals(1, jdbc.update(insert, UUID.randomUUID(), owner.merchant(), sibling,
+            productId, unitId, owner.user(), later));
+        assertEquals(1, jdbc.update(insert, UUID.randomUUID(), foreign.merchant(), foreign.store(),
+            foreignProduct, foreignUnit, foreign.user(), later));
+
+        var first = counts.listByDimension(owner.identity(), owner.merchant(), owner.store(),
+            productId, unitId, 0, 2);
+        assertEquals(List.of(newest, high), first.observations().stream()
+            .map(InternalStockCountProposalService.Receipt::id).toList());
+        assertTrue(first.hasNext());
+        var second = counts.listByDimension(owner.identity(), owner.merchant(), owner.store(),
+            productId, unitId, 1, 2);
+        assertEquals(List.of(low), second.observations().stream()
+            .map(InternalStockCountProposalService.Receipt::id).toList());
+        assertFalse(second.hasNext());
+        assertEquals(5, counts.list(owner.identity(), owner.merchant(), owner.store(),
+            0, 20).observations().size());
+        assertEquals(1, counts.listByDimension(owner.identity(), owner.merchant(), sibling,
+            productId, unitId, 0, 20).observations().size());
+        assertTrue(counts.listByDimension(foreign.identity(), foreign.merchant(), foreign.store(),
+            productId, unitId, 0, 20).observations().isEmpty());
+    }
 }
