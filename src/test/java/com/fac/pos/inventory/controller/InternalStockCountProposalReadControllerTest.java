@@ -39,7 +39,7 @@ class InternalStockCountProposalReadControllerTest {
         var response = controller.list(authentication, merchant, store, 0, 20, null, null);
         assertEquals(200, response.getStatusCode().value());
         assertEquals("no-store", response.getHeaders().getCacheControl());
-        assertFalse(response.getHeaders().containsKey("X-POS-Stock-History-Filter"));
+        assertNull(response.getHeaders().getFirst("X-POS-Stock-History-Filter"));
         assertEquals(merchant, response.getBody().merchantId());
         assertEquals(store, response.getBody().storeId());
         assertEquals(1, response.getBody().observations().size());
