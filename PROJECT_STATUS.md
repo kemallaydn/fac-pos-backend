@@ -1,3 +1,7 @@
+## 2026-12-14 | POS-ARCH-003 #178 | Historical observation page integrity
+
+- Shared filtered/unfiltered service validation rejects duplicate observation IDs, more rows than requested, and short/empty slices advertising continuation. Preserve valid terminal pages, exact scope/pair, descending repository order and page-1000 continuation ceiling. Two new JUnit regression methods exercise both read modes; no schema, response shape, live stock, payment, provider or operational authority changes. Backend #304 merged b0862e36 after 991/991 Java25/PostgreSQL SUCCESS; this independent change requires fresh exact-head Verify. Local Java/PG/device/staging NOT RUN. [Session](docs/agent/sessions/2026-12-14-stock-history-page-integrity.md).
+
 ## 2026-12-14 | POS-ARCH-003 | Explicit server filter response marker
 
 - Successful authorized filtered history GET adds `X-POS-Stock-History-Filter: exact-product-unit-v1` without changing JSON; empty filtered pages also marked. Unfiltered and rejected requests omit it. Existing clients remain compatible. One new controller test, one OpenAPI regression and existing real PostgreSQL/JWT history integration assertions extended. Full local Java/PG/device/staging NOT RUN; exact-head Verify required. Companion mobile verification remains separate; no migration, query semantics, live stock or financial authority changes. [Session](docs/agent/sessions/2026-12-14-stock-history-filter-contract-marker.md).

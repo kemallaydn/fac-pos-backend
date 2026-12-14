@@ -486,6 +486,77 @@ class InternalStockCountProposalServiceTest {
     }
 
     @Test
+    void historyRejectsDuplicateObservationIdentityInBothReadModes() {
+        allow();
+        UUID id = UUID.randomUUID();
+        var first = new InternalStockCountProposal(id, merchant, store,
+            productId, unitId, 1L, actor, Instant.now());
+        var duplicate = new InternalStockCountProposal(id, merchant, store,
+            productId, unitId, 2L, actor, Instant.now());
+        var slice = new SliceImpl<>(List.of(first, duplicate), PageRequest.of(0, 2), false);
+        when(repo.findByMerchantIdAndStoreIdAndStatus(
+            eq(merchant), eq(store), eq(Status.PROPOSED_UNVERIFIED), any()))
+            .thenReturn(slice);
+        when(repo.findByMerchantIdAndStoreIdAndProductIdAndUnitProposalIdAndStatus(
+            eq(merchant), eq(store), eq(productId), eq(unitId),
+            eq(Status.PROPOSED_UNVERIFIED), any())).thenReturn(slice);
+        assertThrows(IllegalStateException.class,
+            () -> service.list("owner", merchant, store, 0, 2));
+        assertThrows(IllegalStateException.class, () -> service.listByDimension(
+            "owner", merchant, store, productId, unitId, 0, 2));
+        verify(repo, never()).saveAndFlush(any());
+        verifyNoInteractions(products, units, audit);
+    }
+
+    @Test
+    void historyRejectsOversizedAndIncompleteContinuingSlicesInBothReadModes() {
+        allow();
+        var first = new InternalStockCountProposal(UUID.randomUUID(), merchant, store,
+            productId, unitId, 0L, actor, Instant.now());
+        var second = new InternalStockCountProposal(UUID.randomUUID(), merchant, store,
+            productId, unitId, 1L, actor, Instant.now());
+        var third = new InternalStockCountProposal(UUID.randomUUID(), merchant, store,
+            productId, unitId, 2L, actor, Instant.now());
+        var pageable = PageRequest.of(0, 2);
+        List<SliceImpl<InternalStockCountProposal>> invalid = List.of(
+            new SliceImpl<>(List.of(first, second, third), pageable, false),
+            new SliceImpl<>(List.of(first), pageable, true),
+            new SliceImpl<>(List.of(), pageable, true));
+        for (var slice : invalid) {
+            when(repo.findByMerchantIdAndStoreIdAndStatus(
+                eq(merchant), eq(store), eq(Status.PROPOSED_UNVERIFIED), any()))
+                .thenReturn(slice);
+            when(repo.findByMerchantIdAndStoreIdAndProductIdAndUnitProposalIdAndStatus(
+                eq(merchant), eq(store), eq(productId), eq(unitId),
+                eq(Status.PROPOSED_UNVERIFIED), any())).thenReturn(slice);
+            assertThrows(IllegalStateException.class,
+                () -> service.list("owner", merchant, store, 0, 2));
+            assertThrows(IllegalStateException.class, () -> service.listByDimension(
+                "owner", merchant, store, productId, unitId, 0, 2));
+        }
+        for (var rows : List.of(List.<InternalStockCountProposal>of(), List.of(first),
+                List.of(first, second))) {
+            var slice = new SliceImpl<>(rows, pageable, false);
+            when(repo.findByMerchantIdAndStoreIdAndStatus(
+                eq(merchant), eq(store), eq(Status.PROPOSED_UNVERIFIED), any()))
+                .thenReturn(slice);
+            when(repo.findByMerchantIdAndStoreIdAndProductIdAndUnitProposalIdAndStatus(
+                eq(merchant), eq(store), eq(productId), eq(unitId),
+                eq(Status.PROPOSED_UNVERIFIED), any())).thenReturn(slice);
+            var unfiltered = service.list("owner", merchant, store, 0, 2);
+            var filtered = service.listByDimension("owner", merchant, store,
+                productId, unitId, 0, 2);
+            assertEquals(unfiltered, filtered);
+            assertEquals(rows.stream().map(InternalStockCountProposal::getId).toList(),
+                filtered.observations().stream()
+                    .map(InternalStockCountProposalService.Receipt::id).toList());
+            assertFalse(filtered.hasNext());
+        }
+        verify(repo, never()).saveAndFlush(any());
+        verifyNoInteractions(products, units, audit);
+    }
+
+    @Test
     void filteredHistoryDeniesCashierBeforeRepositoryRead() {
         when(auth.requireStorePermission("cashier", merchant, store, PosPermission.MANAGE_CATALOG))
             .thenThrow(new AccessDeniedException("Denied"));
