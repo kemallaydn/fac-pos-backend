@@ -665,6 +665,7 @@ class InternalStockCountProposalIntegrationTest {
                     .param("page", Integer.toString(page)).param("limit", "1"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().string("X-POS-Stock-History-Filter", "exact-product-unit-v1"))
                 .andExpect(jsonPath("$.hasNext").value(page == 0))
                 .andExpect(jsonPath("$.observations.length()").value(1))
                 .andExpect(jsonPath("$.observations[0].id").value(expected.toString()))
@@ -672,6 +673,7 @@ class InternalStockCountProposalIntegrationTest {
         }
         mvc.perform(historyGet(jwt, owner.merchant(), owner.store()))
             .andExpect(status().isOk())
+            .andExpect(header().doesNotExist("X-POS-Stock-History-Filter"))
             .andExpect(jsonPath("$.observations.length()").value(4));
         var sibling = UUID.randomUUID();
         stores.saveAndFlush(new Store(sibling, owner.merchant(),
@@ -687,19 +689,24 @@ class InternalStockCountProposalIntegrationTest {
         mvc.perform(historyGet(foreignJwt, foreign.merchant(), foreign.store())
                 .param("productId", productId.toString()).param("unitProposalId", unitId.toString()))
             .andExpect(status().isOk())
+            .andExpect(header().string("X-POS-Stock-History-Filter", "exact-product-unit-v1"))
             .andExpect(jsonPath("$.observations.length()").value(0));
         mvc.perform(historyGet(foreignJwt, owner.merchant(), owner.store())
                 .param("productId", productId.toString()).param("unitProposalId", unitId.toString()))
-            .andExpect(status().isForbidden());
+            .andExpect(status().isForbidden())
+            .andExpect(header().doesNotExist("X-POS-Stock-History-Filter"));
         mvc.perform(historyGet(jwt, owner.merchant(), owner.store())
                 .param("productId", productId.toString()))
-            .andExpect(status().isBadRequest());
+            .andExpect(status().isBadRequest())
+            .andExpect(header().doesNotExist("X-POS-Stock-History-Filter"));
         mvc.perform(historyGet(jwt, owner.merchant(), owner.store())
                 .param("productId", "").param("unitProposalId", ""))
-            .andExpect(status().isBadRequest());
+            .andExpect(status().isBadRequest())
+            .andExpect(header().doesNotExist("X-POS-Stock-History-Filter"));
         mvc.perform(historyGet(jwt, owner.merchant(), owner.store())
                 .param("productId", productId.toString()).param("unitProposalId", "1-1-1-1-1"))
-            .andExpect(status().isBadRequest());
+            .andExpect(status().isBadRequest())
+            .andExpect(header().doesNotExist("X-POS-Stock-History-Filter"));
         assertEquals(4, jdbc.queryForObject("""
             SELECT count(*) FROM pos_audit_events
             WHERE merchant_id=? AND store_id=?
