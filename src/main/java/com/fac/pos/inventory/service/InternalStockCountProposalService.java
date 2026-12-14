@@ -10,6 +10,7 @@ import com.fac.pos.inventory.entity.InternalStockCountProposal;
 import com.fac.pos.inventory.entity.InternalStockCountProposal.Status;
 import com.fac.pos.inventory.repository.InternalStockCountProposalRepository;
 import java.time.Clock;
+import java.util.HashSet;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.UUID;
@@ -162,16 +163,25 @@ public class InternalStockCountProposalService {
                 merchantId, storeId, Status.PROPOSED_UNVERIFIED, pageable)
             : observations.findByMerchantIdAndStoreIdAndProductIdAndUnitProposalIdAndStatus(
                 merchantId, storeId, productId, unitProposalId, Status.PROPOSED_UNVERIFIED, pageable);
-        var rows = slice.getContent().stream().map(row -> {
+        var content = slice.getContent();
+        boolean next = slice.hasNext();
+        if (content.size() > limit || (next && content.size() != limit)) {
+            throw new IllegalStateException("Inconsistent stock observation page size");
+        }
+        var ids = new HashSet<UUID>();
+        var rows = content.stream().map(row -> {
             var receipt = receiptScoped(row, merchantId, storeId);
             if (productId != null && (!productId.equals(receipt.productId())
                     || !unitProposalId.equals(receipt.unitProposalId()))) {
                 throw new IllegalStateException("Inconsistent stock observation filter pair");
             }
+            if (!ids.add(receipt.id())) {
+                throw new IllegalStateException("Duplicate stock observation identity");
+            }
             return receipt;
         }).toList();
         return new Page(merchantId, storeId, page, limit,
-            page < 1000 && slice.hasNext(), List.copyOf(rows));
+            page < 1000 && next, List.copyOf(rows));
     }
 
     private Receipt findExact(UUID merchantId, UUID storeId, UUID id) {
