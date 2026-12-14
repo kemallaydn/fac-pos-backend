@@ -39,6 +39,7 @@ class InternalStockCountProposalReadControllerTest {
         var response = controller.list(authentication, merchant, store, 0, 20, null, null);
         assertEquals(200, response.getStatusCode().value());
         assertEquals("no-store", response.getHeaders().getCacheControl());
+        assertFalse(response.getHeaders().containsKey("X-POS-Stock-History-Filter"));
         assertEquals(merchant, response.getBody().merchantId());
         assertEquals(store, response.getBody().storeId());
         assertEquals(1, response.getBody().observations().size());
@@ -166,8 +167,26 @@ class InternalStockCountProposalReadControllerTest {
             product.toString().toUpperCase(java.util.Locale.ROOT), unit.toString());
         assertEquals(200, response.getStatusCode().value());
         assertEquals("no-store", response.getHeaders().getCacheControl());
+        assertEquals("exact-product-unit-v1",
+            response.getHeaders().getFirst("X-POS-Stock-History-Filter"));
         assertEquals(List.of(receipt), response.getBody().observations());
         verify(service).listByDimension("owner", merchant, store, product, unit, 1, 20);
+        verifyNoMoreInteractions(service);
+    }
+
+    @Test
+    void successfulEmptyFilteredPageStillAdvertisesExactFilterContract() {
+        when(identity.requireIdentityId(authentication)).thenReturn("owner");
+        when(service.listByDimension("owner", merchant, store, product, unit, 0, 20))
+            .thenReturn(new Page(merchant, store, 0, 20, false, List.of()));
+        var response = controller.list(authentication, merchant, store, 0, 20,
+            product.toString(), unit.toString());
+        assertEquals(200, response.getStatusCode().value());
+        assertEquals("no-store", response.getHeaders().getCacheControl());
+        assertEquals("exact-product-unit-v1",
+            response.getHeaders().getFirst("X-POS-Stock-History-Filter"));
+        assertTrue(response.getBody().observations().isEmpty());
+        verify(service).listByDimension("owner", merchant, store, product, unit, 0, 20);
         verifyNoMoreInteractions(service);
     }
 
