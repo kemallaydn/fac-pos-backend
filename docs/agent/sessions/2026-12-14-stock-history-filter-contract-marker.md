@@ -7,3 +7,7 @@ Connected GitHub editor; no local checkout. Backend main 6104031c9290db5bb540273
 ## PAUSED_CI
 
 Controller, unit and JWT/PG assertions, OpenAPI schema/test, API contract and status committed. No body changes. Full local Java/PG/device/staging NOT RUN. Require exact-head Verify and current base before squash. After merge, implement companion mobile marker validation; no automatic fallback. No production/financial activation.
+
+## PAUSED_CI | Compile repair
+
+Run 49286630777 failed during testCompile: Spring 7 HttpHeaders no longer exposes containsKey(String). Replace the test-only absence assertion with assertNull(getFirst(...)); source/contract behavior unchanged. Fix commit cf50a92fbbf7dc5652cd38aa92e4a1ae8e0041d1. Main #303 post-merge Verify 49285372367 SUCCESS. Mobile #437 merged d2b03c66c1c9862ebb5bb459b08ae1ef1fdcdd18 (2094/2094 Jest, 119 suites, TypeScript, ESLint, Source Contracts SUCCESS). Require full Verify on new exact head before merging #304; no production or device testing performed.
