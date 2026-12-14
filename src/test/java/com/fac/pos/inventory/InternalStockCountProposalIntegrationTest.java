@@ -623,4 +623,87 @@ class InternalStockCountProposalIntegrationTest {
         }
     }
 
+
+
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
+            historyGet(String jwt, UUID merchant, UUID store) {
+        return get("/api/v1/internal-stock-count-proposals")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt)
+            .param("merchantId", merchant.toString())
+            .param("storeId", store.toString());
+    }
+
+    @Test
+    void exactDimensionFilterPaginatesMatchingRowsAndNeverCrossesStoreOrMerchant()
+            throws Exception {
+        var owner = scope(MerchantRole.OWNER);
+        UUID productId = product(owner), otherProduct = product(owner), unitId = unit(owner);
+        UUID otherUnit = UUID.randomUUID();
+        units.saveAndFlush(new InternalUnitDefinitionProposal(otherUnit,
+            owner.merchant(), owner.store(), "BOX", Dimension.COUNT,
+            0, owner.user(), Instant.now()));
+        var first = counts.propose(owner.identity(), owner.merchant(), owner.store(),
+            productId, unitId, 11);
+        counts.propose(owner.identity(), owner.merchant(), owner.store(), otherProduct, unitId, 12);
+        var second = counts.propose(owner.identity(), owner.merchant(), owner.store(),
+            productId, unitId, 22);
+        counts.propose(owner.identity(), owner.merchant(), owner.store(), productId, otherUnit, 33);
+        // Read the persisted order to exercise the same tie-breaking semantics
+        // without mutating immutable history or relying on wall-clock resolution.
+        var ordered = jdbc.queryForList("""
+            SELECT id FROM pos_internal_stock_count_proposals
+            WHERE merchant_id=? AND store_id=? AND product_id=? AND unit_proposal_id=?
+            ORDER BY created_at DESC, id DESC
+            """, UUID.class, owner.merchant(), owner.store(), productId, unitId);
+        assertEquals(java.util.Set.of(first.id(), second.id()), java.util.Set.copyOf(ordered));
+        String jwt = bearer(owner);
+        for (int page = 0; page < 2; page++) {
+            UUID expected = ordered.get(page);
+            mvc.perform(historyGet(jwt, owner.merchant(), owner.store())
+                    .param("productId", productId.toString())
+                    .param("unitProposalId", unitId.toString())
+                    .param("page", Integer.toString(page)).param("limit", "1"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.hasNext").value(page == 0))
+                .andExpect(jsonPath("$.observations.length()").value(1))
+                .andExpect(jsonPath("$.observations[0].id").value(expected.toString()))
+                .andExpect(jsonPath("$.observations[0].status").value("PROPOSED_UNVERIFIED"));
+        }
+        mvc.perform(historyGet(jwt, owner.merchant(), owner.store()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.observations.length()").value(4));
+        var sibling = UUID.randomUUID();
+        stores.saveAndFlush(new Store(sibling, owner.merchant(),
+            "FILTER-SIBLING", "Filter Sibling", Instant.now()));
+        counts.propose(owner.identity(), owner.merchant(), sibling, productId, unitId, 44);
+        mvc.perform(historyGet(jwt, owner.merchant(), sibling)
+                .param("productId", productId.toString()).param("unitProposalId", unitId.toString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.observations.length()").value(1))
+            .andExpect(jsonPath("$.observations[0].quantityAtoms").value(44));
+        var foreign = scope(MerchantRole.OWNER);
+        String foreignJwt = bearer(foreign);
+        mvc.perform(historyGet(foreignJwt, foreign.merchant(), foreign.store())
+                .param("productId", productId.toString()).param("unitProposalId", unitId.toString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.observations.length()").value(0));
+        mvc.perform(historyGet(foreignJwt, owner.merchant(), owner.store())
+                .param("productId", productId.toString()).param("unitProposalId", unitId.toString()))
+            .andExpect(status().isForbidden());
+        mvc.perform(historyGet(jwt, owner.merchant(), owner.store())
+                .param("productId", productId.toString()))
+            .andExpect(status().isBadRequest());
+        mvc.perform(historyGet(jwt, owner.merchant(), owner.store())
+                .param("productId", "").param("unitProposalId", ""))
+            .andExpect(status().isBadRequest());
+        mvc.perform(historyGet(jwt, owner.merchant(), owner.store())
+                .param("productId", productId.toString()).param("unitProposalId", "1-1-1-1-1"))
+            .andExpect(status().isBadRequest());
+        assertEquals(4, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_audit_events
+            WHERE merchant_id=? AND store_id=?
+            AND action='INTERNAL_STOCK_COUNT_PROPOSED'
+            """, Integer.class, owner.merchant(), owner.store()));
+    }
 }
