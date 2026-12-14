@@ -384,6 +384,11 @@ paths:
         This route cannot price, sell, reserve or approve inventory.
         hasNext describes an admissible next request; it is false on page 1000
         even if further rows exist. Returned rows are preserved.
+        Optional productId and unitProposalId must be supplied together as exact UUIDs.
+        The pair filters the authorized historical rows before pagination. Unknown pairs
+        return an empty page; partial, blank or malformed pairs return 400. Omitting
+        both preserves all authorized store history. No live product/unit availability
+        or approval is implied by these filters.
       x-fac-feature-flag: fac.pos.inventory.stock-count-proposal-enabled
       security:
         - bearerAuth: []
@@ -392,6 +397,8 @@ paths:
         - { name: storeId, in: query, required: true, schema: { type: string, format: uuid } }
         - { name: page, in: query, required: false, schema: { type: integer, minimum: 0, maximum: 1000, default: 0 } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+        - { name: productId, in: query, required: false, schema: { type: string, format: uuid }, description: 'Exact historical product ID; requires unitProposalId.' }
+        - { name: unitProposalId, in: query, required: false, schema: { type: string, format: uuid }, description: 'Exact proposed unit ID; requires productId.' }
       responses:
         '200':
           description: Bounded read-only observation page with Cache-Control no-store.
@@ -422,7 +429,7 @@ paths:
                         unitProposalId: { type: string, format: uuid }
                         quantityAtoms: { type: integer, format: int64, minimum: 0, maximum: 1000000000000 }
                         status: { type: string, enum: [PROPOSED_UNVERIFIED] }
-        '400': { description: Invalid page, limit or scope UUID. }
+        '400': { description: Invalid page, limit, scope UUID or incomplete/malformed filter pair. }
         '401': { description: Unverified principal. }
         '403': { description: Merchant/store/role denied. }
         '404': { description: Feature disabled. }
