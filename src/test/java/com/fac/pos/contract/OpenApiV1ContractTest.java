@@ -950,4 +950,15 @@ class OpenApiV1ContractTest {
         assertTrue(object instanceof Map<?, ?>, "Expected a YAML mapping, got: " + object);
         return (Map<?, ?>) object;
     }
+
+    @org.junit.jupiter.api.Test
+    void stockHistoryAdvertisesOptionalExactFilterResponseMarker() {
+        Map<?, ?> paths = map(contract().get("paths"));
+        Map<?, ?> operation = map(map(paths.get("/api/v1/internal-stock-count-proposals")).get("get"));
+        Map<?, ?> success = map(map(operation.get("responses")).get("200"));
+        Map<?, ?> marker = map(map(success.get("headers")).get("X-POS-Stock-History-Filter"));
+        assertEquals(Boolean.FALSE, marker.get("required"));
+        assertEquals(java.util.List.of("exact-product-unit-v1"), map(marker.get("schema")).get("enum"));
+    }
+
 }
