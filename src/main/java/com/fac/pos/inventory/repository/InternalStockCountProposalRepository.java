@@ -14,6 +14,10 @@ public interface InternalStockCountProposalRepository
     Optional<InternalStockCountProposal> findByIdAndMerchantIdAndStoreIdAndStatus(
         UUID id, UUID merchantId, UUID storeId, Status status);
 
+    Slice<InternalStockCountProposal> findByMerchantIdAndStoreIdAndProductIdAndUnitProposalIdAndStatus(
+        UUID merchantId, UUID storeId, UUID productId, UUID unitProposalId,
+        Status status, Pageable pageable);
+
     Slice<InternalStockCountProposal> findByMerchantIdAndStoreIdAndStatus(
         UUID merchantId, UUID storeId, Status status, Pageable pageable);
 }
