@@ -134,17 +134,42 @@ public class InternalStockCountProposalService {
     @Transactional(readOnly = true)
     public Page list(String verifiedActor, UUID merchantId, UUID storeId,
             int page, int limit) {
+        return listHistory(verifiedActor, merchantId, storeId, null, null, page, limit);
+    }
+
+    /** Exact historical pair, not a claim about current product or approved unit. */
+    @Transactional(readOnly = true)
+    public Page listByDimension(String verifiedActor, UUID merchantId, UUID storeId,
+            UUID productId, UUID unitProposalId, int page, int limit) {
+        if (productId == null || unitProposalId == null) {
+            throw new IllegalArgumentException("Missing stock observation filter pair");
+        }
+        return listHistory(verifiedActor, merchantId, storeId, productId, unitProposalId,
+            page, limit);
+    }
+
+    private Page listHistory(String verifiedActor, UUID merchantId, UUID storeId,
+            UUID productId, UUID unitProposalId, int page, int limit) {
         if (merchantId == null || storeId == null || page < 0
                 || page > 1000 || limit < 1 || limit > 50) {
             throw new IllegalArgumentException("Invalid count proposal page");
         }
         authorization.requireStorePermission(
             verifiedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
-        var slice = observations.findByMerchantIdAndStoreIdAndStatus(
-            merchantId, storeId, Status.PROPOSED_UNVERIFIED,
-            PageRequest.of(page, limit, Sort.by(Sort.Direction.DESC, "createdAt", "id")));
-        var rows = slice.getContent().stream()
-            .map(row -> receiptScoped(row, merchantId, storeId)).toList();
+        var pageable = PageRequest.of(page, limit, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+        var slice = productId == null
+            ? observations.findByMerchantIdAndStoreIdAndStatus(
+                merchantId, storeId, Status.PROPOSED_UNVERIFIED, pageable)
+            : observations.findByMerchantIdAndStoreIdAndProductIdAndUnitProposalIdAndStatus(
+                merchantId, storeId, productId, unitProposalId, Status.PROPOSED_UNVERIFIED, pageable);
+        var rows = slice.getContent().stream().map(row -> {
+            var receipt = receiptScoped(row, merchantId, storeId);
+            if (productId != null && (!productId.equals(receipt.productId())
+                    || !unitProposalId.equals(receipt.unitProposalId()))) {
+                throw new IllegalStateException("Inconsistent stock observation filter pair");
+            }
+            return receipt;
+        }).toList();
         return new Page(merchantId, storeId, page, limit,
             page < 1000 && slice.hasNext(), List.copyOf(rows));
     }
