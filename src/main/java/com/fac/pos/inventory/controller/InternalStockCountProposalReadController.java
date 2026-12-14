@@ -43,11 +43,34 @@ public class InternalStockCountProposalReadController {
             @RequestParam("merchantId") UUID merchantId,
             @RequestParam("storeId") UUID storeId,
             @RequestParam(name = "page", defaultValue = "0") int page,
-            @RequestParam(name = "limit", defaultValue = "20") int limit) {
+            @RequestParam(name = "limit", defaultValue = "20") int limit,
+            @RequestParam(name = "productId", required = false) String productId,
+            @RequestParam(name = "unitProposalId", required = false) String unitProposalId) {
         validatePage(page, limit);
+        // Raw optional values distinguish omitted parameters from explicit blanks.
+        // Never silently widen an invalid filter to all store history.
+        UUID product = null, unit = null;
+        if (productId != null || unitProposalId != null) {
+            product = exactFilterId(productId);
+            unit = exactFilterId(unitProposalId);
+        }
         String actor = identity.requireIdentityId(authentication);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-            .body(proposals.list(actor, merchantId, storeId, page, limit));
+        Page result = product == null
+            ? proposals.list(actor, merchantId, storeId, page, limit)
+            : proposals.listByDimension(actor, merchantId, storeId, product, unit, page, limit);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result);
+    }
+
+    private static UUID exactFilterId(String value) {
+        try {
+            if (value == null || value.length() != 36) throw new IllegalArgumentException();
+            UUID id = UUID.fromString(value);
+            if (!id.toString().equalsIgnoreCase(value)) throw new IllegalArgumentException();
+            return id;
+        } catch (IllegalArgumentException invalid) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Invalid stock observation filter pair");
+        }
     }
 
     @GetMapping("/{id}")

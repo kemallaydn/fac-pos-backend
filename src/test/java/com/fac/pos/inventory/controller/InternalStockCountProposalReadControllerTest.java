@@ -36,7 +36,7 @@ class InternalStockCountProposalReadControllerTest {
             1000000000000L, Status.PROPOSED_UNVERIFIED);
         when(service.list("owner", merchant, store, 0, 20)).thenReturn(
             new Page(merchant, store, 0, 20, false, List.of(receipt)));
-        var response = controller.list(authentication, merchant, store, 0, 20);
+        var response = controller.list(authentication, merchant, store, 0, 20, null, null);
         assertEquals(200, response.getStatusCode().value());
         assertEquals("no-store", response.getHeaders().getCacheControl());
         assertEquals(merchant, response.getBody().merchantId());
@@ -66,7 +66,7 @@ class InternalStockCountProposalReadControllerTest {
         for (int[] value : new int[][] {{-1, 20}, {1001, 20}, {0, 0}, {0, 51}}) {
             var failure = assertThrows(ResponseStatusException.class,
                 () -> controller.list(authentication, merchant, store,
-                    value[0], value[1]));
+                    value[0], value[1], null, null));
             assertEquals(400, failure.getStatusCode().value());
         }
         verifyNoInteractions(identity, service);
@@ -77,7 +77,7 @@ class InternalStockCountProposalReadControllerTest {
         when(identity.requireIdentityId(authentication))
             .thenThrow(new AuthenticationCredentialsNotFoundException("no identity"));
         assertThrows(AuthenticationCredentialsNotFoundException.class,
-            () -> controller.list(authentication, merchant, store, 0, 20));
+            () -> controller.list(authentication, merchant, store, 0, 20, null, null));
         assertThrows(AuthenticationCredentialsNotFoundException.class,
             () -> controller.read(authentication, merchant, store, id));
         verifyNoInteractions(service);
@@ -88,7 +88,7 @@ class InternalStockCountProposalReadControllerTest {
         when(service.read("cashier", merchant, store, id))
             .thenThrow(new AccessDeniedException("store denied"));
         assertThrows(AccessDeniedException.class,
-            () -> controller.list(authentication, merchant, store, 0, 20));
+            () -> controller.list(authentication, merchant, store, 0, 20, null, null));
         assertThrows(AccessDeniedException.class,
             () -> controller.read(authentication, merchant, store, id));
     }
@@ -154,4 +154,34 @@ class InternalStockCountProposalReadControllerTest {
     }
 
 
+
+    @Test
+    void dimensionFilterUsesBothExactIdsAndKeepsNoStore() {
+        when(identity.requireIdentityId(authentication)).thenReturn("owner");
+        var receipt = new Receipt(id, merchant, store, product, unit, 17L,
+            Status.PROPOSED_UNVERIFIED);
+        when(service.listByDimension("owner", merchant, store, product, unit, 1, 20))
+            .thenReturn(new Page(merchant, store, 1, 20, false, List.of(receipt)));
+        var response = controller.list(authentication, merchant, store, 1, 20,
+            product.toString().toUpperCase(java.util.Locale.ROOT), unit.toString());
+        assertEquals(200, response.getStatusCode().value());
+        assertEquals("no-store", response.getHeaders().getCacheControl());
+        assertEquals(List.of(receipt), response.getBody().observations());
+        verify(service).listByDimension("owner", merchant, store, product, unit, 1, 20);
+        verifyNoMoreInteractions(service);
+    }
+
+    @Test
+    void partialBlankOrMalformedDimensionPairNeverWidensHistory() {
+        for (String[] pair : new String[][] {
+                {product.toString(), null}, {null, unit.toString()}, {"", ""},
+                {"", unit.toString()}, {product.toString(), " "},
+                {"1-1-1-1-1", unit.toString()},
+                {product.toString(), "NOT-A-UUID"}}) {
+            assertEquals(400, assertThrows(ResponseStatusException.class,
+                () -> controller.list(authentication, merchant, store, 0, 20,
+                    pair[0], pair[1])).getStatusCode().value());
+        }
+        verifyNoInteractions(identity, service);
+    }
 }

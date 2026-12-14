@@ -433,4 +433,64 @@ class InternalStockCountProposalServiceTest {
             () -> service.read("owner", merchant, null, id));
         verifyNoInteractions(auth, products, units, repo, audit);
     }
+
+
+    @Test
+    void filteredHistoryUsesExactScopedPairBeforePaginationAndKeepsPageCeiling() {
+        allow();
+        UUID id = UUID.randomUUID();
+        var row = new InternalStockCountProposal(id, merchant, store,
+            productId, unitId, 20L, actor, Instant.now());
+        var sort = org.springframework.data.domain.Sort.by(
+            org.springframework.data.domain.Sort.Direction.DESC, "createdAt", "id");
+        for (int page : new int[]{0, 999, 1000}) {
+            var pageable = PageRequest.of(page, 1, sort);
+            when(repo.findByMerchantIdAndStoreIdAndProductIdAndUnitProposalIdAndStatus(
+                merchant, store, productId, unitId, Status.PROPOSED_UNVERIFIED, pageable))
+                .thenReturn(new SliceImpl<>(List.of(row), pageable, true));
+            var result = service.listByDimension("owner", merchant, store,
+                productId, unitId, page, 1);
+            assertEquals(List.of(new InternalStockCountProposalService.Receipt(
+                id, merchant, store, productId, unitId, 20L, Status.PROPOSED_UNVERIFIED)),
+                result.observations());
+            assertEquals(page, result.page());
+            assertEquals(page < 1000, result.hasNext());
+        }
+        verify(repo, never()).findByMerchantIdAndStoreIdAndStatus(any(), any(), any(), any());
+        verifyNoInteractions(products, units, audit);
+    }
+
+    @Test
+    void filteredHistoryRejectsWrongDimensionAndMissingPairBeforeLookup() {
+        allow();
+        for (var row : List.of(
+                new InternalStockCountProposal(UUID.randomUUID(), merchant, store,
+                    UUID.randomUUID(), unitId, 0L, actor, Instant.now()),
+                new InternalStockCountProposal(UUID.randomUUID(), merchant, store,
+                    productId, UUID.randomUUID(), 0L, actor, Instant.now()))) {
+            when(repo.findByMerchantIdAndStoreIdAndProductIdAndUnitProposalIdAndStatus(
+                eq(merchant), eq(store), eq(productId), eq(unitId),
+                eq(Status.PROPOSED_UNVERIFIED), any()))
+                .thenReturn(new SliceImpl<>(List.of(row), PageRequest.of(0, 20), false));
+            assertThrows(IllegalStateException.class, () -> service.listByDimension(
+                "owner", merchant, store, productId, unitId, 0, 20));
+        }
+        clearInvocations(auth, repo);
+        assertThrows(IllegalArgumentException.class, () -> service.listByDimension(
+            "owner", merchant, store, null, unitId, 0, 20));
+        assertThrows(IllegalArgumentException.class, () -> service.listByDimension(
+            "owner", merchant, store, productId, null, 0, 20));
+        assertThrows(IllegalArgumentException.class, () -> service.listByDimension(
+            "owner", merchant, store, productId, unitId, 1001, 20));
+        verifyNoInteractions(auth, repo, products, units, audit);
+    }
+
+    @Test
+    void filteredHistoryDeniesCashierBeforeRepositoryRead() {
+        when(auth.requireStorePermission("cashier", merchant, store, PosPermission.MANAGE_CATALOG))
+            .thenThrow(new AccessDeniedException("Denied"));
+        assertThrows(AccessDeniedException.class, () -> service.listByDimension(
+            "cashier", merchant, store, productId, unitId, 0, 20));
+        verifyNoInteractions(repo, products, units, audit);
+    }
 }
