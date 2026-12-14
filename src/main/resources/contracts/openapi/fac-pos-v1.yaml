@@ -402,6 +402,11 @@ paths:
       responses:
         '200':
           description: Bounded read-only observation page with Cache-Control no-store.
+          headers:
+            X-POS-Stock-History-Filter:
+              description: Present only on successful exact product/unit filtered GET, including an empty page. Absent on unfiltered GET. A contract marker, not proof of complete history or live stock.
+              required: false
+              schema: { type: string, enum: [exact-product-unit-v1] }
           content:
             application/json:
               schema:
