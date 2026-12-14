@@ -58,7 +58,13 @@ public class InternalStockCountProposalReadController {
         Page result = product == null
             ? proposals.list(actor, merchantId, storeId, page, limit)
             : proposals.listByDimension(actor, merchantId, storeId, product, unit, page, limit);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result);
+        var response = ResponseEntity.ok().cacheControl(CacheControl.noStore());
+        // This version marker is emitted only after the scoped filtered query succeeds.
+        // It preserves the existing JSON contract, including empty filtered pages.
+        if (product != null) {
+            response.header("X-POS-Stock-History-Filter", "exact-product-unit-v1");
+        }
+        return response.body(result);
     }
 
     private static UUID exactFilterId(String value) {

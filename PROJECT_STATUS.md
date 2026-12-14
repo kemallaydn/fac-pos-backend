@@ -1,3 +1,7 @@
+## 2026-12-14 | POS-ARCH-003 | Explicit server filter response marker
+
+- Successful authorized filtered history GET adds `X-POS-Stock-History-Filter: exact-product-unit-v1` without changing JSON; empty filtered pages also marked. Unfiltered and rejected requests omit it. Existing clients remain compatible. One new controller test, one OpenAPI regression and existing real PostgreSQL/JWT history integration assertions extended. Full local Java/PG/device/staging NOT RUN; exact-head Verify required. Companion mobile verification remains separate; no migration, query semantics, live stock or financial authority changes. [Session](docs/agent/sessions/2026-12-14-stock-history-filter-contract-marker.md).
+
 ## 2026-12-14 | POS-ARCH-003 | Stock observation dimension history index
 
 - V63 adds a nonunique B-tree index on exact merchant/store/product/unit/status scope and descending timestamp/UUID order for the server-filtered history GET merged in #302. Retain V47 unfiltered history index. PostgreSQL metadata and deterministic tied timestamp pagination/tenant isolation regression, production-profile migration boundary and disabled controller/write privilege assertions authored. No API, stock balance, financial or authority changes. Full local Java/PG/device/staging NOT RUN; exact-head full Verify required. Production index build requires an approved maintenance window; no deployment or measured speedup claimed. [Session](docs/agent/sessions/2026-12-14-stock-observation-dimension-index.md).
