@@ -1,3 +1,16 @@
+# FAC POS | Current handoff snapshot
+
+As-of 2026-12-17 inspection, before documentation-only commits. NOT live state.
+
+- Backend main inspected: a10609502065076086a275a6142ed499cc2ae2cd; 0 open PRs, 62 open issues.
+- Mobile main inspected: c8bc74e41b79f8100c1467c2a4b2c2bf16cac7cc; 0 open PRs, 96 open issues.
+- Latest CI on these heads: NOT CHECKED in this documentation session. No manual CI dispatch; docs commits use skip ci. Do not treat this as test success.
+- Current next actions: read [execution queue](docs/agent/EXECUTION_QUEUE.md), verify live PR/issue/CI state, inspect backend #178 and mobile #327 current code and linked evidence, prepare issue-specific implementation brief before coding. Choose independent unblocked work; no financial activation or external ERP/PMS/HYBRID sourcing.
+- Real device, staging, certified provider and business acceptance remain separate gates. No production changes.
+- Historical snapshot below retained for audit only; its old next actions and counts are superseded.
+
+---
+
 # FAC POS Backend | LAST VERIFIED project snapshot
 
 **As-of: 2026-11-28T18:57:28Z (UTC). This is a committed snapshot, NOT live GitHub state.** The successor must first use [AGENTS.md](AGENTS.md) -> [AI_HANDOFF.md](AI_HANDOFF.md) -> [agent session protocol](docs/agent/SESSION_PROTOCOL.md) and then verify actual GitHub main, PR heads, CI and issue statuses. Never infer that the numbers below still hold.
