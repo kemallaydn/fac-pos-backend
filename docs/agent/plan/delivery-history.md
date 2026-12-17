@@ -1,0 +1,204 @@
+# FAC POS uygulama planı: Uygulama kapsamı ve tarihsel teslimat
+
+[Uygulama planı dizini](../../../IMPLEMENTATION_PLAN.md) · [Güncel iş sırası](../EXECUTION_QUEUE.md) · [Karar dizini](../DECISION_INDEX.md)
+
+Aşağıdaki tarihlenmiş bölümler orijinal plan metnini korur. Güncel scope/izin için karar dizini ve canlı issue/CI esas.
+
+## POS-ARCH-003 | Real INTERNAL extra barcode administration
+
+- [x] Add versioned OWNER/MANAGER `POST /api/v1/internal-catalog/products/{productId}/barcodes` using already-existing merchant-scoped barcode uniqueness, active product and JPA CAS, opaque audit and transaction rollback. Keep old SKU/aliases immutable, production flag OFF, no financial side effects.
+- [x] Update strict OpenAPI and bearer-only CSRF/route allowlist. Add Java unit + real JWT/MockMvc/PostgreSQL16 tests for valid alias, duplicate/retired alias, stale version, wrong tenant/role and malformed request. See [contract](../../../docs/POS_ARCH_003_INTERNAL_BARCODE_ALIAS_WRITE.md).
+- [ ] Exact PR-head full Java25 + PostgreSQL16 Testcontainers CI and SHA-locked squash; local tests NOT RUN.
+- [ ] Mobile companion explicit alias entry, non-retry on unknown outcome, and product-list refresh after response; default-OFF remains.
+- [ ] Real stock balance and approved currency/KDV/price/quote/payment/fiscal rules need independent authorization (#207). No automatic checkout from barcode identity.
+
+
+## POS-ARCH-003 | Internal POS roadmap; ERP source switching WITHDRAWN (2026-12-05)
+
+The user corrected the wrong conversation context. EXTERNAL ERP, HYBRID source policy, backend B3/B4/B5 sourcing and source activation are **removed** from this product plan. Backend #178 and mobile #327 are historical issue references requiring independent triage; they are not permission to revive the withdrawn ERP implementation.
+
+- [ ] Internal POS product/barcode/category, canonical unit, price book, tax and stock ledger with reviewed contract and authorization.
+- [ ] Independent approved internal quote and stock reservation/commit/reversal with exact quantity, VAT, idempotency and audit.
+- [ ] Real cashier, scanner, scale, TMS/PSP/fiscal staging and operator acceptance before live priced checkout.
+
+
+## Verified integration checkpoint (2026-11-28)
+
+- [x] **POS-INT-007 cross-repo coordination snapshot:** backend pre-docs `main` `1ccf4cca19dfab5dc43220e330cab721bf971129`, [exact-main Verify 46138347504](https://github.com/kemallaydn/fac-pos-backend/actions/runs/46138347504) **SUCCESS**; mobile pre-docs `main` `06f75bf8402000f73fe3b1eb104466a08926967f`, [source 46152065517](https://github.com/kemallaydn/fac-pos-mobile/actions/runs/46152065517) and [JS/HTTPS 46152065497](https://github.com/kemallaydn/fac-pos-mobile/actions/runs/46152065497) **SUCCESS**. Both repos had **zero open PRs before docs synchronization**. Documentation-only, not production approval.
+- [x] **POS-INT-006 / POS-BE-063:** backend [#88](https://github.com/kemallaydn/fac-pos-backend/pull/88) and documentation [#89](https://github.com/kemallaydn/fac-pos-backend/pull/89) merged. Inclusive 453-test Java25/PostgreSQL source baseline verified on `02bdde23ac9588db4f9744fb5c833de6282e535b` in [run 45787548525](https://github.com/kemallaydn/fac-pos-backend/actions/runs/45787548525). Current backend main has a separately **successful workflow**, but don't transfer the old test count to that run without inspecting its job evidence.
+- [x] **Mobile integration dependencies:** #63 HTTPS SAMPLE contract, #66 release guard, #69 read-only day-close and #70 Android instrumentation source merged; #64/#65 replaced and closed unmerged. Strict TLS sample tests pass. Source code integration is not provider/financial/staging validation.
+
+
+## Earlier backend module tasks (historical authoring state or separate acceptance requirements)
+
+The task notes below retain original authoring context, including old `CI pending` snapshots. The verified main checkpoint above supersedes those snapshots; it does **not** complete production or external certification gates.
+
+- [ ] POS-BE-062: Internal dual-session admission and revocation recheck staged; active-session verifier implemented using published v1.0.0 ports; independent token verifier implemented; safe orchestration and atomic decision integration remain OPEN. No public decision endpoint or release. CI pending.
+
+- [ ] POS-BE-061: Default-off OWNER HOLD request submission with durable idempotency, no-store receipt and exact scoped evidence. Prepared on POS-BE-060 branch; CI, grant review and mobile durable submission pending. Actual decision endpoint and independent reauthentication remain OPEN.
+
+- [ ] POS-BE-060: Read-only review request and decision history page and exact request status GET, exact scope and OWNER authorization. Prepared branch only; open PR after existing CI backlog clears. Mobile integration and exact-head CI remain OPEN.
+
+- [ ] POS-BE-059: V35 exclusive immutable HOLD acknowledgment/rejection with dual control, expiry, evidence freshness and audit. CI pending. Public decision admission and actual financial resolution remain OPEN.
+
+- [ ] POS-BE-058: V34 immutable exact-evidence HOLD review request journal, expiry and audit; CI pending. Independent reviewer decision and authenticated request API remain OPEN.
+
+- [ ] POS-BE-057: Read-only OWNER scoped HOLD observation history, bounded pages and contract tests. CI and mobile integration pending; actual resolution remains OPEN.
+
+- [ ] POS-BE-056: V33 HOLD-only evidence review journal and independent verifier port; exact-head CI, real provider protocol, evidence retention and final resolution policy remain OPEN.
+
+- [ ] POS-BE-055: Proposed internal dual-control review admission with exact case/sale scope and fresh role checks. CI pending; independent evidence admission, atomic decision/audit and actual resolution remain OPEN.
+
+- [ ] POS-BE-054: Exact sale-to-open-case read-only handoff, contract and regression tests; CI/mobile integration pending. Real case resolution and independent provider evidence remain OPEN.
+
+- [ ] POS-BE-053: Scoped sale recovery metadata GET, CI and approved staging/mobile binding pending.
+
+- [ ] POS-BE-052: Read-only durable financial request history discovery; CI and mobile staging pending.
+
+- [ ] POS-BE-051: Local financial decision status GET; CI and mobile explicit recovery pending.
+
+- [ ] POS-BE-050: Detail and separately gated rejection, immutable exclusive decision, audit; CI, mobile and public approval admission OPEN.
+
+
+- [ ] POS-BE-049: V31 review previews, pending OWNER-only GET and approval recheck; CI and mobile read-only panel pending.
+
+
+- [ ] POS-BE-048: V30 two-person financial action request/approval, exact command and atomic audit; CI, approved RBAC, identity/session recheck and enabled integration OPEN.
+
+
+- [ ] POS-BE-047: Local cancellation marker and conservative VOID/refund classification; CI, actual provider entitlement/settlement contract, authorization and reporting status OPEN.
+
+
+- [ ] POS-BE-046: Compatible separate refund-aware report GET, scoped single snapshot, OpenAPI and tests; CI/mobile/E2E pending.
+
+
+- [ ] POS-BE-045: Internal refund-aware day cohort projection from same durable snapshot. CI, compatible versioned reporting API/mobile and fiscal/settlement policy OPEN.
+
+
+- [ ] POS-BE-044: V28 confirmed item refund followup obligations, scoped exact replay. CI, stock inspection/receipt policy and fiscal correction authority OPEN.
+
+
+- [ ] POS-BE-043: V27 unified item-aware refund journal and immutable allocation replay. CI, approved tax policy, multi-tender and external authority OPEN.
+
+
+- [ ] POS-BE-042: PROPOSED item-aware refund calculation, quantity capacity and original rounded tax conservation. CI and atomic integration with V26 refund journal OPEN.
+
+
+- [ ] POS-BE-041: V26 scoped immutable refund event/review journal, serialized replay and capacity. CI, independent evidence/authority, review resolution and fiscal/stock/report policy OPEN.
+
+
+- [ ] POS-BE-040: PROPOSED per-original-tender refund capacity model; exact-head CI, durable authorization/reconciliation and fiscal/item/void policy OPEN.
+
+
+- [ ] POS-BE-039: Gated scoped day report GET and lossless decimal contract. CI, enabled staging authorization/E2E, scalable projection and mobile integration OPEN.
+
+
+- [ ] POS-BE-038: Strict canonical quote archive decoder and bounded DB snapshot reader. CI, production read-only projection, authorized endpoint and provider evidence OPEN.
+
+
+- [ ] POS-BE-037: PROPOSED scoped day cohort summary; CI, consistent DB projection, authorized reporting API and provider reconciliation OPEN.
+
+
+- [ ] POS-BE-036: V25 durable sale sync intent, completion and UNKNOWN reconciliation; CI and authorized transport/evidence OPEN.
+
+
+- [ ] POS-BE-035: V24 fiscal receipt intent and UNKNOWN reconciliation, CI and approved fiscal issuer contract OPEN.
+
+
+- [ ] POS-BE-034: V23 durable TMS preparation/recording intent, one-shot journal transition and UNKNOWN reconciliation, exact-head CI and verified provider transport OPEN.
+
+
+- [ ] POS-BE-033: V22 dormant immutable funding seal and downstream-only lifecycle handoff. CI, independent proof admission, case resolution and provider dispatch OPEN.
+
+
+- [ ] POS-BE-032: V21 dormant split tender journal, bound quote, version/replay lock, uncertainty outbox and exclusive payment modes. Exact-head CI and trusted funding-to-sale bridge OPEN.
+
+
+- [ ] POS-BE-031: PROPOSED split tender model, exact funding, unknown guard, no duplicate attempt/evidence; tests pending CI. Provider/cash authority, partial approvals, durable journal and lifecycle integration OPEN.
+
+
+- [ ] POS-BE-030: Dormant V20 immutable quote archive and one-to-one scoped reservation binding; exact-head CI, verified pricing and transactional checkout admission remain OPEN.
+
+
+- [ ] POS-BE-029: PROPOSED immutable canonical quote, scope/draft/version, expiration, evidence horizon, server-computed versioned digest. CI and trusted pricing issuer/persistence/single-use admission remain OPEN.
+
+
+- [ ] POS-BE-028: PROPOSED pure minor-unit calculation, explicit tax treatment and rounding, overflow/bounds tests. CI and authoritative pricing/stock/quote policies remain OPEN.
+
+
+- [ ] POS-BE-027: Default-off read-only store reconciliation review, JWT + VIEW_REPORTS and strict metadata projection; no payment/resolve endpoint. CI and enabled staging validation pending.
+
+
+- [ ] POS-BE-026: Atomic dormant lifecycle-to-V9 reconciliation outbox and audit, V19 receipt/sync reasons; replay/rollback tests. Exact-head CI pending; provider evidence, worker and resolution remain OPEN.
+
+
+- [ ] POS-BE-025: V18 dormant append-only sale lifecycle journal with scoped reservation lock, versioned event replay, idempotency, PostgreSQL tests. Exact-head CI, evidence admission, approved runtime grants and outbox integration remain OPEN.
+
+
+- [ ] POS-BE-024: Immutable sale lifecycle model (PROPOSED), distinct payment/recording/receipt/sync with fail-closed UNKNOWN; domain tests staged. Exact-head CI, durable persistence and trusted provider evidence remain OPEN.
+
+
+- [ ] POS-BE-023: Paired timestamp+UUID cursor for caller-owned UNPRICED history, unchanged response shape, PostgreSQL scope/tie-break tests. Exact-head CI pending; mobile POS-MOB-023 dependent. No financial API.
+
+
+- [ ] POS-BE-022: OWNER-only immutable operational audit history, sensitive-reference redaction, allowlisted actions and timestamp+UUID cursor. Code, PostgreSQL/JWT and docs staged; depends on POS-BE-021 PR #48 and exact-head CI. No production financial mutation exposed.
+
+
+- [ ] POS-BE-021: OWNER read-only staff/assignment roster, verified JWT, bounded UUID cursor and no-store response. Backend source/tests/docs implemented in independent feature branch; exact-head Java25/PostgreSQL16 CI and a mobile OWNER review UI remain open. No operator provisioning action exposed.
+
+
+
+- [ ] POS-BE-020: Server-issued unpriced product draft deletion with author/tenant/terminal scoped version CAS. Source and tests in feature branch; CI and mobile confirmation integration still OPEN. No payment, no pricing authority.
+
+
+> **2026-11-22 evidence checkpoint:** Some historical task boxes below remain unchecked after their PRs were merged. POS-BE-014–019 are in `main` (PRs #40–#45); exact backend `main` CI [#45016454838](https://github.com/kemallaydn/fac-pos-backend/actions/runs/45016454838) passed. They remain **NONFINANCIAL** and/or default OFF. Read [CURRENT_CHECKPOINT_2026_11_22](../../../docs/CURRENT_CHECKPOINT_2026_11_22.md) for verified delivery state, unresolved dependencies and production NO-GO. Do not mark hardware/bank/fiscal work complete from source tests.
+
+Updated: 2026-11-15. Source of truth for actual runtime evidence is PROJECT_STATUS.md.
+
+- [x] POS-BE-000: Spring Boot 4.1.2 / Java 25 bootstrap. Merged PR #1.
+- [x] POS-BE-001: PostgreSQL 16 + Flyway + Testcontainers baseline, migrations V1-V3. Merged PRs #4/#7/#8; CI #43721325523 passed.
+- [x] POS-BE-002: Merchant/store/terminal/POS user and tenant-scoped authorization services. Merged PR #4; RBAC still provisional.
+- [ ] POS-BE-014: Gated internal OWNER-only CASHIER/AUDITOR provisioning of already verified identity-login EMAIL accounts into scoped ACTIVE stores with same-transaction POS user, membership and audit. Source/test staged; actual operator approval/HTTP/CLI absent, exact-head CI pending; default and production OFF.
+- [x] POS-BE-013: PostgreSQL16 account/source login limits (8+30 per 60s), HMAC-only keys, 48h cleanup, fail-closed 429/503. Merged PR #38; 286/286 Java25/PostgreSQL16 tests #44509592159 PASS, post-merge main CI #44509990150 SUCCESS. Ingress gateway controls and independent review OPEN.
+- [x] POS-BE-012: Narrow staging-only email/password login and verified logout via shared identity-login 1.0.0 merged PR #36; backend main 275/275 Java25/PostgreSQL16 CI #44337816478 PASS. Default/production OFF. Trusted operator provisioning and independent security review remain OPEN.
+- [x] POS-BE-003: Identity Login published starter 1.0.0 integration and protected GET /api/v1/auth/me. Merged PR #7; full registration/login remains disabled.
+- [x] POS-BE-008 (read-only auth context): GET /api/v1/auth/context merged PR #34, post-merge CI #44329578420 PASS. Terminal activation, payment and operator provisioning remain disabled; independent security review OPEN.
+- [x] POS-BE-004: Owner/bootstrap, last-owner protection, terminal pending/suspend/revoke, audit records. Merged PR #8; operational bootstrap and attested activation remain disabled/open.
+- [ ] POS-INT-001: Source-derived legacy HTTP contract inventory and sanitized fixtures. Observed call inventory and fail-closed status interpreter **merged in PR #9** (CI #43722837887 PASS); full real-provider fixtures and authority still OPEN.
+- [x] POS-INT-002: OpenAPI 3.1 contract for shipped GET routes merged PR #12, feature CI #43725815700 passed (50 tests). Structured 401/403 response format remains separate work.
+- [ ] POS-BE-018: Nonfinancial identity-only draft persistence (POST/GET/PUT, PostgreSQL JSONB V16, scoped ownership, optimistic CAS, strict no-money fields) source/test staged; mobile sync and authorized financial quote still OPEN.
+- [ ] POS-BE-016: Scoped verified SELL terminal list GET, bounded ACTIVE rows and independent key/activation/credential checks. Mobile dropdown contract pending green CI.
+- [ ] POS-BE-015: Scoped authenticated read-only barcode lookup GET backed by existing terminal-attested PMS adapter and explicit UNKNOWN status. Source/tests staged; real provider configuration + terminal eligibility still required. No price or sale quote.
+- [ ] POS-BE-005: Legacy catalog mapper merged PR #10, internal gated HTTPS PMS getItem adapter merged PR #13 (64 tests, CI #43727108213). Disabled by default. Authorized staging connectivity, contract, price/stock authority and hardware attestation OPEN.
+- [ ] POS-BE-006: Sales state machine, amount units and transactional idempotency. V8 merchant-wide idempotency reservation foundation staged in `feat/pos-be-006-sale-idempotency`; NO payment or public sale API; CI #43761953330 PASS (109 tests). Amount/currency, payment lifecycle and server canonical payload still OPEN.
+- [ ] POS-BE-007: Durable outbox receiver and synchronization/reconciliation. V9 scoped reconciliation case + metadata-only PENDING outbox **foundation staged** in stacked feature branch, no worker/receiver/payment API; CI #43763284016 PASS (121 tests); remote provider status and settlement OPEN.
+- [ ] POS-BE-008: Provider-specific payment/refund/cancel status adapters; no actual charges before hardware and compliance approval.
+- [ ] POS-BE-009: Campaign/pricing and stock ownership policy.
+- [ ] POS-BE-010: Reports, settlement and end-of-day.
+- [ ] POS-BE-011: E-archive, fiscal and regulatory integrations.
+- [ ] POS-INT-003: Mobile-to-backend staging integration and parity tests.
+- [ ] POS-OPS-001: Secure release process, endpoint admission, terminal attestation, audit retention, threat model.
+
+Every implementation PR updates PROJECT_STATUS.md with commit, exact run/test evidence and remaining risks. All financial endpoints remain closed until verified.
+- [ ] POS-OPS-002: Signed one-time terminal proof foundation staged in PR #15; V4 + PostgreSQL16 tests PASS in CI #43729165256 (73 tests). Trusted device key issuer, safe enrollment delivery and audited activation remain OPEN.
+
+- [ ] POS-OPS-003: V5 trusted-key registry, independent attestation port and audited key revocation staged in PR #16; Java25/PostgreSQL16/Flyway V5 CI #43730977223 PASS (85 tests). Real issuer/root CA, remote credential, activation and fiscal certification remain OPEN.
+
+- [x] POS-OPS-004 (local): Atomic local terminal/key revocation and persistent remote cleanup intent merged PR #17 (main CI #43733058187 PASS). External provider revoker/ACK, retry and reconciliation OPEN.
+
+- [ ] POS-OPS-005: V7 activation model, fail-closed internal gate and sales evidence checks staged PR #18; feature CI #43756071556 PASS (97 Java25/PostgreSQL16 tests). Real certificate/credential receipt authority, activation transport, provider revocation and fiscal approval OPEN.
+- [ ] POS-BE-007B: Read-only operator case inventory and separate acquiring/TMS status probe ports staged in `feat/pos-be-007-operator-inquiry` (stacked on PR #20). Default adapters return UNKNOWN; no provider connection or resolution. CI pending.
+- [ ] POS-BE-007C: Immutable provider-origin reference correlation V10 with HMAC and trusted-evidence verifier port. Staged in `feat/pos-be-007-provider-proof-binding` (stacked on PR #21), defaults OFF; no real authority or external status lookup. CI #43834857118 PASS on code commit (152 tests); documentation head CI pending.
+- [ ] POS-BE-007D: AES-256-GCM encrypted reference escrow (Flyway V11), server-owned v1 key, AAD bound to verified provider evidence and scoped OPEN-case resolution. Staged in `feat/pos-be-007d-reference-vault` stacked on PR #22. No provider I/O / payments. CI #43837767459 PASS (173 tests) at code SHA 8536e9a6; exact documentation HEAD needs reverify.
+- [ ] POS-BE-007E: Append-only V2 escrow rewrap and V10/V11/V12 immutable-row triggers. Staged in `feat/pos-be-007e-vault-rotation` stacked on PR #23. OWNER-only internal key rotation, default OFF; normal new writes remain V1, so V1 retirement NOT supported. CI #43840709787 PASS (190 tests) at code SHA 61b6e425; documentation HEAD CI pending. See `docs/PROVIDER_REFERENCE_ROTATION_V2.md`.
+- [ ] POS-BE-007F: Direct, explicit V2 encryption of NEW verified provider IDs and OWNER-only store-level V1/V2 migration counts. Staged in `feat/pos-be-007f-v2-write-cutover` stacked on PR #24. Default V1 and all finance flags OFF. No global V1 key retirement; CI #43845303029 PASS on code commit (206 tests); documentation HEAD CI pending. See `docs/PROVIDER_REFERENCE_V2_WRITE_CUTOVER.md`.
+- [ ] POS-BE-007G: Optional one-way PostgreSQL V13 global V1 INSERT fence and V2-only boot preflight; staged in `feat/pos-be-007g-global-key-preflight`, stacked on PR #25. V13 defaults OPEN, preflight OFF; no key retirement or financial API. CI #43847530760 PASS (217 tests) on `3ec03ac0`; documentation HEAD CI pending. See `docs/PROVIDER_V1_GLOBAL_FENCE.md`.
+- [ ] POS-BE-007H: Default-deny independent security auditor gate + bounded/read-only V2 AES-GCM decryptability scan across merchants. Staged in `feat/pos-be-007h-v2-integrity-audit` stacked on PR #26. No vendor I/O or key retirement; CI #43851058084 attempt 2 PASS (229 tests) at code SHA 934e1dc6. See `docs/PROVIDER_V2_INTEGRITY_AUDIT.md`.
+- [ ] POS-BE-007I: append-only HMAC-pseudonymized V2 global integrity scan access trail (V14), DENIED/STARTED/SUCCEEDED/FAILED, separate REQUIRES_NEW transactions, default-DENY security auditor. Staged in `feat/pos-be-007i-v2-audit-trail` stacked on PR #27. CI #43855462265 PASS (239 tests) at code SHA b473215e; documentation HEAD CI pending, no provider calls or V1 key retirement. See `docs/PROVIDER_V2_INTEGRITY_AUDIT_TRAIL.md`.
+- [ ] POS-OPS-006: staged PR #19–28 pre-merge safety review and explicit `FinancialSafetyDefaultsTest` for checked-in default-off flags; documentation `docs/PR_19_28_MERGE_READINESS.md`; parent PR #28 code CI #43855462265 PASS (239 tests), updated test and documents HEAD CI pending. No automatic merge or financial feature enablement.
+
+- [ ] POS-BE-007J: CI runtime MVC route inventory and active-JWT unimplemented financial POST denial, stacked on PR #28. New branch CI PENDING; no new financial route. `docs/HTTP_ATTACK_SURFACE_GATE.md`.
+
+- [ ] POS-BE-007K: opt-in effective least-privilege PostgreSQL runtime role startup guard for V10–V14 evidence, backed by real limited-role Testcontainers integration. Stacked on PR #29; parent CI #43969615066 PASS (243 tests), new branch CI pending. `docs/EVIDENCE_DB_ROLE_PREFLIGHT.md`; no production grants changed.
+
+- [ ] POS-BE-007L: production app profile disables Flyway and requires restricted DB_APP_USER; isolated `scripts/run-production-flyway.sh` uses separate migration-only secrets; actual PostgreSQL16 + Spring production-profile integration, code CI #43975751522 PASS (257 tests) at SHA `4a0ef970`; documentation HEAD CI pending. Stacked on PR #30, documentation `docs/PRODUCTION_DB_MIGRATION_BOUNDARY.md`; no real production grant changes.

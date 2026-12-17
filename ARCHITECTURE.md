@@ -1,5 +1,7 @@
 # FAC POS architecture decisions — v1
 
+**Start with the [decision index](docs/agent/DECISION_INDEX.md)** to distinguish current approved policy, proposals, withdrawn sourcing and dated historical descriptions.
+
 ## POS-ARCH-003 | Multi-source business direction (2026-12-01)
 
 **Withdrawn 2026-12-05 by user correction.** The optional EXTERNAL ERP/PMS and HYBRID sourcing plan is not a current FAC POS delivery target. The source-specific B3 application module is being removed; previously committed Flyway migrations remain inert history. Internal POS catalog, pricing and stock features are unaffected.
