@@ -1,6 +1,6 @@
 # Agent development rules — FAC POS Backend
 
-**Current execution queue:** Read [issue execution queue and mandatory implementation brief](docs/agent/EXECUTION_QUEUE.md) before selecting or implementing an issue. Live GitHub and approved rules supersede historical snapshots.
+**Current execution queue:** Read [issue execution queue](docs/agent/EXECUTION_QUEUE.md), then find the issue in [62 technical briefs](docs/agent/issues/README.md) and check [cross-repo dependencies](docs/agent/CROSS_REPO_DEPENDENCIES.md) and [current versus historical decisions](docs/agent/DECISION_INDEX.md) before selecting or implementing an issue. Live GitHub and approved rules supersede historical snapshots.
 
 
 
