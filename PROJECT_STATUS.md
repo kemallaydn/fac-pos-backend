@@ -1,5 +1,9 @@
 ## 2026-12-14 | POS-ARCH-003 #178 | Historical observation page integrity
 
+## 2026-12-24 | LEG-018 #101 local catalog page integrity continuation
+
+Local branch `work/leg-018-catalog-page-integrity` from `26bec888163cdedc608522b1bea126a111bfdf8b`, **not pushed or merged**. Both authorized identity-list paths now reject malformed repository slices and duplicate exact aliases. Java 25 baseline compile/package and 705 non-Docker tests passed; after change 707 tests and package passed, zero failures/errors/skips (32 Docker/reference classes intentionally excluded). Full PostgreSQL/Testcontainers, legacy provider and real device acceptance not run; #101 remains open. [Session checkpoint](docs/agent/sessions/2026-12-24T163212Z-leg-018-catalog-page-integrity.md).
+
 - Shared filtered/unfiltered service validation rejects duplicate observation IDs, more rows than requested, and short/empty slices advertising continuation. Preserve valid terminal pages, exact scope/pair, descending repository order and page-1000 continuation ceiling. Two new JUnit regression methods exercise both read modes; no schema, response shape, live stock, payment, provider or operational authority changes. Backend #304 merged b0862e36 after 991/991 Java25/PostgreSQL SUCCESS; this independent change requires fresh exact-head Verify. Local Java/PG/device/staging NOT RUN. [Session](docs/agent/sessions/2026-12-14-stock-history-page-integrity.md).
 
 ## 2026-12-14 | POS-ARCH-003 | Explicit server filter response marker

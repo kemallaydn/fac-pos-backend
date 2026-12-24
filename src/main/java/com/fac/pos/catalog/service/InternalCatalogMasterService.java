@@ -14,6 +14,7 @@ import com.fac.pos.catalog.repository.InternalCatalogProductRepository;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -178,6 +179,17 @@ public class InternalCatalogMasterService {
             ? products.findByMerchantIdAndActiveTrue(merchantId, pageable)
             : products.searchActiveMerchantIdentity(merchantId, query, pageable);
         var rows = slice.getContent();
+        boolean next = slice.hasNext();
+        if (rows.size() > limit || (next && rows.size() != limit)) {
+            throw new IllegalStateException("Inconsistent catalog product page size");
+        }
+        var seenProductIds = new HashSet<UUID>();
+        for (var product : rows) {
+            if (product == null || product.getId() == null || !merchantId.equals(product.getMerchantId())
+                    || !product.isActive() || !seenProductIds.add(product.getId())) {
+                throw new IllegalStateException("Inconsistent catalog product identity");
+            }
+        }
         if (rows.isEmpty()) {
             return new ListedProducts(merchantId, storeId, page, limit, false, List.of());
         }
@@ -192,9 +204,11 @@ public class InternalCatalogMasterService {
             throw new IllegalStateException("Internal catalog barcode limit exceeded");
         }
         Map<UUID, List<String>> codesByProduct = new HashMap<>();
+        var seenBarcodes = new HashSet<String>();
         for (var code : pageAliases) {
-            if (!merchantId.equals(code.getMerchantId()) ||
-                    !ids.contains(code.getProductId())) {
+            if (code == null || !merchantId.equals(code.getMerchantId()) ||
+                    !seenProductIds.contains(code.getProductId()) || code.getBarcode() == null ||
+                    !seenBarcodes.add(code.getBarcode())) {
                 throw new IllegalStateException("Inconsistent catalog tenant identity");
             }
             var aliases = codesByProduct.computeIfAbsent(code.getProductId(), ignored -> new ArrayList<>());
@@ -216,7 +230,7 @@ public class InternalCatalogMasterService {
         }).toList();
         // hasNext describes an admissible next request, not total catalog completeness.
         return new ListedProducts(merchantId, storeId, page, limit,
-            page < 1000 && slice.hasNext(), List.copyOf(items));
+            page < 1000 && next, List.copyOf(items));
     }
 
     /** An INTERNAL identity is NOT a priced/stocked product or sellable quote. */

@@ -184,4 +184,58 @@ class InternalCatalogMasterListTest {
             merchantId, List.of(first, second), PageRequest.of(0, 401));
         verifyNoInteractions(audit);
     }
+
+    @Test
+    void malformedProductSlicesFailClosedBeforeAliasReadOnBothRoutes() {
+        var stamp = Instant.parse("2026-12-01T10:00:00Z");
+        var one = new InternalCatalogProduct(UUID.randomUUID(), merchantId, "SKU-A", "Elma", stamp);
+        var two = new InternalCatalogProduct(UUID.randomUUID(), merchantId, "SKU-B", "Elma", stamp);
+        var three = new InternalCatalogProduct(UUID.randomUUID(), merchantId, "SKU-C", "Elma", stamp);
+        var foreign = new InternalCatalogProduct(UUID.randomUUID(), UUID.randomUUID(), "FOREIGN", "Elma", stamp);
+        var disabled = new InternalCatalogProduct(UUID.randomUUID(), merchantId, "OLD", "Elma", stamp);
+        disabled.disable(stamp.plusSeconds(1));
+        var terminalId = UUID.randomUUID();
+        for (var malformed : List.of(
+            new SliceImpl<InternalCatalogProduct>(List.of(), PageRequest.of(0, 2), true),
+            new SliceImpl<>(List.of(one), PageRequest.of(0, 2), true),
+            new SliceImpl<>(List.of(one, two, three), PageRequest.of(0, 2), false),
+            new SliceImpl<>(List.of(one, one), PageRequest.of(0, 2), false),
+            new SliceImpl<>(List.of(foreign), PageRequest.of(0, 2), false),
+            new SliceImpl<>(List.of(disabled), PageRequest.of(0, 2), false))) {
+            when(products.searchActiveMerchantIdentity(eq(merchantId), eq("Elma"), any(Pageable.class)))
+                .thenReturn(malformed);
+            assertThrows(IllegalStateException.class,
+                () -> service.listProducts("owner", merchantId, storeId, 0, 2, "Elma"));
+            assertThrows(IllegalStateException.class,
+                () -> service.searchForAttestedTerminal("reader", merchantId, storeId, terminalId,
+                    "Elma", 0, 2));
+        }
+        verifyNoInteractions(barcodes, audit);
+    }
+
+    @Test
+    void duplicateExactAliasesWithinOrAcrossProductsNeverPublishList() {
+        var stamp = Instant.parse("2026-12-01T10:00:00Z");
+        var first = new InternalCatalogProduct(UUID.randomUUID(), merchantId, "SKU-A", "Elma", stamp);
+        var second = new InternalCatalogProduct(UUID.randomUUID(), merchantId, "SKU-B", "Elma", stamp);
+        when(products.findByMerchantIdAndActiveTrue(eq(merchantId), any(Pageable.class)))
+            .thenReturn(new SliceImpl<>(List.of(first, second), PageRequest.of(0, 20), false));
+        var exact = new InternalCatalogBarcode(UUID.randomUUID(), merchantId, first.getId(), "000123", stamp);
+        var distinct = new InternalCatalogBarcode(UUID.randomUUID(), merchantId, second.getId(), "0000123", stamp);
+        var sameProductDuplicate = new InternalCatalogBarcode(UUID.randomUUID(), merchantId, first.getId(), "000123", stamp);
+        var otherProductDuplicate = new InternalCatalogBarcode(UUID.randomUUID(), merchantId, second.getId(), "000123", stamp);
+        when(barcodes.findByMerchantIdAndProductIdInOrderByBarcodeAsc(eq(merchantId),
+                eq(List.of(first.getId(), second.getId())), eq(PageRequest.of(0, 401))))
+            .thenReturn(List.of(distinct, exact), List.of(distinct, exact, sameProductDuplicate),
+                List.of(exact, otherProductDuplicate));
+        var result = service.listProducts("owner", merchantId, storeId, 0, 20);
+        assertEquals(List.of("000123"), result.products().getFirst().barcodes());
+        assertEquals(List.of("0000123"), result.products().getLast().barcodes());
+        assertThrows(IllegalStateException.class,
+            () -> service.listProducts("owner", merchantId, storeId, 0, 20));
+        assertThrows(IllegalStateException.class,
+            () -> service.listProducts("owner", merchantId, storeId, 0, 20));
+        verifyNoInteractions(audit);
+    }
+
 }
