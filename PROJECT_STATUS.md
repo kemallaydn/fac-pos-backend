@@ -1239,3 +1239,8 @@ merge checkpoint.
 ## 2026-12-25 | Consolidated draft/terminal integrity verification
 
 - #103 and #95 staged slices integrated with prior catalog/auth/unit/point/report/stock evidence. Exact combined Java25/Maven 736/736 non-Docker + 306/306 real PG16.16 tests (31 classes), total 1042/1042, no error/failure/skip; all disposable clusters stopped. Pristine Maven package SUCCESS. No CI/main/provider/device/financial authority/production; external acceptance OPEN. [Session](docs/agent/sessions/2026-12-25-fac-pos-draft-activation-verified.md).
+
+## 2026-12-25 | LEG-003 #94 | Historical rejection replay authorization
+
+- Existing default-off financial review rejects inconsistent locked/loaded request identity and same requester; same-owner duplicate rejection revalidates archived command and current authorization after read before returning idempotent result. No financial eligibility, decision execution, record rewrite, flag, API or schema change. #94 remains OPEN.
+- Local Java25 736/736 non-Docker, actual PG16.16 SplitTenderJournalIntegrationTest 27/27 incl revoked owner during replay, one rejection/audit, no local cancellation. Temporary local lifecycle harness only; no real financial/provider/production/device/CI. [Session](docs/agent/sessions/2026-12-25-leg-003-rejection-replay-scope.md).

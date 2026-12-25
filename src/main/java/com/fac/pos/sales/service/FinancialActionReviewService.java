@@ -142,11 +142,13 @@ public class FinancialActionReviewService {
             WHERE id=:request AND merchant_id=:merchant AND store_id=:store AND requester_id<>:actor
             FOR UPDATE
             """,p,(rs,n)->rs.getObject("id",UUID.class));
-        if(locked.size()!=1)throw missing();
+        if(locked.size()!=1 || !requestId.equals(locked.getFirst()))throw missing();
         var row=load(p);
         if(row.approved())throw unavailable();
         if(row.rejector()!=null) {
             if(!row.rejector().equals(actor.userId()))throw unavailable();
+            render(merchant,store,row);
+            if(!actor.equals(authorize(identity,merchant,store)))throw denied();
             return new Rejected(requestId,true);
         }
         requirePending(row);
@@ -194,7 +196,10 @@ public class FinancialActionReviewService {
                 rs.getString("canonical_action"),rs.getString("document_sha256"),rs.getBytes("canonical_document"),
                 rs.getTimestamp("observed_at").toInstant(),rs.getBoolean("approved"),rs.getObject("rejector_id",UUID.class)));
         if(rows.size()!=1)throw missing();
-        return rows.getFirst();
+        var stored=rows.getFirst();
+        if(!p.getValue("request").equals(stored.entry().requestId()) || stored.requester()==null
+                || p.getValue("actor").equals(stored.requester()))throw unavailable();
+        return stored;
     }
     private static void requirePending(Stored row) {
         if(row.approved() || row.rejector()!=null || row.now().isBefore(row.entry().requestedAt()) ||
@@ -227,7 +232,8 @@ public class FinancialActionReviewService {
     private static ResponseStatusException unavailable(){return new ResponseStatusException(HttpStatus.CONFLICT,"Financial request not pending or inconsistent");}
     private PosAuthorizationService.AuthorizedStore authorize(String identity,UUID merchant,UUID store) {
         var a=auth.requireStorePermission(identity,merchant,store,PosPermission.REFUND);
-        if(a==null || a.role()!=MerchantRole.OWNER || !merchant.equals(a.merchantId()) || !store.equals(a.storeId()))
+        if(a==null || a.userId()==null || a.role()!=MerchantRole.OWNER
+                || merchant==null || store==null || !merchant.equals(a.merchantId()) || !store.equals(a.storeId()))
             throw denied();
         return a;
     }

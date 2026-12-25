@@ -878,6 +878,17 @@ class SplitTenderJournalIntegrationTest {
         var tx=new org.springframework.transaction.support.TransactionTemplate(manager);
         assertFalse(tx.execute(status->decisions.reject("owner-"+owner,scope.merchantId(),scope.storeId(),request)).duplicate());
         assertTrue(tx.execute(status->decisions.reject("owner-"+owner,scope.merchantId(),scope.storeId(),request)).duplicate());
+        // Revocation after initial admission cannot leak a successful historical decision.
+        org.mockito.Mockito.when(auth.requireStorePermission("owner-"+owner,scope.merchantId(),scope.storeId(),
+            com.fac.pos.authorization.service.PosPermission.REFUND)).thenReturn(ownerScope)
+            .thenThrow(new org.springframework.security.access.AccessDeniedException("revoked during replay"));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class, () ->
+            tx.execute(status->decisions.reject("owner-"+owner,scope.merchantId(),scope.storeId(),request)));
+        org.mockito.Mockito.doReturn(ownerScope).when(auth).requireStorePermission("owner-"+owner,
+            scope.merchantId(),scope.storeId(),com.fac.pos.authorization.service.PosPermission.REFUND);
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM pos_financial_action_rejections WHERE request_id=?",
+            Integer.class,request));
+
         assertThrows(IllegalStateException.class,()->gate.approve("owner-"+owner,quote,sale,request,action));
         assertTrue(review.list("owner-"+owner,scope.merchantId(),scope.storeId(),0,20).entries().isEmpty());
         var first=review.history("owner-"+owner,scope.merchantId(),scope.storeId(),0,1);
