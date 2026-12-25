@@ -88,11 +88,13 @@ public class TerminalActivationService {
 
         var actor = authorization.requireStorePermission(
             verifiedOperatorIdentityId, merchantId, storeId, PosPermission.MANAGE_TERMINALS);
-        if (actor.role() != MerchantRole.OWNER) throw denied();
+        if (actor == null || actor.role() != MerchantRole.OWNER || actor.userId() == null
+                || !merchantId.equals(actor.merchantId()) || !storeId.equals(actor.storeId())) throw denied();
 
         Terminal terminal = terminals.lockByIdAndMerchantIdAndStoreId(
             terminalId, merchantId, storeId).orElseThrow(TerminalActivationService::denied);
-        if (terminal.getStatus() != TerminalStatus.PENDING
+        if (!terminalId.equals(terminal.getId()) || !merchantId.equals(terminal.getMerchantId())
+                || !storeId.equals(terminal.getStoreId()) || terminal.getStatus() != TerminalStatus.PENDING
                 || activations.findByMerchantIdAndStoreIdAndTerminalId(
                     merchantId, storeId, terminalId).isPresent()) throw denied();
 
@@ -100,7 +102,10 @@ public class TerminalActivationService {
         TerminalEnrollmentChallenge challenge = challenges.lockScoped(
             challengeId, merchantId, storeId, terminalId)
             .orElseThrow(TerminalActivationService::denied);
-        if (challenge.getConsumedAt() == null
+        if (!challengeId.equals(challenge.getId()) || !merchantId.equals(challenge.getMerchantId())
+                || !storeId.equals(challenge.getStoreId()) || !terminalId.equals(challenge.getTerminalId())
+                || challenge.getIssuedAt() == null || challenge.getExpiresAt() == null
+                || challenge.getConsumedAt() == null || challenge.getConsumedAt().isBefore(challenge.getIssuedAt())
                 || challenge.getVerifiedKeyFingerprintSha256() == null
                 || now.isBefore(challenge.getConsumedAt())
                 || !now.isBefore(challenge.getConsumedAt().plus(MAX_PROOF_AGE))
@@ -109,7 +114,10 @@ public class TerminalActivationService {
         TrustedTerminalDeviceKey storedKey = keys
             .findByMerchantIdAndStoreIdAndTerminalIdAndRevokedAtIsNull(
                 merchantId, storeId, terminalId).orElseThrow(TerminalActivationService::denied);
-        if (now.isBefore(storedKey.getAttestedAt())
+        if (storedKey.getId() == null || !merchantId.equals(storedKey.getMerchantId())
+                || !storeId.equals(storedKey.getStoreId()) || !terminalId.equals(storedKey.getTerminalId())
+                || storedKey.getRevokedAt() != null || storedKey.getAttestedAt() == null
+                || storedKey.getExpiresAt() == null || now.isBefore(storedKey.getAttestedAt())
                 || !now.isBefore(storedKey.getExpiresAt())
                 || !constantTimeEqual(challenge.getVerifiedKeyFingerprintSha256(),
                     storedKey.getKeyFingerprintSha256())) throw denied();

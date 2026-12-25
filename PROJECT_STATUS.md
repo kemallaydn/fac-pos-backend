@@ -1230,3 +1230,12 @@ merge checkpoint.
 
 - Existing default-OFF private draft paths verify exact merchant/store/product/draft/currency and valid unapproved amount, active scoped product, create/read/revise receipt including version before audit. Read final version, refuse overflowing revision with existing stale conflict. No price authority, response/permission/schema/provider/production change. #103/#207 remain OPEN.
 - Local Java25/Maven 733/733 non-Docker; 11/11 service, 32/32 related real PG16.16 UTF8 integration tests (6 classes, 7/7 draft CAS/rollback incl final version), 63 migrations. Disposable temporary lifecycle adapter only, no CI/live/device/provider. [Session](docs/agent/sessions/2026-12-25-leg-033-draft-integrity.md).
+
+## 2026-12-25 | LEG-005 #95 | Terminal activation proof scope
+
+- Existing default-OFF owner-only internal activation validates exact actor, terminal, challenge and trusted-device key scope, consumed interval and revocation before any resolver/provider verification or audit. Reject inconsistent repository responses fail-closed; no new authorization, route, schema, flag or provider.
+- Local 732/732 non-Docker; 11/11 synthetic activation unit tests and 8/8 real PG16.16 owner-terminal lifecycle tests. No real provider/hardware/staging/production/CI. #95 remains OPEN. [Session](docs/agent/sessions/2026-12-25-leg-005-terminal-activation-scope.md).
+
+## 2026-12-25 | Consolidated draft/terminal integrity verification
+
+- #103 and #95 staged slices integrated with prior catalog/auth/unit/point/report/stock evidence. Exact combined Java25/Maven 736/736 non-Docker + 306/306 real PG16.16 tests (31 classes), total 1042/1042, no error/failure/skip; all disposable clusters stopped. Pristine Maven package SUCCESS. No CI/main/provider/device/financial authority/production; external acceptance OPEN. [Session](docs/agent/sessions/2026-12-25-fac-pos-draft-activation-verified.md).

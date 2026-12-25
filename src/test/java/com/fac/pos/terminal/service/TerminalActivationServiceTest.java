@@ -200,6 +200,63 @@ class TerminalActivationServiceTest {
     }
 
     @Test
+    void inconsistentAuthorizedOwnerOrLockedTerminalNeverReachesProvider() {
+        when(auth.requireStorePermission("owner", merchant, store, PosPermission.MANAGE_TERMINALS))
+            .thenReturn(new PosAuthorizationService.AuthorizedStore(userId, merchant, UUID.randomUUID(), MerchantRole.OWNER));
+        assertThrows(AccessDeniedException.class, () ->
+            service(true).activate("owner", merchant, store, terminalId, challengeId, receipt));
+        when(auth.requireStorePermission("owner", merchant, store, PosPermission.MANAGE_TERMINALS))
+            .thenReturn(new PosAuthorizationService.AuthorizedStore(userId, merchant, store, MerchantRole.OWNER));
+        for (String field : new String[]{"id","merchantId","storeId"}) {
+            var original = org.springframework.test.util.ReflectionTestUtils.getField(terminal, field);
+            org.springframework.test.util.ReflectionTestUtils.setField(terminal, field, UUID.randomUUID());
+            assertThrows(AccessDeniedException.class, () ->
+                service(true).activate("owner", merchant, store, terminalId, challengeId, receipt));
+            org.springframework.test.util.ReflectionTestUtils.setField(terminal, field, original);
+        }
+        assertEquals(TerminalStatus.PENDING, terminal.getStatus());
+        verifyNoInteractions(provider, audit);
+        verify(activations, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void mismatchedConsumedChallengeAndImpossibleTimelineCannotActivate() {
+        var challenge = challenges.lockScoped(challengeId, merchant, store, terminalId).orElseThrow();
+        for (String field : new String[]{"id","merchantId","storeId","terminalId"}) {
+            var original = org.springframework.test.util.ReflectionTestUtils.getField(challenge, field);
+            org.springframework.test.util.ReflectionTestUtils.setField(challenge, field, UUID.randomUUID());
+            assertThrows(AccessDeniedException.class, () ->
+                service(true).activate("owner", merchant, store, terminalId, challengeId, receipt));
+            org.springframework.test.util.ReflectionTestUtils.setField(challenge, field, original);
+        }
+        org.springframework.test.util.ReflectionTestUtils.setField(challenge, "issuedAt", now.minusSeconds(10));
+        assertThrows(AccessDeniedException.class, () ->
+            service(true).activate("owner", merchant, store, terminalId, challengeId, receipt));
+        assertEquals(TerminalStatus.PENDING, terminal.getStatus());
+        verifyNoInteractions(provider, audit);
+        verify(activations, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void mismatchedOrRevokedTrustedKeyCannotActivateEvenWhenFingerprintMatches() {
+        var key = keys.findByMerchantIdAndStoreIdAndTerminalIdAndRevokedAtIsNull(
+            merchant, store, terminalId).orElseThrow();
+        for (String field : new String[]{"merchantId","storeId","terminalId"}) {
+            var original = org.springframework.test.util.ReflectionTestUtils.getField(key, field);
+            org.springframework.test.util.ReflectionTestUtils.setField(key, field, UUID.randomUUID());
+            assertThrows(AccessDeniedException.class, () ->
+                service(true).activate("owner", merchant, store, terminalId, challengeId, receipt));
+            org.springframework.test.util.ReflectionTestUtils.setField(key, field, original);
+        }
+        org.springframework.test.util.ReflectionTestUtils.setField(key, "revokedAt", now.minusSeconds(1));
+        assertThrows(AccessDeniedException.class, () ->
+            service(true).activate("owner", merchant, store, terminalId, challengeId, receipt));
+        assertEquals(TerminalStatus.PENDING, terminal.getStatus());
+        verifyNoInteractions(keyResolver, provider, audit);
+        verify(activations, never()).saveAndFlush(any());
+    }
+
+    @Test
     void ownerRoleRequiredRegardlessOfManagerTerminalPermission() {
         when(auth.requireStorePermission("owner", merchant, store,
             PosPermission.MANAGE_TERMINALS))
