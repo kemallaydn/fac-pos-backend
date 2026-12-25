@@ -1201,3 +1201,8 @@ merge checkpoint.
 
 - Consolidates three reviewed source candidates: scoped user/merchant/store/terminal/key authorization; bounded unverified category/assignment/projection and product/alias identity read integrity. No API/schema changes, publication, stock, price or payment authority. Prior session checkpoints' not-pushed / PostgreSQL NOT RUN snapshots are historical: #101 remote 6f66153, #100 f350b054, #96 1b050bac; their scoped local PostgreSQL acceptance and the combined checks now passed.
 - Java25/Maven3.9.11: 720/720 non-Docker tests; 25/25 catalog HTTP/JWT/RBAC and 16/16 category/review integration tests, real clean UTF8 PostgreSQL16.16, 63/63 Flyway migrations per database. Testcontainers connection harness only temporarily switched to localhost; exact assertions and app source preserved. No other Docker classes/CI/production/real hardware/provider was run. Branch only, no main merge. [Consolidated session](docs/agent/sessions/2026-12-25-catalog-auth-consolidated.md).
+
+## 2026-12-25 | POS-CAT-006 #161 | Unverified unit candidate scope integrity
+
+- Unit proposal and conversion candidate service boundaries enforce exact identity/tenant, valid stored unit semantics, reduced ratios and canonical UUID order. Fail closed for impossible/duplicate pages and malformed graph/lock before writing, retaining the existing forest rule. No authority change, published unit, monetary or provider path, API/DB changes.
+- Local Java25 focused 20/20, full non-Docker 724/724, real PostgreSQL16.16 UTF8 unit/conversion service integration 13/13 and Flyway 63/63. Local-only temporary connection harness restored; no CI/production/device/provider. #161 stays OPEN. [Session](docs/agent/sessions/2026-12-25-pos-cat-006-unit-scope-integrity.md).

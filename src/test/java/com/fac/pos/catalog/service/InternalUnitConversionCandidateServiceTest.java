@@ -142,4 +142,76 @@ class InternalUnitConversionCandidateServiceTest {
             () -> service.list("owner", merchant, store, 1001, 1));
         verifyNoInteractions(auth, units, repo, audit, jdbc);
     }
+
+    private InternalUnitConversionCandidate conversion(UUID id, UUID owner) {
+        UUID lower = UUID.fromString("00000000-0000-4000-8000-000000000001");
+        UUID upper = UUID.fromString("00000000-0000-4000-8000-000000000002");
+        return new InternalUnitConversionCandidate(id, owner, store, lower, upper,
+            new UnverifiedUnitRatio(1000, 1), UUID.randomUUID(), Instant.now());
+    }
+
+    @Test void wrongUnitOrWrongMerchantLockCannotWriteCandidate() {
+        authorized();
+        when(units.findByIdAndMerchantIdAndStatus(eq(a), eq(merchant), any()))
+            .thenReturn(Optional.of(unit(UUID.randomUUID(), Dimension.MASS)));
+        assertThrows(IllegalStateException.class,
+            () -> service.propose("owner", merchant, store, a, b, 1000, 1));
+        verifyNoInteractions(jdbc, repo, audit);
+        authorized();
+        when(jdbc.queryForList(anyString(), eq(UUID.class), eq(merchant)))
+            .thenReturn(List.of(UUID.randomUUID()));
+        assertThrows(java.util.NoSuchElementException.class,
+            () -> service.propose("owner", merchant, store, a, b, 1000, 1));
+        verify(repo, never()).saveAndFlush(any());
+        verifyNoInteractions(audit);
+    }
+
+    @Test void malformedGraphScopeOrIdentityCannotWriteEvenWhenDisconnected() {
+        authorized();
+        var foreign = conversion(UUID.randomUUID(), UUID.randomUUID());
+        when(repo.findTop2001ByMerchantIdAndStatusOrderByIdAsc(eq(merchant), any()))
+            .thenReturn(List.of(foreign));
+        assertThrows(IllegalStateException.class,
+            () -> service.propose("owner", merchant, store, a, b, 1000, 1));
+        var valid = conversion(UUID.randomUUID(), merchant);
+        when(repo.findTop2001ByMerchantIdAndStatusOrderByIdAsc(eq(merchant), any()))
+            .thenReturn(List.of(valid, valid));
+        assertThrows(IllegalStateException.class,
+            () -> service.propose("owner", merchant, store, a, b, 1000, 1));
+        verify(repo, never()).saveAndFlush(any());
+        verifyNoInteractions(audit);
+    }
+
+    @Test void exactReadAndListRejectWrongTenantRepeatedPairsAndBadRatios() {
+        authorized();
+        UUID id = UUID.randomUUID();
+        var good = conversion(id, merchant);
+        var foreign = conversion(id, UUID.randomUUID());
+        var wrong = conversion(UUID.randomUUID(), merchant);
+        var broken = spy(conversion(id, merchant));
+        doReturn(0L).when(broken).getDenominator();
+        var status = InternalUnitConversionCandidate.Status.PROPOSED_UNVERIFIED;
+        for (var invalid : List.of(foreign, wrong, broken)) {
+            when(repo.findByIdAndMerchantIdAndStatus(id, merchant, status))
+                .thenReturn(Optional.of(invalid));
+            assertThrows(IllegalStateException.class, () ->
+                service.read("owner", merchant, store, id));
+        }
+        for (var invalid : List.of(
+                new SliceImpl<>(List.of(good, wrong), PageRequest.of(0, 2), false),
+                new SliceImpl<>(List.of(good), PageRequest.of(0, 2), true),
+                new SliceImpl<>(List.of(foreign), PageRequest.of(0, 2), false),
+                new SliceImpl<>(List.of(broken), PageRequest.of(0, 2), false))) {
+            when(repo.findByMerchantIdAndStatus(eq(merchant), eq(status), any()))
+                .thenReturn(invalid);
+            assertThrows(IllegalStateException.class, () ->
+                service.list("owner", merchant, store, 0, 2));
+        }
+        when(repo.findByIdAndMerchantIdAndStatus(id, merchant, status))
+            .thenReturn(Optional.of(good));
+        assertEquals(id, service.read("owner", merchant, store, id).id());
+        verify(repo, never()).saveAndFlush(any());
+        verifyNoInteractions(audit);
+    }
+
 }

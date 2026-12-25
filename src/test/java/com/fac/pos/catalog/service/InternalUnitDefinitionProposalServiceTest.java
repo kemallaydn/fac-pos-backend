@@ -130,4 +130,38 @@ class InternalUnitDefinitionProposalServiceTest {
             () -> service.listProposals("manager", merchant, store, 1001, 1));
         verifyNoInteractions(authorization, repository, audit);
     }
+
+    @Test
+    void exactUnitReadsAndPageIdentityRejectForeignOrMalformedResults() {
+        UUID id = UUID.randomUUID(), actor = UUID.randomUUID();
+        var state = InternalUnitDefinitionProposal.Status.PROPOSED_UNVERIFIED;
+        var good = new InternalUnitDefinitionProposal(id, merchant, store, "KG",
+            Dimension.MASS, 3, actor, Instant.now());
+        var foreign = new InternalUnitDefinitionProposal(id, UUID.randomUUID(), store, "KG",
+            Dimension.MASS, 3, actor, Instant.now());
+        var wrong = new InternalUnitDefinitionProposal(UUID.randomUUID(), merchant, store, "KG",
+            Dimension.MASS, 3, actor, Instant.now());
+        for (var invalid : List.of(foreign, wrong)) {
+            when(repository.findByIdAndMerchantIdAndStatus(id, merchant, state))
+                .thenReturn(Optional.of(invalid));
+            assertThrows(IllegalStateException.class, () ->
+                service.readProposal("manager", merchant, store, id));
+        }
+        when(repository.findByIdAndMerchantIdAndStatus(id, merchant, state))
+            .thenReturn(Optional.of(good));
+        assertEquals(id, service.readProposal("manager", merchant, store, id).id());
+        for (var invalid : List.of(
+                new SliceImpl<>(List.of(good, wrong), PageRequest.of(0, 2), false),
+                new SliceImpl<>(List.of(good), PageRequest.of(0, 2), true),
+                new SliceImpl<>(List.of(foreign), PageRequest.of(0, 2), false),
+                new SliceImpl<>(List.of(good, good), PageRequest.of(0, 2), false))) {
+            when(repository.findByMerchantIdAndStatus(eq(merchant), eq(state), any()))
+                .thenReturn(invalid);
+            assertThrows(IllegalStateException.class, () ->
+                service.listProposals("manager", merchant, store, 0, 2));
+        }
+        verify(repository, never()).saveAndFlush(any());
+        verifyNoInteractions(audit);
+    }
+
 }

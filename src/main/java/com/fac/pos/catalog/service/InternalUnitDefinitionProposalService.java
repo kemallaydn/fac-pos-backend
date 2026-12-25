@@ -9,6 +9,7 @@ import com.fac.pos.catalog.entity.InternalUnitDefinitionProposal.Status;
 import com.fac.pos.catalog.repository.InternalUnitDefinitionProposalRepository;
 import java.time.Clock;
 import java.util.List;
+import java.util.HashSet;
 import java.util.NoSuchElementException;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -53,9 +54,10 @@ public class InternalUnitDefinitionProposalService {
             merchantId, storeId, unitCode, dimension, proposedFractionalDigits,
             scope.userId(), clock.instant());
         var saved = proposals.saveAndFlush(entity);
+        var savedReceipt = receipt(saved, merchantId, entity.getId());
         audit.record(merchantId, storeId, null, scope.userId(),
             "INTERNAL_UNIT_DEFINITION_PROPOSED", saved.getId(), null);
-        return receipt(saved);
+        return savedReceipt;
     }
 
     /** Historical proposal only. Authorization always precedes DB read. */
@@ -68,7 +70,7 @@ public class InternalUnitDefinitionProposalService {
         var entry = proposals.findByIdAndMerchantIdAndStatus(
                 proposalId, merchantId, Status.PROPOSED_UNVERIFIED)
             .orElseThrow(() -> new NoSuchElementException("Unit proposal unavailable"));
-        return receipt(entry);
+        return receipt(entry, merchantId, proposalId);
     }
 
     /**
@@ -87,8 +89,19 @@ public class InternalUnitDefinitionProposalService {
             Status.PROPOSED_UNVERIFIED,
             PageRequest.of(page, limit,
                 Sort.by(Sort.Direction.DESC, "createdAt", "id")));
-        List<UnitProposalReceipt> entries = slice.getContent().stream()
-            .map(InternalUnitDefinitionProposalService::receipt).toList();
+        var rows = slice.getContent();
+        if (rows.size() > limit || (slice.hasNext() && rows.size() != limit)) {
+            throw new IllegalStateException("Inconsistent unit proposal page");
+        }
+        var ids = new HashSet<UUID>();
+        var codes = new HashSet<String>();
+        List<UnitProposalReceipt> entries = rows.stream().map(entry -> {
+            var value = receipt(entry, merchantId, null);
+            if (!ids.add(value.id()) || !codes.add(value.unitCode())) {
+                throw new IllegalStateException("Repeated unit proposal identity");
+            }
+            return value;
+        }).toList();
         return new UnitProposalPage(merchantId, storeId, page, limit,
             page < 1000 && slice.hasNext(), List.copyOf(entries));
     }
@@ -100,10 +113,24 @@ public class InternalUnitDefinitionProposalService {
         }
     }
 
-    private static UnitProposalReceipt receipt(InternalUnitDefinitionProposal entry) {
-        if (entry.getStatus() != Status.PROPOSED_UNVERIFIED) {
-            throw new IllegalStateException("No approved unit master exists");
+    static void requireUnitIdentity(InternalUnitDefinitionProposal entry, UUID merchantId,
+            UUID expectedId) {
+        if (entry == null || entry.getId() == null || entry.getOriginStoreId() == null
+                || !merchantId.equals(entry.getMerchantId())
+                || (expectedId != null && !expectedId.equals(entry.getId()))
+                || entry.getStatus() != Status.PROPOSED_UNVERIFIED) {
+            throw new IllegalStateException("Inconsistent unverified unit identity");
         }
+        try {
+            validate(entry.getUnitCode(), entry.getDimension(), entry.getProposedFractionalDigits());
+        } catch (IllegalArgumentException invalid) {
+            throw new IllegalStateException("Invalid stored unit proposal");
+        }
+    }
+
+    private static UnitProposalReceipt receipt(InternalUnitDefinitionProposal entry,
+            UUID merchantId, UUID expectedId) {
+        requireUnitIdentity(entry, merchantId, expectedId);
         return new UnitProposalReceipt(entry.getId(), entry.getMerchantId(),
             entry.getOriginStoreId(), entry.getUnitCode(), entry.getDimension(),
             entry.getProposedFractionalDigits(), entry.getStatus());

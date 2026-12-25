@@ -11,6 +11,7 @@ import com.fac.pos.catalog.repository.InternalUnitDefinitionProposalRepository;
 import java.time.Clock;
 import org.springframework.jdbc.core.JdbcTemplate;
 import java.util.List;
+import java.util.HashSet;
 import java.util.NoSuchElementException;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -58,6 +59,8 @@ public class InternalUnitConversionCandidateService {
         InternalUnitDefinitionProposal to = units.findByIdAndMerchantIdAndStatus(
             toId, merchantId, InternalUnitDefinitionProposal.Status.PROPOSED_UNVERIFIED)
             .orElseThrow(() -> new NoSuchElementException("Unit proposal unavailable"));
+        InternalUnitDefinitionProposalService.requireUnitIdentity(from, merchantId, fromId);
+        InternalUnitDefinitionProposalService.requireUnitIdentity(to, merchantId, toId);
         if (from.getDimension() != to.getDimension()) {
             throw new IllegalArgumentException("Proposed dimensions differ");
         }
@@ -69,9 +72,20 @@ public class InternalUnitConversionCandidateService {
         // The lock is held through the entity and audit transaction commit.
         java.util.List<UUID> locked = jdbc.queryForList(
             "SELECT id FROM pos_merchants WHERE id = ? FOR UPDATE", UUID.class, merchantId);
-        if (locked.size() != 1) throw new NoSuchElementException("Merchant unavailable");
+        if (!List.of(merchantId).equals(locked)) throw new NoSuchElementException("Merchant unavailable");
         var edges = candidates.findTop2001ByMerchantIdAndStatusOrderByIdAsc(
             merchantId, Status.PROPOSED_UNVERIFIED);
+        // Validate bounded graph snapshot before evaluating topology or writing.
+        if (edges == null || edges.size() > 2000) {
+            throw new IllegalArgumentException("Unsafe candidate conversion graph");
+        }
+        var graphIds = new HashSet<UUID>();
+        for (var edge : edges) {
+            requireCandidate(edge, merchantId, null);
+            if (!graphIds.add(edge.getId())) {
+                throw new IllegalStateException("Repeated conversion graph identity");
+            }
+        }
         UnitConversionForestGuard.requireNoCycle(lower, upper, edges);
         if (candidates.existsByMerchantIdAndLowerUnitIdAndUpperUnitId(
                 merchantId, lower, upper)) {
@@ -80,9 +94,10 @@ public class InternalUnitConversionCandidateService {
         var candidate = new InternalUnitConversionCandidate(UUID.randomUUID(),
             merchantId, storeId, lower, upper, canonical, scope.userId(), clock.instant());
         var saved = candidates.saveAndFlush(candidate);
+        var savedReceipt = receipt(saved, merchantId, candidate.getId());
         audit.record(merchantId, storeId, null, scope.userId(),
             "INTERNAL_UNIT_CONVERSION_PROPOSED", saved.getId(), null);
-        return receipt(saved);
+        return savedReceipt;
     }
 
     @Transactional(readOnly = true)
@@ -92,7 +107,8 @@ public class InternalUnitConversionCandidateService {
             identity, merchantId, storeId, PosPermission.MANAGE_CATALOG);
         return receipt(candidates.findByIdAndMerchantIdAndStatus(id, merchantId,
             Status.PROPOSED_UNVERIFIED)
-            .orElseThrow(() -> new NoSuchElementException("Conversion unavailable")));
+            .orElseThrow(() -> new NoSuchElementException("Conversion unavailable")),
+            merchantId, id);
     }
 
     @Transactional(readOnly = true)
@@ -105,9 +121,21 @@ public class InternalUnitConversionCandidateService {
         var slice = candidates.findByMerchantIdAndStatus(
             merchantId, Status.PROPOSED_UNVERIFIED,
             PageRequest.of(page, limit, Sort.by(Sort.Direction.DESC, "createdAt", "id")));
+        var rows = slice.getContent();
+        if (rows.size() > limit || (slice.hasNext() && rows.size() != limit)) {
+            throw new IllegalStateException("Inconsistent conversion candidate page");
+        }
+        var ids = new HashSet<UUID>();
+        var pairs = new HashSet<List<UUID>>();
+        var receipts = rows.stream().map(row -> {
+            var value = receipt(row, merchantId, null);
+            if (!ids.add(value.id()) || !pairs.add(List.of(value.lowerUnitId(), value.upperUnitId()))) {
+                throw new IllegalStateException("Repeated conversion candidate identity");
+            }
+            return value;
+        }).toList();
         return new Page(merchantId, storeId, page, limit, page < 1000 && slice.hasNext(),
-            List.copyOf(slice.getContent().stream().map(
-                InternalUnitConversionCandidateService::receipt).toList()));
+            List.copyOf(receipts));
     }
 
     /**
@@ -121,10 +149,26 @@ public class InternalUnitConversionCandidateService {
             left.getLeastSignificantBits(), right.getLeastSignificantBits());
     }
 
-    private static Receipt receipt(InternalUnitConversionCandidate c) {
-        if (c.getStatus() != Status.PROPOSED_UNVERIFIED) {
-            throw new IllegalStateException("Conversion not approved");
+    private static void requireCandidate(InternalUnitConversionCandidate c, UUID merchantId,
+            UUID expectedId) {
+        if (c == null || c.getId() == null || c.getOriginStoreId() == null
+                || !merchantId.equals(c.getMerchantId())
+                || (expectedId != null && !expectedId.equals(c.getId()))
+                || c.getStatus() != Status.PROPOSED_UNVERIFIED
+                || c.getLowerUnitId() == null || c.getUpperUnitId() == null
+                || comparePostgresUuid(c.getLowerUnitId(), c.getUpperUnitId()) >= 0) {
+            throw new IllegalStateException("Inconsistent conversion candidate identity");
         }
+        try {
+            new UnverifiedUnitRatio(c.getNumerator(), c.getDenominator());
+        } catch (IllegalArgumentException invalid) {
+            throw new IllegalStateException("Invalid stored conversion ratio");
+        }
+    }
+
+    private static Receipt receipt(InternalUnitConversionCandidate c, UUID merchantId,
+            UUID expectedId) {
+        requireCandidate(c, merchantId, expectedId);
         return new Receipt(c.getId(), c.getMerchantId(), c.getOriginStoreId(),
             c.getLowerUnitId(), c.getUpperUnitId(), c.getNumerator(),
             c.getDenominator(), c.getStatus());
