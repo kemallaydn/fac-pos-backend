@@ -1225,3 +1225,8 @@ merge checkpoint.
 ## 2026-12-25 | Consolidated integrity candidate verification
 
 - Exact combined source integrates catalog/auth/unit/point, stock contention test correction and #133 report boundary. Full local Java25/Maven 729/729 non-Docker + 305/305 PostgreSQL16.16 integration tests (31 classes), total 1034/1034, zero errors/skips, all disposable servers stopped; temporary lifecycle adapter only, no production/CI/device/provider acceptance or main merge. [Session](docs/agent/sessions/2026-12-25-fac-pos-integrity-verified.md).
+
+## 2026-12-25 | LEG-005 #95 | Terminal activation proof scope
+
+- Existing default-OFF owner-only internal activation validates exact actor, terminal, challenge and trusted-device key scope, consumed interval and revocation before any resolver/provider verification or audit. Reject inconsistent repository responses fail-closed; no new authorization, route, schema, flag or provider.
+- Local 732/732 non-Docker; 11/11 synthetic activation unit tests and 8/8 real PG16.16 owner-terminal lifecycle tests. No real provider/hardware/staging/production/CI. #95 remains OPEN. [Session](docs/agent/sessions/2026-12-25-leg-005-terminal-activation-scope.md).
