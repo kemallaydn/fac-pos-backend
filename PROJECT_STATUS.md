@@ -1268,3 +1268,8 @@ merge checkpoint.
 
 - Existing disabled-by-default read-only PMS transport rejects ambiguous JSON duplicate keys (nested too) and trailing root tokens using transport-local reader. Valid single object/size/deadline/no retry/UNKNOWN behavior preserved; no shared mapper, contract, config, credential, provider authority or financial/price/stock change.
 - Local Java25 29/29 targeted transport/mapper/guard/service (synthetic loopback), 744/744 full non-Docker. No external provider, device/staging, CI or production. #97/#144 stay OPEN. [Session](docs/agent/sessions/2026-12-25-leg-011-pms-json-integrity.md).
+
+## 2026-12-25 | LEG-138 #143 / POS-BE-022 | Owner audit scope and allowlist integrity
+
+- Existing read-only nonfinancial OWNER history validates exact active identity, user, merchant and owner membership; validate full limit+1 witness batch against action allowlist, exact event/subject/time, unique UUID and strict unsigned PostgreSQL UUID keyset. Preserve nullable metadata, no extra field/security privilege/subsequent action.
+- Java25 747/747 non-Docker and 39/39 targeted (7 service,2 controller,30 real PG16.16 JWT/identity integration). Prior exact PMS candidate 1051/1051 full and pristine package. No CI/main/production/device/provider; #143 OPEN. [Session](docs/agent/sessions/2026-12-25-leg-138-owner-audit-integrity.md).

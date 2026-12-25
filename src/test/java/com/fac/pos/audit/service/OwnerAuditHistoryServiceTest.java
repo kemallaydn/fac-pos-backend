@@ -52,7 +52,7 @@ class OwnerAuditHistoryServiceTest {
         when(users.findByIdentityIdAndActiveTrue(IDENTITY)).thenReturn(Optional.of(
             new PosUser(ownerId, IDENTITY, "Owner", now)));
         when(merchants.findByIdAndStatus(merchantId, MerchantStatus.ACTIVE))
-            .thenReturn(Optional.of(mock(Merchant.class)));
+            .thenReturn(Optional.of(new Merchant(merchantId, "M-1", "Merchant", now)));
         when(memberships.findByMerchantIdAndUserIdAndActiveTrue(merchantId, ownerId))
             .thenReturn(Optional.of(
                 new MerchantMembership(UUID.randomUUID(), merchantId, ownerId, role, now)));
@@ -91,9 +91,9 @@ class OwnerAuditHistoryServiceTest {
     @Test
     void ownerFirstPageReadsOnlyAllowlistedMerchantRowsAndReturnsExclusiveCursor() {
         authorize(MerchantRole.OWNER);
-        var first = new Entry(UUID.randomUUID(), "MEMBERSHIP_GRANTED",
+        var first = new Entry(UUID.fromString("ffffffff-ffff-ffff-ffff-ffffffffffff"), "MEMBERSHIP_GRANTED",
             now, ownerId, UUID.randomUUID(), null, null);
-        var second = new Entry(UUID.randomUUID(), "TERMINAL_REVOKED",
+        var second = new Entry(UUID.fromString("00000000-0000-0000-0000-000000000001"), "TERMINAL_REVOKED",
             now, ownerId, UUID.randomUUID(), null, null);
         when(jdbc.query(anyString(), any(MapSqlParameterSource.class),
                 org.mockito.ArgumentMatchers.<RowMapper<Entry>>any()))
@@ -117,6 +117,58 @@ class OwnerAuditHistoryServiceTest {
         assertEquals(merchantId, parameters.getValue().getValue("merchantId"));
         assertEquals(2, parameters.getValue().getValue("fetchLimit"));
         assertEquals(11, ((List<?>) parameters.getValue().getValue("actions")).size());
+    }
+
+    @Test
+    void mismatchedActiveIdentityMerchantOrOwnerMembershipNeverReadsAudit() {
+        authorize(MerchantRole.OWNER);
+        when(identities.findById(IDENTITY)).thenReturn(Optional.of(
+            new LoginIdentity("foreign", IdentityStatus.ACTIVE, now, now, null, Map.of())));
+        assertThrows(AccessDeniedException.class, () -> service.list(IDENTITY, merchantId, null, null, 20));
+        authorize(MerchantRole.OWNER);
+        when(users.findByIdentityIdAndActiveTrue(IDENTITY)).thenReturn(Optional.of(
+            new PosUser(ownerId, "foreign", "Owner", now)));
+        assertThrows(AccessDeniedException.class, () -> service.list(IDENTITY, merchantId, null, null, 20));
+        authorize(MerchantRole.OWNER);
+        when(merchants.findByIdAndStatus(merchantId, MerchantStatus.ACTIVE)).thenReturn(Optional.of(
+            new Merchant(UUID.randomUUID(), "M-2", "Foreign", now)));
+        assertThrows(AccessDeniedException.class, () -> service.list(IDENTITY, merchantId, null, null, 20));
+        authorize(MerchantRole.OWNER);
+        when(memberships.findByMerchantIdAndUserIdAndActiveTrue(merchantId, ownerId)).thenReturn(Optional.of(
+            new MerchantMembership(UUID.randomUUID(), merchantId, UUID.randomUUID(), MerchantRole.OWNER, now)));
+        assertThrows(AccessDeniedException.class, () -> service.list(IDENTITY, merchantId, null, null, 20));
+        verifyNoInteractions(jdbc);
+    }
+
+    @Test
+    void auditPageDoesNotExposeForbiddenOrMalformedWitnessOrRepeatedEvent() {
+        authorize(MerchantRole.OWNER);
+        var first = new Entry(UUID.randomUUID(), "MEMBERSHIP_GRANTED", now, ownerId, UUID.randomUUID(), null, null);
+        var forbidden = new Entry(UUID.randomUUID(), "FINANCIAL_ACTION_REJECTED",
+            now.minusSeconds(1), ownerId, UUID.randomUUID(), null, null);
+        var malformed = new Entry(UUID.randomUUID(), "MEMBERSHIP_GRANTED", now.minusSeconds(1), ownerId, null, null, null);
+        var repeated = new Entry(first.eventId(), first.action(), now.minusSeconds(1), null, first.subjectId(), null, null);
+        when(jdbc.query(anyString(), any(MapSqlParameterSource.class), org.mockito.ArgumentMatchers.<RowMapper<Entry>>any()))
+            .thenReturn(List.of(first, forbidden), List.of(first, malformed), List.of(first, repeated),
+                List.of(first, repeated, malformed));
+        for (int n=0; n<4; n++) {
+            assertThrows(IllegalStateException.class, () -> service.list(IDENTITY, merchantId, null, null, 1));
+        }
+    }
+
+    @Test
+    void orderedExclusiveAuditCursorUsesPostgresUnsignedUuidAndAllowsNullableActor() {
+        authorize(MerchantRole.OWNER);
+        UUID high = UUID.fromString("ffffffff-ffff-ffff-ffff-ffffffffffff");
+        UUID low = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        var first = new Entry(high,"MEMBERSHIP_GRANTED",now,null,UUID.randomUUID(),null,null);
+        var second = new Entry(low,"TERMINAL_REVOKED",now,ownerId,UUID.randomUUID(),null,null);
+        when(jdbc.query(anyString(), any(MapSqlParameterSource.class), org.mockito.ArgumentMatchers.<RowMapper<Entry>>any()))
+            .thenReturn(List.of(first,second),List.of(second,first),List.of(second),List.of(first));
+        assertEquals(List.of(first,second), service.list(IDENTITY,merchantId,null,null,2).events());
+        assertThrows(IllegalStateException.class, () -> service.list(IDENTITY,merchantId,null,null,2));
+        assertEquals(List.of(second),service.list(IDENTITY,merchantId,now,high,2).events());
+        assertThrows(IllegalStateException.class, () -> service.list(IDENTITY,merchantId,now,high,2));
     }
 
     @Test

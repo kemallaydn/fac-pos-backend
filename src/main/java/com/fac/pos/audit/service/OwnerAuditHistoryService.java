@@ -13,6 +13,7 @@ import com.fac.pos.user.repository.PosUserRepository;
 import java.time.ZoneOffset;
 import java.time.Instant;
 import java.util.List;
+import java.util.HashSet;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -73,14 +74,21 @@ public class OwnerAuditHistoryService {
         }
         if (verifiedIdentity == null || verifiedIdentity.isBlank()) throw denied();
         identities.findById(verifiedIdentity).filter(LoginIdentity::isActive)
+            .filter(identity -> verifiedIdentity.equals(identity.id()))
             .orElseThrow(OwnerAuditHistoryService::denied);
         PosUser actor = users.findByIdentityIdAndActiveTrue(verifiedIdentity)
             .orElseThrow(OwnerAuditHistoryService::denied);
-        merchants.findByIdAndStatus(merchantId, MerchantStatus.ACTIVE)
+        if (actor.getId() == null || !actor.isActive() || !verifiedIdentity.equals(actor.getIdentityId())) {
+            throw denied();
+        }
+        var merchant = merchants.findByIdAndStatus(merchantId, MerchantStatus.ACTIVE)
             .orElseThrow(OwnerAuditHistoryService::denied);
+        if (!merchantId.equals(merchant.getId()) || !merchant.isActive()) throw denied();
         var membership = memberships.findByMerchantIdAndUserIdAndActiveTrue(
             merchantId, actor.getId()).orElseThrow(OwnerAuditHistoryService::denied);
-        if (membership.getRole() != MerchantRole.OWNER) throw denied();
+        if (!membership.isActive() || !merchantId.equals(membership.getMerchantId())
+                || !actor.getId().equals(membership.getUserId())
+                || membership.getRole() != MerchantRole.OWNER) throw denied();
 
         var parameters = new MapSqlParameterSource()
             .addValue("merchantId", merchantId)
@@ -104,12 +112,42 @@ public class OwnerAuditHistoryService {
                 rs.getObject("subject_id", UUID.class),
                 rs.getObject("store_id", UUID.class),
                 rs.getObject("terminal_id", UUID.class)));
+        validateRows(fetched, limit + 1, beforeAt, beforeId);
         List<Entry> page = fetched.stream().limit(limit).toList();
         Entry last = fetched.size() > limit ? page.getLast() : null;
         return new OwnerAuditHistoryResponse(
             merchantId, page,
             last == null ? null : last.occurredAt(),
             last == null ? null : last.eventId());
+    }
+
+    private static void validateRows(List<Entry> rows, int fetchLimit, Instant before, UUID beforeId) {
+        if (rows == null || rows.size() > fetchLimit) throw invalidPage();
+        var seen = new HashSet<UUID>();
+        Instant previous = before;
+        UUID previousId = beforeId;
+        for (var row : rows) {
+            if (row == null || row.eventId() == null || row.subjectId() == null || row.occurredAt() == null
+                    || row.action() == null || !VISIBLE_ACTIONS.contains(row.action())
+                    || !seen.add(row.eventId())) throw invalidPage();
+            if (previous != null) {
+                int compare = row.occurredAt().compareTo(previous);
+                if (compare > 0 || (compare == 0 && uuidCompare(row.eventId(), previousId) >= 0)) {
+                    throw invalidPage();
+                }
+            }
+            previous = row.occurredAt();
+            previousId = row.eventId();
+        }
+    }
+
+    private static int uuidCompare(UUID left, UUID right) {
+        int upper = Long.compareUnsigned(left.getMostSignificantBits(), right.getMostSignificantBits());
+        return upper != 0 ? upper : Long.compareUnsigned(left.getLeastSignificantBits(), right.getLeastSignificantBits());
+    }
+
+    private static IllegalStateException invalidPage() {
+        return new IllegalStateException("Inconsistent audit history");
     }
 
     private static AccessDeniedException denied() {
