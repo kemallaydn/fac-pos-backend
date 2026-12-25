@@ -151,6 +151,9 @@ class OwnerTerminalLifecycleIntegrationTest {
         var issued = deviceProof.issue(identityId, setup.merchantId(), setup.storeId(), deviceId);
 
         var stored = challenges.findById(issued.id()).orElseThrow();
+        assertEquals(issued.expiresAt(), stored.getExpiresAt());
+        assertEquals(issued.expiresAt().toEpochMilli(), stored.getExpiresAt().toEpochMilli());
+        assertEquals(0, stored.getIssuedAt().getNano() % 1000);
         assertEquals(64, stored.getNonceSha256().length());
         assertTrue(!stored.getNonceSha256().contains(issued.nonceBase64Url()));
         assertEquals(com.fac.pos.terminal.service.Ed25519TerminalProof.sha256(

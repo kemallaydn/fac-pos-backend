@@ -115,6 +115,48 @@ class TerminalProofServiceTest {
     }
 
     @Test
+    void issueCanonicalizesDatabasePrecisionWithoutChangingV1SignedExpiry() throws Exception {
+        var boundary = Instant.parse("2026-11-15T12:00:00.999999999Z");
+        var precisionSafe = new TerminalProofService(auth, terminals, challenges, keys, audit,
+            Clock.fixed(boundary, ZoneOffset.UTC), new SecureRandom());
+        pending();
+        when(auth.requireStorePermission("owner-identity", merchantId, storeId, PosPermission.MANAGE_TERMINALS))
+            .thenReturn(new PosAuthorizationService.AuthorizedStore(userId, merchantId, storeId, MerchantRole.OWNER));
+        var issued = precisionSafe.issue("owner-identity", merchantId, storeId, terminalId);
+        var stored = savedChallenge();
+        assertEquals(Instant.parse("2026-11-15T12:02:00.999999Z"), issued.expiresAt());
+        assertEquals(issued.expiresAt(), stored.getExpiresAt());
+        assertEquals(boundary.truncatedTo(java.time.temporal.ChronoUnit.MICROS), stored.getIssuedAt());
+        KeyPair pair = keyPair();
+        when(keys.resolve(merchantId, storeId, terminalId)).thenReturn(Optional.of(pair.getPublic()));
+        String signature = sign(pair, Ed25519TerminalProof.payload(merchantId, storeId,
+            terminalId, issued.id(), issued.nonceBase64Url(), issued.expiresAt()));
+        var verified = precisionSafe.verify(merchantId, storeId, terminalId, issued.id(), issued.nonceBase64Url(), signature);
+        assertEquals(boundary.truncatedTo(java.time.temporal.ChronoUnit.MICROS), verified.verifiedAt());
+        assertEquals(verified.verifiedAt(), stored.getConsumedAt());
+    }
+
+    @Test
+    void wrongStoredChallengeScopeAndMalformedDigestCannotReachTrustedKeyResolver() {
+        pending();
+        var issued = issue();
+        var stored = savedChallenge();
+        clearInvocations(audit);
+        for (String field : new String[]{"id","merchantId","storeId","terminalId"}) {
+            var original = org.springframework.test.util.ReflectionTestUtils.getField(stored, field);
+            org.springframework.test.util.ReflectionTestUtils.setField(stored, field, UUID.randomUUID());
+            assertThrows(AccessDeniedException.class, () -> service.verify(merchantId, storeId, terminalId,
+                issued.id(), issued.nonceBase64Url(), "bad"));
+            org.springframework.test.util.ReflectionTestUtils.setField(stored, field, original);
+        }
+        org.springframework.test.util.ReflectionTestUtils.setField(stored, "nonceSha256", "not-hex");
+        assertThrows(AccessDeniedException.class, () -> service.verify(merchantId, storeId, terminalId,
+            issued.id(), issued.nonceBase64Url(), "bad"));
+        assertNull(stored.getConsumedAt());
+        verifyNoInteractions(keys, audit);
+    }
+
+    @Test
     void untrustedKeyAndWrongSignatureFailClosed() throws Exception {
         pending();
         var issued = issue();

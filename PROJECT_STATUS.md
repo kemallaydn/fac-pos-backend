@@ -1278,3 +1278,8 @@ merge checkpoint.
 
 - Existing default-OFF unapproved review proposal validates exact scoped draft/product, immutable save receipt equality before audit, exact historical proposal UUID/tenant/store and valid terms. Historical stale snapshots preserved without implying current approved price, unit/tax or publication. No API/schema/config/authority change.
 - Local Java25 750/750 non-Docker, 41/41 target (9 service +32 actual PG16.16 pricing classes). Prior owner audit exact full 1054/1054, package PASS. No CI/main/device/provider/production, external #103/#207 OPEN. [Session](docs/agent/sessions/2026-12-25-leg-033-review-proposal-integrity.md).
+
+## 2026-12-25 | LEG-005 #95 / POS-OPS-002 | Persisted proof expiry/signing precision
+
+- Existing internal Ed25519 proof issuance now uses microsecond-safe persisted/returned expiry and consume time: prevents PostgreSQL rounding from changing epoch-millisecond signed payload. Exact 120s TTL/V1 signing bytes preserved; exact scoped locked terminal/challenge and canonical digest before resolver. No terminal activation or real trust authority/API/schema changes.
+- Java25 752/752 non-Docker,29/29 targeted (8 proof +2 signature +11 activation +8 real PG16.16), deterministic near-boundary and real persisted expiry. Prior review candidate exact 1057/1057 and package PASS. No CI/main/provider/hardware/production. #95 OPEN. [Session](docs/agent/sessions/2026-12-25-leg-005-proof-expiry-integrity.md).

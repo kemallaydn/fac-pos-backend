@@ -13,6 +13,7 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.UUID;
@@ -64,12 +65,16 @@ public class TerminalProofService {
             UUID storeId, UUID terminalId) {
         var actor = authorization.requireStorePermission(
             verifiedActorIdentityId, merchantId, storeId, PosPermission.MANAGE_TERMINALS);
+        if (actor == null || actor.userId() == null || merchantId == null || storeId == null
+                || !merchantId.equals(actor.merchantId()) || !storeId.equals(actor.storeId())) throw denied();
         requirePendingTerminal(merchantId, storeId, terminalId);
 
         byte[] randomBytes = new byte[32];
         random.nextBytes(randomBytes);
         String nonce = Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes);
-        Instant issuedAt = clock.instant();
+        // TIMESTAMPTZ is microsecond precision. Never let database rounding
+        // cross the epoch-millisecond boundary signed by V1 device proof.
+        Instant issuedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
         Instant expiresAt = issuedAt.plus(TTL);
         UUID challengeId = UUID.randomUUID();
         challenges.saveAndFlush(new TerminalEnrollmentChallenge(challengeId, merchantId,
@@ -97,7 +102,11 @@ public class TerminalProofService {
         TerminalEnrollmentChallenge challenge = challenges.lockScoped(
             challengeId, merchantId, storeId, terminalId).orElseThrow(TerminalProofService::denied);
         Instant now = clock.instant();
-        if (challenge.getConsumedAt() != null || now.isBefore(challenge.getIssuedAt())
+        if (!challengeId.equals(challenge.getId()) || !merchantId.equals(challenge.getMerchantId())
+                || !storeId.equals(challenge.getStoreId()) || !terminalId.equals(challenge.getTerminalId())
+                || challenge.getIssuedAt() == null || challenge.getExpiresAt() == null
+                || challenge.getNonceSha256() == null || !challenge.getNonceSha256().matches("[0-9a-f]{64}")
+                || challenge.getConsumedAt() != null || now.isBefore(challenge.getIssuedAt())
                 || !now.isBefore(challenge.getExpiresAt())) {
             throw denied();
         }
@@ -122,10 +131,11 @@ public class TerminalProofService {
         // the proof, preventing activation after an intervening key rotation.
         byte[] encoded = trusted.getEncoded();
         if (encoded == null) throw denied();
-        challenge.consume(now, sha256(encoded));
+        Instant consumedAt = now.truncatedTo(ChronoUnit.MICROS);
+        challenge.consume(consumedAt, sha256(encoded));
         audit.record(merchantId, storeId, terminalId, null,
             "DEVICE_PROOF_VERIFIED", terminalId, null);
-        return new VerifiedProof(terminalId, challengeId, now);
+        return new VerifiedProof(terminalId, challengeId, consumedAt);
     }
 
     private static String sha256(byte[] bytes) {
@@ -141,7 +151,10 @@ public class TerminalProofService {
         if (terminalId == null || merchantId == null || storeId == null) throw denied();
         var terminal = terminals.lockByIdAndMerchantIdAndStoreId(
             terminalId, merchantId, storeId).orElseThrow(TerminalProofService::denied);
-        if (terminal.getStatus() != TerminalStatus.PENDING) throw denied();
+        if (!terminalId.equals(terminal.getId()) || !merchantId.equals(terminal.getMerchantId())
+                || !storeId.equals(terminal.getStoreId()) || terminal.getStatus() != TerminalStatus.PENDING) {
+            throw denied();
+        }
     }
 
     private static AccessDeniedException denied() {
