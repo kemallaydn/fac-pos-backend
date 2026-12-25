@@ -15,6 +15,9 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.StreamReadFeature;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectReader;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -28,6 +31,7 @@ public final class JdkPmsJsonTransport implements PmsJsonTransport {
 
     private final HttpClient http;
     private final JsonMapper json;
+    private final ObjectReader responseReader;
     private final Duration requestTimeout;
 
     public JdkPmsJsonTransport(JsonMapper json) {
@@ -37,6 +41,12 @@ public final class JdkPmsJsonTransport implements PmsJsonTransport {
     /** Test seam; production always uses the fixed five-second budget. */
     JdkPmsJsonTransport(JsonMapper json, Duration requestTimeout) {
         this.json = Objects.requireNonNull(json);
+        // A provider response is one unambiguous JSON document; do not allow
+        // repeated headers/identity fields or silently ignore another root.
+        // Keep strictness local: the application mapper/writer is unchanged.
+        this.responseReader = this.json.readerFor(Object.class)
+            .with(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+            .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
         this.requestTimeout = Objects.requireNonNull(requestTimeout);
         if (requestTimeout.isZero() || requestTimeout.isNegative()) {
             throw new IllegalArgumentException("Invalid PMS request timeout");
@@ -101,7 +111,7 @@ public final class JdkPmsJsonTransport implements PmsJsonTransport {
         }
         Object parsed;
         try {
-            parsed = json.readValue(data, Object.class);
+            parsed = responseReader.readValue(data);
         } catch (JacksonException exception) {
             throw new IOException("PMS response is not valid JSON", exception);
         }

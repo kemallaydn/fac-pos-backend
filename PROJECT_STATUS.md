@@ -1263,3 +1263,8 @@ merge checkpoint.
 
 - Reuse existing nonfinancial line admission at persisted GET/latest/create/update response: bounded exact barcode identity, distinct barcode, quantity 1..999, bounded nonblank display fields, valid version and microsecond-compatible timestamp. Historical invalid JSON fails closed; no text normalization/API/query/schema/authority change. Mobile companion aligned.
 - Java25 742/742 non-Docker; 29/29 targeted incl 21 service,6 controller,2 actual PG16.16 repository→service with synthetic invalid historical line. Prior exact history candidate 1047/1047 full and pristine package. No CI/main/device/provider/production. [Session](docs/agent/sessions/2026-12-25-pos-be-018-draft-readback-integrity.md).
+
+## 2026-12-25 | LEG-011 #97 / LEG-140 #144 | Strict PMS response envelope
+
+- Existing disabled-by-default read-only PMS transport rejects ambiguous JSON duplicate keys (nested too) and trailing root tokens using transport-local reader. Valid single object/size/deadline/no retry/UNKNOWN behavior preserved; no shared mapper, contract, config, credential, provider authority or financial/price/stock change.
+- Local Java25 29/29 targeted transport/mapper/guard/service (synthetic loopback), 744/744 full non-Docker. No external provider, device/staging, CI or production. #97/#144 stay OPEN. [Session](docs/agent/sessions/2026-12-25-leg-011-pms-json-integrity.md).

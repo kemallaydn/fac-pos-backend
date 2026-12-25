@@ -40,6 +40,26 @@ class JdkPmsJsonTransportTest {
     }
 
     @Test
+    void rejectsAmbiguousDuplicateKeysAndTrailingRootsWithoutChangingSharedMapper() throws IOException {
+        var shared = JsonMapper.builder()
+            .disable(tools.jackson.core.StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+            .disable(tools.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
+        var strict = new JdkPmsJsonTransport(shared);
+        for (String invalid : new String[]{
+            "{\"responseHeader\":{},\"responseHeader\":{}}",
+            "{\"item\":{\"barcode\":\"001\",\"barcode\":\"1\"}}",
+            "{\"items\":[{\"description\":\"one\",\"description\":\"two\"}]}",
+            "{\"result\":true} {\"result\":false}",
+            "{\"result\":true} null"}) {
+            assertThrows(IOException.class, () -> strict.readBoundedJson(invalid.getBytes(StandardCharsets.UTF_8)));
+        }
+        assertEquals(Boolean.TRUE, strict.readBoundedJson("{\"result\":true} \n"
+            .getBytes(StandardCharsets.UTF_8)).get("result"));
+        var stillLenient = shared.readValue("{\"result\":true,\"result\":false}", Map.class);
+        assertEquals(Boolean.FALSE, stillLenient.get("result"));
+    }
+
+    @Test
     void rejectsNonObjectBody() throws IOException {
         assertNull(transport.readBoundedJson(
             "[]".getBytes(StandardCharsets.UTF_8)));
@@ -75,6 +95,31 @@ class JdkPmsJsonTransportTest {
             assertNull(transport.post(endpoint(server), "Bearer synthetic",
                 Map.of("barcode", "000123")));
             assertEquals(2, requests.get());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void ambiguousSuccessfulHttpBodyFailsClosedWithoutRetry() throws Exception {
+        var server = loopbackServer();
+        var requests = new java.util.concurrent.atomic.AtomicInteger();
+        server.createContext("/getItem", exchange -> {
+            try {
+                requests.incrementAndGet();
+                exchange.getRequestBody().readAllBytes();
+                byte[] data = "{\"result\":true,\"result\":false}".getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200, data.length);
+                exchange.getResponseBody().write(data);
+            } finally {
+                exchange.close();
+            }
+        });
+        server.start();
+        try {
+            assertThrows(IOException.class, () -> transport.post(endpoint(server),
+                "Bearer synthetic", Map.of("barcode","001")));
+            assertEquals(1,requests.get());
         } finally {
             server.stop(0);
         }
