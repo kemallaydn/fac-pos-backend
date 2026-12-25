@@ -137,6 +137,53 @@ class OwnerTerminalLifecycleIntegrationTest {
     }
 
     @Test
+    void concurrentFirstOwnerBootstrapKeepsOneMerchantStoreAndOwnerWithoutOrphanUser() throws Exception {
+        String firstIdentity = "owner-race-first-" + UUID.randomUUID();
+        String secondIdentity = "owner-race-second-" + UUID.randomUUID();
+        Instant now = Instant.now();
+        identities.save(new LoginIdentity(firstIdentity, IdentityStatus.ACTIVE, now, now, null, Map.of()));
+        identities.save(new LoginIdentity(secondIdentity, IdentityStatus.ACTIVE, now, now, null, Map.of()));
+        String code = "RACE-" + UUID.randomUUID().toString().substring(0, 12);
+        var ready = new java.util.concurrent.CountDownLatch(2);
+        var go = new java.util.concurrent.CountDownLatch(1);
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            java.util.function.Function<String, java.util.concurrent.Callable<OwnerBootstrapService.BootstrapResult>> task =
+                identity -> () -> {
+                    ready.countDown();
+                    assertTrue(go.await(10, java.util.concurrent.TimeUnit.SECONDS));
+                    try {
+                        return bootstrap.provision(new OwnerBootstrapService.OwnerBootstrapCommand(
+                            code, "Synthetic merchant", "FIRST", "Synthetic store", identity,
+                            "Synthetic owner", "OFFLINE-SYNTHETIC-RACE"));
+                    } catch (org.springframework.dao.DataIntegrityViolationException duplicate) {
+                        return null;
+                    } catch (IllegalStateException duplicate) {
+                        assertEquals("Merchant already provisioned", duplicate.getMessage());
+                        return null;
+                    }
+                };
+            var a = pool.submit(task.apply(firstIdentity));
+            var b = pool.submit(task.apply(secondIdentity));
+            assertTrue(ready.await(10, java.util.concurrent.TimeUnit.SECONDS));
+            go.countDown();
+            var resultA = a.get(15, java.util.concurrent.TimeUnit.SECONDS);
+            var resultB = b.get(15, java.util.concurrent.TimeUnit.SECONDS);
+            assertTrue((resultA == null) != (resultB == null));
+            var winner = resultA != null ? resultA : resultB;
+            String winnerIdentity = resultA != null ? firstIdentity : secondIdentity;
+            String loserIdentity = resultA != null ? secondIdentity : firstIdentity;
+            assertEquals(winner.ownerUserId(), posUsers.findByIdentityId(winnerIdentity).orElseThrow().getId());
+            assertTrue(posUsers.findByIdentityId(loserIdentity).isEmpty());
+            assertEquals(1, posStores.findAllByMerchantIdAndStatus(
+                winner.merchantId(), com.fac.pos.store.entity.StoreStatus.ACTIVE).size());
+            assertEquals(1L, memberships.countByMerchantIdAndRoleAndActiveTrue(winner.merchantId(), MerchantRole.OWNER));
+            var events = audit.findByMerchantIdOrderByCreatedAtDesc(winner.merchantId());
+            assertEquals(1, events.size());
+            assertEquals("OWNER_BOOTSTRAPPED", events.getFirst().getAction());
+        }
+    }
+
+    @Test
     void v4ChallengePersistsNonceDigestAndCannotBeVerifiedWithoutTrustedHardwareKey() {
         String identityId = "device-owner-" + UUID.randomUUID();
         Instant now = Instant.now();

@@ -1318,3 +1318,8 @@ merge checkpoint.
 
 - One DB time sample drives reset count, window start and update timestamp together; existing 60s, 8-account/30-source limits and HMAC-only persistence unchanged. Null key fails closed. Real two-node 16-attempt expired-window contention allows precisely 8, denies 8 and counts all 16 in both buckets; no credential/session/provider/device activity in this new test.
 - 17/17 targeted unit,31/31 actual PostgreSQL JWT/context tests PASS. Prior exact reservation candidate 1083/1083 and package SUCCESS. No main/CI/live/flags/schema changes. [Session](docs/agent/sessions/2026-12-25-leg-002-throttle-window-integrity.md).
+
+## 2026-12-25 | POS-BE-004 | Offline owner bootstrap integrity
+
+- Exact active identity and existing POS user checked before merchant creation; exact saved merchant/user/store/membership receipt before audit, inactive users denied, existing global name preserved. Two simultaneous synthetic commands for same merchant code create exactly one owner/store/audit with no losing identity's orphan POS user. Default OFF, no entrypoint or provider activation.
+- 24/24 targeted unit and9/9 actual PostgreSQL owner lifecycle tests PASS. Prior exact throttle candidate 1084/1084 and package SUCCESS. No schema/permission/CI/main/production changes. [Session](docs/agent/sessions/2026-12-25-pos-be-004-owner-bootstrap-integrity.md).
