@@ -100,6 +100,19 @@ class IdentityDraftRepositoryIntegrationTest {
             .stream().map(IdentityDraftRepository.Summary::id).toList());
         assertEquals(List.of(foreignAuthor), drafts.history(merchant, store, terminal, otherUser, 2)
             .stream().map(IdentityDraftRepository.Summary::id).toList());
+        // Real repository tuple order must also survive the service's response validation.
+        var auth = org.mockito.Mockito.mock(com.fac.pos.authorization.service.PosAuthorizationService.class);
+        org.mockito.Mockito.when(auth.requireActiveTerminalForSale("test-owner", merchant, store, terminal))
+            .thenReturn(new com.fac.pos.authorization.service.PosAuthorizationService.AuthorizedStore(
+                user, merchant, store, com.fac.pos.authorization.entity.MerchantRole.CASHIER));
+        var service = new com.fac.pos.drafts.service.IdentityDraftService(auth, drafts);
+        var firstResponse = service.history("test-owner", merchant, store, terminal, 2);
+        assertEquals(List.of(newest, high), firstResponse.drafts().stream().map(d -> d.draftId()).toList());
+        var cursor = firstResponse.drafts().getLast();
+        var secondResponse = service.historyBefore("test-owner", merchant, store, terminal, 2,
+            cursor.updatedAt().toString(), cursor.draftId());
+        assertEquals(List.of(low, oldest), secondResponse.drafts().stream().map(d -> d.draftId()).toList());
+
     }
 
     @Test

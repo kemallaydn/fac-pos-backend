@@ -289,6 +289,52 @@ class IdentityDraftServiceTest {
     }
 
     @Test
+    void historyRejectsOversizedDuplicateOrMalformedRepositoryRows() {
+        var first = new IdentityDraftRepository.Summary(draft, 2, 1, instant);
+        var other = UUID.randomUUID();
+        for (var invalid : List.of(
+            List.of(first, new IdentityDraftRepository.Summary(other, 1, 1, instant.minusSeconds(1))),
+            List.of(new IdentityDraftRepository.Summary(null, 1, 1, instant)),
+            List.of(new IdentityDraftRepository.Summary(draft, 0, 1, instant)),
+            List.of(new IdentityDraftRepository.Summary(draft, 1, 81, instant)),
+            List.of(new IdentityDraftRepository.Summary(draft, 1, 1, null)),
+            List.of(new IdentityDraftRepository.Summary(draft, 1, 1, instant.plusNanos(1))))) {
+            when(repository.history(merchant, store, terminal, author, 1)).thenReturn(invalid);
+            assertThrows(IllegalStateException.class,
+                () -> service.history("verified-user", merchant, store, terminal, 1));
+        }
+        when(repository.history(merchant, store, terminal, author, 2))
+            .thenReturn(List.of(first, new IdentityDraftRepository.Summary(draft, 1, 1, instant.minusSeconds(1))));
+        assertThrows(IllegalStateException.class,
+            () -> service.history("verified-user", merchant, store, terminal, 2));
+        when(repository.history(merchant, store, terminal, author, 2))
+            .thenReturn(List.of(first, new IdentityDraftRepository.Summary(other, 1, 1, instant.plusSeconds(1))));
+        assertThrows(IllegalStateException.class,
+            () -> service.history("verified-user", merchant, store, terminal, 2));
+    }
+
+    @Test
+    void historyTiedUuidOrderAndExclusiveCursorMatchPostgresUnsignedTuple() {
+        UUID high = UUID.fromString("ffffffff-ffff-ffff-ffff-ffffffffffff");
+        UUID low = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        var first = new IdentityDraftRepository.Summary(high, 1, 1, instant);
+        var second = new IdentityDraftRepository.Summary(low, 1, 1, instant);
+        when(repository.history(merchant, store, terminal, author, 2)).thenReturn(List.of(first, second), List.of(second, first));
+        assertEquals(List.of(high, low), service.history("verified-user", merchant, store, terminal, 2)
+            .drafts().stream().map(s -> s.draftId()).toList());
+        assertThrows(IllegalStateException.class,
+            () -> service.history("verified-user", merchant, store, terminal, 2));
+        when(repository.historyBefore(merchant, store, terminal, author, 2, instant, high))
+            .thenReturn(List.of(second), List.of(first), List.of(new IdentityDraftRepository.Summary(low, 1, 1, instant.plusSeconds(1))));
+        assertEquals(low, service.historyBefore("verified-user", merchant, store, terminal, 2,
+            instant.toString(), high).drafts().getFirst().draftId());
+        assertThrows(IllegalStateException.class, () -> service.historyBefore(
+            "verified-user", merchant, store, terminal, 2, instant.toString(), high));
+        assertThrows(IllegalStateException.class, () -> service.historyBefore(
+            "verified-user", merchant, store, terminal, 2, instant.toString(), high));
+    }
+
+    @Test
     void historyAuthorizesBeforeAnyEnumerationAndReturnsBoundedOwnMetadata() {
         var repoRows = List.of(
             new IdentityDraftRepository.Summary(draft, 2, 1, instant),

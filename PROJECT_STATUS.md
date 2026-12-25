@@ -1253,3 +1253,8 @@ merge checkpoint.
 ## 2026-12-25 | Consolidated replay and exact SKU verification
 
 - Exact combined #94 and #101/#98 staged hardening with prior candidate: full Java25/Maven 738/738 non-Docker +307/307 real PG16.16 tests (31 classes), total 1045/1045, pristine Maven package SUCCESS. No failure/error/skip; all disposable clusters stopped. No CI/main/production/provider/device or financial action. [Session](docs/agent/sessions/2026-12-25-fac-pos-replay-sku-verified.md).
+
+## 2026-12-25 | POS-BE-023 | Own draft history tuple integrity
+
+- Existing bounded own-terminal history validates returned rows, exact UUID uniqueness, version/count, microsecond date bounds and strict descending timestamp/unsigned PostgreSQL UUID order including exclusive cursor. Empty/short pages valid; existing mobile decoder already matches; no API, schema, query, stock, finance or provider change.
+- Java25 full non-Docker 740/740, targeted 27/27 incl 19 service,6 controller,2 actual PG16.16 repository→service. No CI/main/device/provider/production. [Session](docs/agent/sessions/2026-12-25-pos-be-023-draft-history-integrity.md).

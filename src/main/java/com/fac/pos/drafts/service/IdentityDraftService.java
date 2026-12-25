@@ -8,6 +8,7 @@ import com.fac.pos.drafts.model.IdentityDraftLine;
 import com.fac.pos.drafts.model.IdentityDraftResponse;
 import com.fac.pos.drafts.repository.IdentityDraftRepository;
 import com.fac.pos.drafts.repository.IdentityDraftRepository.Row;
+import com.fac.pos.drafts.repository.IdentityDraftRepository.Summary;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashSet;
@@ -145,11 +146,8 @@ public class IdentityDraftService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid draft history scope or limit");
         }
         UUID user = authorize(identity, merchant, store, terminal);
-        var summaries = repository.history(merchant, store, terminal, user, limit).stream()
-            .map(row -> new IdentityDraftSummary(
-                row.id(), row.version(), row.itemCount(), "UNPRICED", row.updatedAt()))
-            .toList();
-        return new IdentityDraftHistoryResponse(summaries);
+        return historyResponse(repository.history(merchant, store, terminal, user, limit),
+            limit, null, null);
     }
 
     /** Exclusive descending keyset, never an offset or a financial snapshot. */
@@ -176,11 +174,45 @@ public class IdentityDraftService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid draft history cursor");
         }
         UUID user = authorize(identity, merchant, store, terminal);
-        return new IdentityDraftHistoryResponse(repository.historyBefore(
-            merchant, store, terminal, user, limit, before, beforeDraftId).stream()
-            .map(row -> new IdentityDraftSummary(
-                row.id(), row.version(), row.itemCount(), "UNPRICED", row.updatedAt()))
-            .toList());
+        return historyResponse(repository.historyBefore(
+            merchant, store, terminal, user, limit, before, beforeDraftId), limit, before, beforeDraftId);
+    }
+
+    private static IdentityDraftHistoryResponse historyResponse(List<Summary> rows, int limit,
+            Instant before, UUID beforeId) {
+        if (rows == null || rows.size() > limit) throw invalidHistory();
+        Set<UUID> seen = new HashSet<>();
+        Instant previous = before;
+        UUID previousId = beforeId;
+        for (var row : rows) {
+            if (row == null || row.id() == null || row.updatedAt() == null
+                    || row.version() < 1 || row.itemCount() < 1 || row.itemCount() > 80
+                    || row.updatedAt().getNano() % 1000 != 0
+                    || row.updatedAt().isBefore(Instant.parse("0001-01-01T00:00:00Z"))
+                    || !row.updatedAt().isBefore(Instant.parse("9999-12-31T23:59:59.999999999Z"))
+                    || !seen.add(row.id())) throw invalidHistory();
+            if (previous != null) {
+                int timeOrder = row.updatedAt().compareTo(previous);
+                if (timeOrder > 0 || (timeOrder == 0 && postgresUuidCompare(row.id(), previousId) >= 0)) {
+                    throw invalidHistory();
+                }
+            }
+            previous = row.updatedAt();
+            previousId = row.id();
+        }
+        return new IdentityDraftHistoryResponse(rows.stream()
+            .map(row -> new IdentityDraftSummary(row.id(), row.version(), row.itemCount(),
+                "UNPRICED", row.updatedAt())).toList());
+    }
+
+    // PostgreSQL compares UUID bytes unsigned, unlike java.util.UUID.compareTo.
+    private static int postgresUuidCompare(UUID left, UUID right) {
+        int upper = Long.compareUnsigned(left.getMostSignificantBits(), right.getMostSignificantBits());
+        return upper != 0 ? upper : Long.compareUnsigned(left.getLeastSignificantBits(), right.getLeastSignificantBits());
+    }
+
+    private static IllegalStateException invalidHistory() {
+        return new IllegalStateException("Inconsistent draft history");
     }
 
     private UUID authorize(String identity, UUID merchant, UUID store, UUID terminal) {
