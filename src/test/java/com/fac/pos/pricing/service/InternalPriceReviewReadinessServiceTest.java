@@ -142,4 +142,35 @@ class InternalPriceReviewReadinessServiceTest {
             () -> service.assess("owner", merchant, store, null));
         verifyNoInteractions(proposals, drafts, products);
     }
+
+    @Test
+    void inconsistentProposalOrDraftScopeCannotPublishReadiness() {
+        Instant now = Instant.now();
+        var foreignProposal = new InternalPriceReviewProposal(proposalId, UUID.randomUUID(), store, draftId,
+            4, draft.getUnitPriceMinor(), "TRY", 2, "EA", TaxTreatment.INCLUDED,
+            TaxRounding.HALF_UP, 2000, now.minusSeconds(1), now.plusSeconds(60), now);
+        when(proposals.findByIdAndMerchantIdAndStoreIdAndState(
+                proposalId, merchant, store, InternalPriceReviewProposal.State.PROPOSED))
+            .thenReturn(Optional.of(foreignProposal));
+        assertThrows(NoSuchElementException.class, () -> service.assess("owner", merchant, store, proposalId));
+        verifyNoInteractions(drafts, products);
+
+        when(proposals.findByIdAndMerchantIdAndStoreIdAndState(
+                proposalId, merchant, store, InternalPriceReviewProposal.State.PROPOSED))
+            .thenReturn(Optional.of(proposal(now.minusSeconds(1), now.plusSeconds(60))));
+        var foreignDraft = new InternalPriceDraft(draftId, merchant, UUID.randomUUID(), product,
+            "TRY", 2, draft.getUnitPriceMinor(), now);
+        when(drafts.findByIdAndMerchantIdAndStoreIdAndState(draftId, merchant, store,
+            InternalPriceDraft.State.DRAFT)).thenReturn(Optional.of(foreignDraft));
+        assertThrows(NoSuchElementException.class, () -> service.assess("owner", merchant, store, proposalId));
+        verifyNoInteractions(products);
+    }
+
+    @Test
+    void wrongCatalogProductCannotPublishReadiness() {
+        when(products.findByIdAndMerchantIdAndActiveTrue(product, merchant))
+            .thenReturn(Optional.of(new InternalCatalogProduct(UUID.randomUUID(), merchant,
+                "OTHER", "Other", Instant.now())));
+        assertThrows(NoSuchElementException.class, () -> service.assess("owner", merchant, store, proposalId));
+    }
 }

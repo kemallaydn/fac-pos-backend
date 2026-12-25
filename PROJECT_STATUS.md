@@ -1338,3 +1338,8 @@ merge checkpoint.
 
 - Current POS user response and password adapter share nonblank <=160 display-name contract, rejects non-visible whitespace-only historical names before token/DTO return, preserves valid raw Turkish and Unicode names. Actual JWT /me denies malformed historical row and preserves valid display name. No edit or identity/provider/role/schema change.
 - 16/16 targeted unit +32/32 actual PostgreSQL JWT/context tests PASS. Prior exact catalog order candidate 1095/1095 and package SUCCESS. #93 release gates OPEN. [Session](docs/agent/sessions/2026-12-25-leg-002-current-user-response-integrity.md).
+
+## 2026-12-25 | LEG-033 #103 | Readiness diagnostic snapshot
+
+- Real baseline race reproduced: concurrent synthetic draft revision during readiness read yields impossible mixed snapshot. Fixed REPEATABLE_READ + exact authorized proposal/draft/product scope: in-flight BLOCKED matching diagnostic then next BLOCKED stale; all mandatory unverified blockers unchanged, no amount/tax/approval exposed.
+- 10/10 targeted unit +5/5 actual PostgreSQL HTTP readiness tests PASS after exact baseline expected failure. Prior exact current-user candidate 1097/1097 and package SUCCESS. No main/CI/schema/flags/provider/live change. [Session](docs/agent/sessions/2026-12-25-leg-033-review-readiness-snapshot.md).

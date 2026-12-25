@@ -2,6 +2,7 @@ package com.fac.pos.pricing.service;
 
 import com.fac.pos.authorization.service.PosAuthorizationService;
 import com.fac.pos.authorization.service.PosPermission;
+import com.fac.pos.authorization.service.RolePermissionPolicy;
 import com.fac.pos.catalog.repository.InternalCatalogProductRepository;
 import com.fac.pos.pricing.entity.InternalPriceDraft;
 import com.fac.pos.pricing.entity.InternalPriceReviewProposal;
@@ -17,6 +18,8 @@ import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.security.access.AccessDeniedException;
 
 /**
  * An administrative diagnostic, NEVER a currency, VAT, unit, quote or sale
@@ -61,21 +64,36 @@ public class InternalPriceReviewReadinessService {
      * Until independently admitted policy registries exist, mandatory blockers
      * are ALWAYS present and the only possible status is BLOCKED.
      */
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Assessment assess(String verifiedActor, UUID merchantId, UUID storeId,
             UUID proposalId) {
-        if (proposalId == null) {
+        if (proposalId == null || merchantId == null || storeId == null) {
             throw new IllegalArgumentException("Missing price review proposal ID");
         }
-        authorization.requireStorePermission(
+        var scope = authorization.requireStorePermission(
             verifiedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
+        if (scope == null || scope.userId() == null || !merchantId.equals(scope.merchantId())
+                || !storeId.equals(scope.storeId())
+                || !RolePermissionPolicy.allows(scope.role(), PosPermission.MANAGE_CATALOG)) {
+            throw new AccessDeniedException("POS access denied");
+        }
         var proposal = proposals.findByIdAndMerchantIdAndStoreIdAndState(
                 proposalId, merchantId, storeId, InternalPriceReviewProposal.State.PROPOSED)
+            .filter(candidate -> proposalId.equals(candidate.getId())
+                && merchantId.equals(candidate.getMerchantId()) && storeId.equals(candidate.getStoreId())
+                && candidate.getDraftId() != null && candidate.getState() == InternalPriceReviewProposal.State.PROPOSED
+                && candidate.getProposedValidFrom() != null && candidate.getProposedValidUntil() != null
+                && candidate.getProposedValidUntil().isAfter(candidate.getProposedValidFrom()))
             .orElseThrow(() -> new NoSuchElementException("Price review unavailable"));
         var draft = drafts.findByIdAndMerchantIdAndStoreIdAndState(
                 proposal.getDraftId(), merchantId, storeId, InternalPriceDraft.State.DRAFT)
+            .filter(candidate -> proposal.getDraftId().equals(candidate.getId())
+                && merchantId.equals(candidate.getMerchantId()) && storeId.equals(candidate.getStoreId())
+                && candidate.getState() == InternalPriceDraft.State.DRAFT && candidate.getProductId() != null)
             .orElseThrow(() -> new NoSuchElementException("Active price draft unavailable"));
         products.findByIdAndMerchantIdAndActiveTrue(draft.getProductId(), merchantId)
+            .filter(product -> draft.getProductId().equals(product.getId())
+                && merchantId.equals(product.getMerchantId()) && product.isActive())
             .orElseThrow(() -> new NoSuchElementException("Active catalog product unavailable"));
 
         boolean matching = draft.getRowVersion() != null

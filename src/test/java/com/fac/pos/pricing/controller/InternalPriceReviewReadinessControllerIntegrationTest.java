@@ -81,6 +81,7 @@ class InternalPriceReviewReadinessControllerIntegrationTest {
     @Autowired InternalPriceDraftService drafts;
     @Autowired InternalPriceReviewProposalService reviews;
     @Autowired JdbcTemplate jdbc;
+    @Autowired javax.sql.DataSource dataSource;
 
     private record Scope(UUID merchantId, UUID storeId, String actor, String bearer) {}
     private record Review(UUID id, UUID productId,
@@ -173,6 +174,70 @@ class InternalPriceReviewReadinessControllerIntegrationTest {
             .andExpect(jsonPath("$.snapshotMatchesCurrentDraft").value(false))
             .andExpect(jsonPath("$.blockers[0]").value("DRAFT_SNAPSHOT_STALE"))
             .andExpect(jsonPath("$.blockers[1]").value("CURRENCY_POLICY_UNVERIFIED"));
+    }
+
+    @Test
+    void concurrentDraftRevisionDoesNotMixDiagnosticSnapshots() throws Exception {
+        Scope owner = scope(MerchantRole.OWNER);
+        Review review = review(owner);
+        var executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try (var writer = dataSource.getConnection()) {
+            writer.setAutoCommit(false);
+            try {
+                // Synthetic lock fixture only. The diagnostic has already
+                // established its read snapshot when the draft SELECT waits.
+                try (var lock = writer.createStatement()) {
+                    lock.execute("LOCK TABLE pos_internal_price_drafts IN ACCESS EXCLUSIVE MODE");
+                }
+                var reading = executor.submit(() -> mvc.perform(request(owner, review.id())));
+                long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+                boolean blocked = false;
+                try (var waiting = writer.prepareStatement("""
+                    SELECT EXISTS (
+                       SELECT 1 FROM pg_locks l
+                       WHERE l.relation='pos_internal_price_drafts'::regclass AND NOT l.granted
+                         AND pg_backend_pid()=ANY(pg_blocking_pids(l.pid))
+                    )
+                    """)) {
+                    do {
+                        try (var rows = waiting.executeQuery()) {
+                            assertTrue(rows.next());
+                            blocked = rows.getBoolean(1);
+                        }
+                        if (!blocked) Thread.sleep(25);
+                    } while (!blocked && !reading.isDone() && System.nanoTime() < deadline);
+                }
+                assertTrue(blocked, "Reader reached the blocked draft query");
+                try (var revision = writer.prepareStatement("""
+                    UPDATE pos_internal_price_drafts
+                    SET unit_price_minor=unit_price_minor+1, row_version=row_version+1,
+                        updated_at=updated_at+interval '1 microsecond'
+                    WHERE id=? AND merchant_id=? AND store_id=?
+                    """)) {
+                    revision.setObject(1, review.draft().id());
+                    revision.setObject(2, owner.merchantId());
+                    revision.setObject(3, owner.storeId());
+                    assertEquals(1, revision.executeUpdate());
+                }
+                writer.commit();
+                reading.get(20, java.util.concurrent.TimeUnit.SECONDS)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("BLOCKED"))
+                    .andExpect(jsonPath("$.snapshotMatchesCurrentDraft").value(true))
+                    .andExpect(jsonPath("$.blockers[0]").value("CURRENCY_POLICY_UNVERIFIED"))
+                    .andExpect(jsonPath("$.unitPriceMinor").doesNotExist());
+            } finally {
+                writer.rollback();
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+        mvc.perform(request(owner, review.id()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("BLOCKED"))
+            .andExpect(jsonPath("$.snapshotMatchesCurrentDraft").value(false))
+            .andExpect(jsonPath("$.blockers[0]").value("DRAFT_SNAPSHOT_STALE"))
+            .andExpect(jsonPath("$.unitPriceMinor").doesNotExist());
     }
 
     @Test
