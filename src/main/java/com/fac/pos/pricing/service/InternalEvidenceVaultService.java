@@ -4,6 +4,7 @@ import com.fac.pos.audit.service.PosAuditService;
 import com.fac.pos.authorization.entity.MerchantRole;
 import com.fac.pos.authorization.service.PosAuthorizationService;
 import com.fac.pos.authorization.service.PosPermission;
+import com.fac.pos.authorization.service.RolePermissionPolicy;
 import com.fac.pos.catalog.repository.InternalCatalogProductRepository;
 import com.fac.pos.pricing.entity.InternalPriceDraft;
 import com.fac.pos.pricing.entity.InternalPricePolicyEvidenceSubmission;
@@ -73,19 +74,26 @@ public class InternalEvidenceVaultService {
     public StoreReceipt storeClaim(String trustedActor, UUID merchantId, UUID storeId,
             UUID claimId, byte[] contents) {
         validInput(claimId, contents);
-        var actor = authorization.requireStorePermission(
-            trustedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
+        var actor = requireScope(trustedActor, merchantId, storeId);
         var claim = scopedClaim(merchantId, storeId, claimId);
         if (!actor.userId().equals(claim.getSubmittedBy())) {
             throw new AccessDeniedException("Only original submitter may attach evidence");
         }
         requireCurrentDraft(merchantId, storeId, claim);
-        String digest = BoundedEvidenceDigest.sha256(contents);
-        if (!BoundedEvidenceDigest.matches(claim.getEvidenceFingerprint(), digest)) {
-            throw new IllegalArgumentException("Claim does not match evidence bytes");
+        // Caller owns a mutable array. Digest and AES-GCM MUST consume the
+        // same bounded private snapshot or a concurrent mutation can poison
+        // the append-only stored evidence. Wipe only our owned copy.
+        byte[] snapshot = contents.clone();
+        InternalEvidenceVaultCipher.Sealed sealed;
+        try {
+            String digest = BoundedEvidenceDigest.sha256(snapshot);
+            if (!BoundedEvidenceDigest.matches(claim.getEvidenceFingerprint(), digest)) {
+                throw new IllegalArgumentException("Claim does not match evidence bytes");
+            }
+            sealed = cipher.seal(scope(merchantId, storeId, claim), snapshot);
+        } finally {
+            Arrays.fill(snapshot, (byte) 0);
         }
-        var scope = scope(merchantId, storeId, claim);
-        var sealed = cipher.seal(scope, contents);
         int inserted = vault.insert(merchantId, storeId, claimId,
             claim.getDraftVersion(), claim.getEvidenceFingerprint(),
             actor.userId(), sealed, clock.instant());
@@ -103,8 +111,7 @@ public class InternalEvidenceVaultService {
     public InternalPricePolicyIntegrityService.IntegrityReceipt verifyStoredClaim(
             String trustedReviewer, UUID merchantId, UUID storeId, UUID claimId) {
         if (claimId == null) throw new IllegalArgumentException("Missing evidence claim ID");
-        var reviewer = authorization.requireStorePermission(
-            trustedReviewer, merchantId, storeId, PosPermission.MANAGE_CATALOG);
+        var reviewer = requireScope(trustedReviewer, merchantId, storeId);
         if (reviewer.role() != MerchantRole.OWNER) {
             throw new AccessDeniedException("Owner-only evidence review");
         }
@@ -128,7 +135,14 @@ public class InternalEvidenceVaultService {
                 throw new IllegalStateException("Encrypted evidence digest mismatch");
             }
             // V40 reauthorizes and records an append-only INTEGRITY_ONLY finding.
-            return integrity.checkClaim(trustedReviewer, merchantId, storeId, claimId, original);
+            var finding = integrity.checkClaim(trustedReviewer, merchantId, storeId, claimId, original);
+            if (finding == null || finding.id() == null || !claimId.equals(finding.claimId())
+                    || !reviewer.userId().equals(finding.reviewedBy())
+                    || finding.status() != com.fac.pos.pricing.entity.InternalPricePolicyIntegrityFinding.Status.INTEGRITY_ONLY
+                    || finding.outcome() != com.fac.pos.pricing.entity.InternalPricePolicyIntegrityFinding.Outcome.MATCHED_UNVERIFIED) {
+                throw new IllegalStateException("Inconsistent integrity-only evidence receipt");
+            }
+            return finding;
         } finally {
             Arrays.fill(original, (byte) 0);
         }
@@ -139,6 +153,12 @@ public class InternalEvidenceVaultService {
         return claims.findByIdAndMerchantIdAndStoreIdAndStatus(
                 claimId, merchantId, storeId,
                 InternalPricePolicyEvidenceSubmission.Status.SUBMITTED_UNVERIFIED)
+            .filter(candidate -> claimId.equals(candidate.getId())
+                && merchantId.equals(candidate.getMerchantId()) && storeId.equals(candidate.getStoreId())
+                && candidate.getStatus() == InternalPricePolicyEvidenceSubmission.Status.SUBMITTED_UNVERIFIED
+                && candidate.getProposalId() != null && candidate.getSubmittedBy() != null
+                && candidate.getEvidenceFingerprint() != null
+                && candidate.getEvidenceFingerprint().matches("[0-9a-f]{64}"))
             .orElseThrow(() -> new NoSuchElementException("Evidence claim unavailable"));
     }
 
@@ -147,11 +167,19 @@ public class InternalEvidenceVaultService {
         var review = proposals.findByIdAndMerchantIdAndStoreIdAndState(
                 claim.getProposalId(), merchantId, storeId,
                 InternalPriceReviewProposal.State.PROPOSED)
+            .filter(candidate -> claim.getProposalId().equals(candidate.getId())
+                && merchantId.equals(candidate.getMerchantId()) && storeId.equals(candidate.getStoreId())
+                && candidate.getState() == InternalPriceReviewProposal.State.PROPOSED && candidate.getDraftId() != null)
             .orElseThrow(() -> new NoSuchElementException("Review proposal unavailable"));
         var draft = drafts.findByIdAndMerchantIdAndStoreIdAndState(
                 review.getDraftId(), merchantId, storeId, InternalPriceDraft.State.DRAFT)
+            .filter(candidate -> review.getDraftId().equals(candidate.getId())
+                && merchantId.equals(candidate.getMerchantId()) && storeId.equals(candidate.getStoreId())
+                && candidate.getState() == InternalPriceDraft.State.DRAFT && candidate.getProductId() != null)
             .orElseThrow(() -> new NoSuchElementException("Active price draft unavailable"));
         products.findByIdAndMerchantIdAndActiveTrue(draft.getProductId(), merchantId)
+            .filter(product -> draft.getProductId().equals(product.getId())
+                && merchantId.equals(product.getMerchantId()) && product.isActive())
             .orElseThrow(() -> new NoSuchElementException("Active product unavailable"));
         if (draft.getRowVersion() == null
                 || draft.getRowVersion().longValue() != claim.getDraftVersion()
@@ -161,6 +189,16 @@ public class InternalEvidenceVaultService {
                 || !Objects.equals(draft.getCurrencyCode(), review.getCurrencyCode())) {
             throw new OptimisticLockingFailureException("Stale evidence snapshot");
         }
+    }
+
+    private PosAuthorizationService.AuthorizedStore requireScope(String actor, UUID merchantId, UUID storeId) {
+        var scope = authorization.requireStorePermission(actor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
+        if (scope == null || scope.userId() == null || merchantId == null || storeId == null
+                || !merchantId.equals(scope.merchantId()) || !storeId.equals(scope.storeId())
+                || !RolePermissionPolicy.allows(scope.role(), PosPermission.MANAGE_CATALOG)) {
+            throw new AccessDeniedException("POS access denied");
+        }
+        return scope;
     }
 
     private static void validInput(UUID claimId, byte[] bytes) {

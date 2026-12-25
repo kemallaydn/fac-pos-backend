@@ -1,0 +1,6 @@
+# 2026-12-25 | LEG-033 #103 / POS-ARCH-003 #207 | Encrypted evidence intake snapshot
+
+- Existing default-OFF AES-GCM vault is not source authentication. Current storeClaim digests caller-owned mutable array then encrypts it; mutation in between can create irrevocable ciphertext whose decrypted bytes no longer match claim fingerprint. Clone bounded bytes once for digest + encryption, wipe owned buffer in finally; never alter caller array. Preserve AES-GCM/AAD, format and key policy.
+- Verify exact actor/claim/proposal/draft/product scope before storage/decryption and exact independent integrity receipt. Synthetic deterministic unit uses real cipher spy to mutate caller buffer between digest and seal, asserts stored plaintext matches original and owned buffer wiped. Existing PG vault authorization, tamper and rollback tests.
+- No real evidence, storage key, provider, external source/policy approval or new public surface. No schema/flags/cryptographic algorithm changes.
+- Deterministic baseline repro red: expected original first byte 117 but decrypted 88 (caller mutated between digest and seal). Candidate 11/11 source and7/7 actual PostgreSQL vault tests green; original caller array intentionally mutated only by synthetic fixture, owned snapshot cleared. No real storage key or document.

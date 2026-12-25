@@ -166,4 +166,46 @@ class InternalEvidenceVaultServiceTest {
             () -> service.verifyStoredClaim("owner",merchant,store,null));
         verifyNoInteractions(claims,proposals,drafts,products,vault,integrity,audit);
     }
+
+    @Test
+    void digestAndEncryptionUseSameOwnedSnapshotEvenWhenCallerMutatesArray() {
+        byte[] expected = bytes.clone();
+        var observingCipher = spy(cipher);
+        var observedPlaintext = new AtomicReference<byte[]>();
+        var stored = new AtomicReference<InternalEvidenceVaultCipher.Sealed>();
+        doAnswer(invocation -> {
+            observedPlaintext.set(invocation.getArgument(1));
+            Arrays.fill(bytes, (byte) 'X'); // deterministic caller mutation between digest and seal
+            return invocation.callRealMethod();
+        }).when(observingCipher).seal(any(), any(byte[].class));
+        when(vault.insert(any(), any(), any(), anyLong(), anyString(), any(), any(), any()))
+            .thenAnswer(invocation -> { stored.set(invocation.getArgument(6)); return 1; });
+        var isolated = new InternalEvidenceVaultService(auth, claims, proposals, drafts,
+            products, vault, observingCipher, integrity, audit);
+        isolated.storeClaim("submitter", merchant, store, claimId, bytes);
+        var scope = new InternalEvidenceVaultCipher.Scope(merchant, store, claimId, 4, digest);
+        byte[] decrypted = cipher.open(scope, stored.get());
+        try {
+            assertArrayEquals(expected, decrypted);
+            assertEquals(digest, BoundedEvidenceDigest.sha256(decrypted));
+            assertArrayEquals(new byte[expected.length], observedPlaintext.get());
+            assertEquals((byte) 'X', bytes[0]);
+        } finally {
+            Arrays.fill(decrypted, (byte) 0);
+            Arrays.fill(expected, (byte) 0);
+        }
+    }
+
+    @Test
+    void foreignClaimCannotReachEncryptionOrVault() {
+        var foreign = new InternalPricePolicyEvidenceSubmission(claimId, UUID.randomUUID(), store,
+            proposalId, 4, Category.TAX, digest, submitter, Instant.now());
+        when(claims.findByIdAndMerchantIdAndStoreIdAndStatus(claimId, merchant, store,
+            Status.SUBMITTED_UNVERIFIED)).thenReturn(Optional.of(foreign));
+        assertThrows(java.util.NoSuchElementException.class,
+            () -> service.storeClaim("submitter", merchant, store, claimId, bytes));
+        assertThrows(java.util.NoSuchElementException.class,
+            () -> service.verifyStoredClaim("owner", merchant, store, claimId));
+        verifyNoInteractions(vault, integrity, audit);
+    }
 }

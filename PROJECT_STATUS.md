@@ -1353,3 +1353,8 @@ merge checkpoint.
 
 - Exact MANAGE_CATALOG actor and proposal/draft/product readbacks; exact immutable saved evidence claim receipt before audit; historical claim checks original proposal version and remains SUBMITTED_UNVERIFIED in consistent read. Concurrent identical fingerprint submissions yield one claim/audit, one duplicate rejection and BLOCKED readiness.
 - 10/10 targeted source +6/6 actual PostgreSQL evidence tests PASS. Prior exact integrity finding candidate 1104/1104 and package SUCCESS. No source authority, price/approval, provider, schema/flags/CI/main/live changes. [Session](docs/agent/sessions/2026-12-25-leg-033-evidence-claim-witness.md).
+
+## 2026-12-25 | LEG-033 #103 / POS-ARCH-003 #207 | Evidence vault plaintext snapshot
+
+- Reproduced deterministic caller array mutation between digest and encryption, resulting decrypted bytes did not match claimed fingerprint. Fix private bounded snapshot used for both hashes and AES-GCM, wipe in finally; exact scoped actor/claim/review/draft/product and integrity-only receipt checks. No cipher/key/envelope format or external authority change.
+- 11/11 targeted unit +7/7 actual PostgreSQL vault tests PASS, exact baseline expected red. Prior unverified claim candidate 1108/1108 and package SUCCESS. No real evidence/provider/CI/main/live. [Session](docs/agent/sessions/2026-12-25-leg-033-vault-snapshot-integrity.md).
