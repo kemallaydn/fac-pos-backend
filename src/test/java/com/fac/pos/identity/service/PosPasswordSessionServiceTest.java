@@ -106,4 +106,85 @@ class PosPasswordSessionServiceTest {
         verifyNoInteractions(upstream, users, logout);
     }
 
+
+    @Test
+    void malformedIssuedEnvelopeRevokesSessionBeforeAnyPosProbe() {
+        var service = new PosPasswordSessionService(upstream, users, logout, limiter, true);
+        for (LoginResult malformed : List.of(
+                issued(" ", "session-A", "access", Instant.now().plusSeconds(60)),
+                issued("identity-A", "session-A", null, Instant.now().plusSeconds(60)),
+                issued("identity-A", "session-A", "contains space", Instant.now().plusSeconds(60)),
+                issued("identity-A", "session-A", "x".repeat(8193), Instant.now().plusSeconds(60)),
+                issued("identity-A", "session-A", "access", null),
+                issued("identity-A", "session-A", "access", Instant.EPOCH))) {
+            when(upstream.login(any())).thenReturn(malformed);
+            var failure = assertThrows(ResponseStatusException.class,
+                () -> service.login("staff@example.test", "secret", "", "127.0.0.1"));
+            assertEquals(HttpStatus.SERVICE_UNAVAILABLE, failure.getStatusCode());
+            assertEquals("POS sign-in unavailable", failure.getReason());
+        }
+        verify(logout, times(6)).logoutCurrent("session-A");
+        verifyNoInteractions(users);
+    }
+
+    @Test
+    void absentSessionReferenceFailsClosedWithoutSpeculativeRevocation() {
+        var service = new PosPasswordSessionService(upstream, users, logout, limiter, true);
+        when(upstream.login(any())).thenReturn(null);
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, assertThrows(ResponseStatusException.class,
+            () -> service.login("staff@example.test", "secret", "", "127.0.0.1")).getStatusCode());
+        when(upstream.login(any())).thenReturn(
+            issued("identity-A", " ", "access", Instant.now().plusSeconds(60)));
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, assertThrows(ResponseStatusException.class,
+            () -> service.login("staff@example.test", "secret", "", "127.0.0.1")).getStatusCode());
+        verifyNoInteractions(logout, users);
+    }
+
+    @Test
+    void failedPosLookupRevokesSessionAndReturnsGenericServiceUnavailable() {
+        when(upstream.login(any())).thenReturn(upstreamResult());
+        when(users.requireActiveUser("identity-A")).thenThrow(
+            new IllegalStateException("PRIVATE failure details"));
+        var service = new PosPasswordSessionService(upstream, users, logout, limiter, true);
+        var failure = assertThrows(ResponseStatusException.class,
+            () -> service.login("staff@example.test", "secret", "", "127.0.0.1"));
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, failure.getStatusCode());
+        assertEquals("POS sign-in unavailable", failure.getReason());
+        verify(logout).logoutCurrent("session-A");
+    }
+
+    @Test
+    void malformedPosUserCannotReceiveToken() {
+        when(upstream.login(any())).thenReturn(upstreamResult());
+        var service = new PosPasswordSessionService(upstream, users, logout, limiter, true);
+        for (CurrentUserResponse malformed : List.of(
+                new CurrentUserResponse(null, "Name"), new CurrentUserResponse(userId, null),
+                new CurrentUserResponse(userId, " "),
+                new CurrentUserResponse(userId, "x".repeat(161)))) {
+            when(users.requireActiveUser("identity-A")).thenReturn(malformed);
+            assertEquals(HttpStatus.SERVICE_UNAVAILABLE, assertThrows(ResponseStatusException.class,
+                () -> service.login("staff@example.test", "secret", "", "127.0.0.1")).getStatusCode());
+        }
+        verify(logout, times(4)).logoutCurrent("session-A");
+    }
+
+    @Test
+    void failedRevocationReturnsGenericFailureWithoutTokenOrDetails() {
+        when(upstream.login(any())).thenReturn(upstreamResult());
+        when(users.requireActiveUser("identity-A"))
+            .thenThrow(new AccessDeniedException("POS access denied"));
+        doThrow(new IllegalStateException("PRIVATE session details"))
+            .when(logout).logoutCurrent("session-A");
+        var service = new PosPasswordSessionService(upstream, users, logout, limiter, true);
+        var failure = assertThrows(ResponseStatusException.class,
+            () -> service.login("staff@example.test", "secret", "", "127.0.0.1"));
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, failure.getStatusCode());
+        assertEquals("POS sign-in unavailable", failure.getReason());
+        verify(logout).logoutCurrent("session-A");
+    }
+
+    private LoginResult issued(String identity, String session, String token, Instant expires) {
+        return new LoginResult(identity, session, "masked", "EMAIL_PASSWORD",
+            List.of(), token, expires, "NEVER_RETURN_REFRESH", Instant.now().plusSeconds(3600));
+    }
 }

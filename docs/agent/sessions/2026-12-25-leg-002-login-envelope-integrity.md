@@ -1,0 +1,5 @@
+# 2026-12-25 | LEG-002 #93 | POS login response and failed admission cleanup
+
+- Scope: existing disabled-by-default email/password adapter and active POS user readback. Reject malformed issued-session envelopes and malformed current user response before returning a token. Revoke the known issued session on unsuccessful POS admission, including data access failure. Generic service unavailable if integrity or cleanup fails; existing 403 for known denied POS user and 401 credential policy remain.
+- Align with current mobile response decoder (token nonblank, <=8192, no whitespace; expiry future; exact user ID/display name <=160). No JWT cryptography or shared identity library changes; no new permissions, endpoint, token lifetime, refresh token exposure, schema, provider or real sign-in.
+- Tests: null/blank/expired/malformed envelope, malformed user, revoked denied and data failure, revocation failure generic and no token. Local synthetic test and prior actual PostgreSQL JWT admission; no staging/device acceptance or issue closure.

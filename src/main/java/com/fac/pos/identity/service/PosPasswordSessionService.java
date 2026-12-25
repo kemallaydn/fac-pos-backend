@@ -1,12 +1,14 @@
 package com.fac.pos.identity.service;
 
 import com.aes.identitylogin.core.model.LocalMethodType;
+import com.aes.identitylogin.core.model.LoginResult;
 import com.aes.identitylogin.core.service.LogoutService;
 import com.aes.identitylogin.local.model.PasswordLoginCommand;
 import com.aes.identitylogin.local.service.LocalPasswordLoginService;
 import com.fac.pos.identity.dto.response.PosPasswordLoginResponse;
 import com.fac.pos.user.dto.response.CurrentUserResponse;
 import com.fac.pos.user.service.PosUserService;
+import java.time.Instant;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
@@ -56,19 +58,69 @@ public class PosPasswordSessionService {
             LocalMethodType.EMAIL, email, null, null, password, "ANDROID",
             safeUserAgent(userAgent), remoteAddress));
 
+        if (result == null) throw unavailable();
+        if (blank(result.sessionId())) {
+            // No trustworthy session reference is available for cleanup.
+            throw unavailable();
+        }
+        if (blank(result.identityId()) || !validAccessToken(result)
+                || result.accessTokenExpiresAt() == null
+                || !result.accessTokenExpiresAt().isAfter(Instant.now())) {
+            revokeIssuedSession(result.sessionId());
+            throw unavailable();
+        }
+
         final CurrentUserResponse user;
         try {
             user = posUsers.requireActiveUser(result.identityId());
         } catch (AccessDeniedException denied) {
-            // Critical: upstream already created a session. Revoke it and its
-            // refresh family before refusing a non-provisioned POS identity.
-            logout.logoutCurrent(result.sessionId());
+            // Upstream already issued a session: revoke session and refresh
+            // family on failed POS admission before returning denial.
+            revokeIssuedSession(result.sessionId());
             throw new AccessDeniedException("POS access denied");
+        } catch (RuntimeException admissionFailure) {
+            // A dependency outage must not leave a successfully issued POS
+            // response or reveal raw identity/session details.
+            revokeIssuedSession(result.sessionId());
+            throw unavailable();
+        }
+        if (user == null || user.id() == null || !validDisplayName(user.displayName())) {
+            revokeIssuedSession(result.sessionId());
+            throw unavailable();
         }
         // Upstream creates a refresh token but it is NEVER returned to POS.
         // JWT lifetime comes from the identity-login starter configuration.
         return new PosPasswordLoginResponse(
             result.accessToken(), result.accessTokenExpiresAt(), user);
+    }
+
+    private void revokeIssuedSession(String sessionId) {
+        try {
+            logout.logoutCurrent(sessionId);
+        } catch (RuntimeException cleanupFailure) {
+            // Never return a token or raw cleanup details on revocation failure.
+            throw unavailable();
+        }
+    }
+
+    private static boolean blank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private static boolean validAccessToken(LoginResult result) {
+        String token = result.accessToken();
+        return !blank(token) && token.length() <= 8192
+            && token.chars().noneMatch(c -> Character.isWhitespace(c)
+                || Character.isSpaceChar(c) || c == 0xfeff || Character.isISOControl(c));
+    }
+
+    private static boolean validDisplayName(String name) {
+        return !blank(name) && name.length() <= 160;
+    }
+
+    private static ResponseStatusException unavailable() {
+        return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+            "POS sign-in unavailable");
     }
 
     private static String safeUserAgent(String userAgent) {

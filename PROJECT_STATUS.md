@@ -1303,3 +1303,8 @@ merge checkpoint.
 
 - Owner admission/merchant lock precede target identity/store probes and POS user creation; exact active scoped readbacks are checked for owner, target, verified EMAIL, stores and memberships. Grant still independently authorizes, all writes remain transactional. Default OFF, no entrypoint, new privilege or real operator provisioning.
 - 17/17 focused Java25 tests passed. Prior roster exact candidate 1070/1070 and pristine package SUCCESS. [Session](docs/agent/sessions/2026-12-25-pos-be-014-operator-provisioning-integrity.md).
+
+## 2026-12-25 | LEG-002 #93 | Password session envelope and admission cleanup
+
+- Existing default-OFF password adapter checks issued identity/session reference, bounded access token, future expiry and valid user response; rejects malformed envelope and revokes known issued sessions on denied or failed POS admission. No token or raw dependency details on cleanup failure. No shared library, endpoint, flag, schema or staging change. Mobile existing strict decoder bounds preserved.
+- 11/11 focused source tests passed. Prior exact operator candidate 1075/1075 and pristine package SUCCESS. #93 release evidence OPEN. [Session](docs/agent/sessions/2026-12-25-leg-002-login-envelope-integrity.md).
