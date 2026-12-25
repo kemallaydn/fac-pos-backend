@@ -178,4 +178,38 @@ class InternalPricePolicyEvidenceServiceTest {
                 proposalId, Category.TAX, DIGEST));
         verify(claims).saveAndFlush(any(InternalPricePolicyEvidenceSubmission.class));
     }
+
+    @Test
+    void foreignProposalCannotProduceClaim() {
+        var foreign = new InternalPriceReviewProposal(proposalId, UUID.randomUUID(), store, draftId,
+            4, draft.getUnitPriceMinor(), "TRY", 2, "EA", TaxTreatment.INCLUDED,
+            TaxRounding.HALF_UP, 2_000, Instant.parse("2027-01-01T00:00:00Z"),
+            Instant.parse("2027-02-01T00:00:00Z"), Instant.now());
+        when(proposals.findByIdAndMerchantIdAndStoreIdAndState(
+                proposalId, merchant, store, InternalPriceReviewProposal.State.PROPOSED))
+            .thenReturn(Optional.of(foreign));
+        assertThrows(NoSuchElementException.class, () -> service.submitClaim(
+            "manager", merchant, store, proposalId, Category.TAX, DIGEST));
+        verifyNoInteractions(drafts, products, claims, audit);
+    }
+
+    @Test
+    void wrongPersistedClaimCannotBeAuditedOrReturned() {
+        when(claims.saveAndFlush(any(InternalPricePolicyEvidenceSubmission.class)))
+            .thenReturn(new InternalPricePolicyEvidenceSubmission(UUID.randomUUID(), merchant, store,
+                proposalId, 4, Category.TAX, DIGEST, actorId, Instant.now()));
+        assertThrows(IllegalStateException.class, () -> service.submitClaim(
+            "manager", merchant, store, proposalId, Category.TAX, DIGEST));
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void historicalClaimMustMatchExactImmutableProposalVersion() {
+        UUID id = UUID.randomUUID();
+        when(claims.findByIdAndMerchantIdAndStoreIdAndStatus(id, merchant, store, Status.SUBMITTED_UNVERIFIED))
+            .thenReturn(Optional.of(new InternalPricePolicyEvidenceSubmission(id, merchant, store,
+                proposalId, 3, Category.TAX, DIGEST, actorId, Instant.now())));
+        assertThrows(NoSuchElementException.class, () -> service.readClaim("manager", merchant, store, id));
+        verifyNoInteractions(drafts, products, audit);
+    }
 }

@@ -1348,3 +1348,8 @@ merge checkpoint.
 
 - Exact independent OWNER, scoped claim/proposal/draft/product and immutable persisted integrity-only finding receipt checked; historical receipt validates scope and outcome/digest relation. Concurrent same-claim checks yield one MATCHED_UNVERIFIED/INTEGRITY_ONLY finding, one duplicate rejection, one audit; review remains BLOCKED.
 - 11/11 targeted unit +9/9 actual PostgreSQL integrity tests PASS. Prior exact readiness candidate 1100/1100 and package SUCCESS. No provider/signature/legal approval, scope/flags/schema/CI/main/live change. [Session](docs/agent/sessions/2026-12-25-leg-033-integrity-finding-witness.md).
+
+## 2026-12-25 | LEG-033 #103 / POS-ARCH-003 #207 | Unverified evidence claim scope
+
+- Exact MANAGE_CATALOG actor and proposal/draft/product readbacks; exact immutable saved evidence claim receipt before audit; historical claim checks original proposal version and remains SUBMITTED_UNVERIFIED in consistent read. Concurrent identical fingerprint submissions yield one claim/audit, one duplicate rejection and BLOCKED readiness.
+- 10/10 targeted source +6/6 actual PostgreSQL evidence tests PASS. Prior exact integrity finding candidate 1104/1104 and package SUCCESS. No source authority, price/approval, provider, schema/flags/CI/main/live changes. [Session](docs/agent/sessions/2026-12-25-leg-033-evidence-claim-witness.md).

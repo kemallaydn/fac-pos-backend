@@ -179,6 +179,46 @@ class InternalPricePolicyEvidenceIntegrationTest {
     }
 
     @Test
+    void concurrentIdenticalFingerprintClaimsKeepOneUnverifiedWitnessAndAudit() throws Exception {
+        Scope owner = scope(MerchantRole.OWNER);
+        Review review = review(owner);
+        var ready = new java.util.concurrent.CountDownLatch(2);
+        var go = new java.util.concurrent.CountDownLatch(1);
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            java.util.concurrent.Callable<InternalPricePolicyEvidenceService.EvidenceReceipt> submit = () -> {
+                ready.countDown();
+                assertTrue(go.await(10, java.util.concurrent.TimeUnit.SECONDS));
+                try {
+                    return evidence.submitClaim(owner.actor(), owner.merchant(), owner.store(),
+                        review.proposalId(), Category.TAX, "a".repeat(64));
+                } catch (org.springframework.dao.DataIntegrityViolationException duplicate) {
+                    return null;
+                }
+            };
+            var a = pool.submit(submit);
+            var b = pool.submit(submit);
+            assertTrue(ready.await(10, java.util.concurrent.TimeUnit.SECONDS));
+            go.countDown();
+            var first = a.get(15, java.util.concurrent.TimeUnit.SECONDS);
+            var second = b.get(15, java.util.concurrent.TimeUnit.SECONDS);
+            assertTrue((first == null) != (second == null));
+            var winner = first != null ? first : second;
+            assertEquals(Status.SUBMITTED_UNVERIFIED, winner.status());
+            assertEquals(winner, evidence.readClaim(owner.actor(), owner.merchant(), owner.store(), winner.id()));
+            assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM pos_internal_price_policy_evidence_submissions
+                WHERE merchant_id=? AND store_id=? AND proposal_id=?
+                """, Integer.class, owner.merchant(), owner.store(), review.proposalId()));
+            assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM pos_audit_events WHERE merchant_id=? AND store_id=?
+                    AND action='INTERNAL_PRICE_EVIDENCE_SUBMITTED'
+                """, Integer.class, owner.merchant(), owner.store()));
+            assertEquals(InternalPriceReviewReadinessService.Status.BLOCKED,
+                readiness.assess(owner.actor(), owner.merchant(), owner.store(), review.proposalId()).status());
+        }
+    }
+
+    @Test
     void staleVersionDoesNotAllowClaimOrAlterExistingReview() {
         Scope owner = scope(MerchantRole.OWNER);
         var rev = review(owner);

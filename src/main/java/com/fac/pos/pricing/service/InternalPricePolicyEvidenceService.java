@@ -3,6 +3,7 @@ package com.fac.pos.pricing.service;
 import com.fac.pos.audit.service.PosAuditService;
 import com.fac.pos.authorization.service.PosAuthorizationService;
 import com.fac.pos.authorization.service.PosPermission;
+import com.fac.pos.authorization.service.RolePermissionPolicy;
 import com.fac.pos.catalog.repository.InternalCatalogProductRepository;
 import com.fac.pos.pricing.entity.InternalPriceDraft;
 import com.fac.pos.pricing.entity.InternalPricePolicyEvidenceSubmission;
@@ -20,6 +21,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.security.access.AccessDeniedException;
 
 /**
  * Internal, separately default-OFF evidence-fingerprint CLAIM ledger.
@@ -62,30 +65,39 @@ public class InternalPricePolicyEvidenceService {
     public EvidenceReceipt submitClaim(String trustedActor, UUID merchantId, UUID storeId,
             UUID proposalId, Category category, String fingerprint) {
         validateInput(proposalId, category, fingerprint);
-        var scope = authorization.requireStorePermission(
-            trustedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
+        var scope = requireScope(trustedActor, merchantId, storeId);
         var proposal = scopedProposal(merchantId, storeId, proposalId);
         requireActiveDraftAndProduct(merchantId, storeId, proposal, true);
         var entity = new InternalPricePolicyEvidenceSubmission(UUID.randomUUID(),
             merchantId, storeId, proposalId, proposal.getDraftVersion(), category,
             fingerprint, scope.userId(), clock.instant());
         var persisted = submissions.saveAndFlush(entity);
+        if (!exactClaim(persisted, entity.getId(), merchantId, storeId)
+                || !proposalId.equals(persisted.getProposalId())
+                || proposal.getDraftVersion() != persisted.getDraftVersion()
+                || category != persisted.getCategory() || !fingerprint.equals(persisted.getEvidenceFingerprint())
+                || !scope.userId().equals(persisted.getSubmittedBy())) {
+            throw new IllegalStateException("Inconsistent unverified evidence claim");
+        }
         audit.record(merchantId, storeId, null, scope.userId(),
             "INTERNAL_PRICE_EVIDENCE_SUBMITTED", persisted.getId(), null);
         return receipt(persisted);
     }
 
     /** Historical unverified claim, not current policy and not a legal decision. */
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public EvidenceReceipt readClaim(String trustedActor, UUID merchantId, UUID storeId,
             UUID claimId) {
         if (claimId == null) throw new IllegalArgumentException("Missing claim ID");
-        authorization.requireStorePermission(
-            trustedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
+        requireScope(trustedActor, merchantId, storeId);
         var claim = submissions.findByIdAndMerchantIdAndStoreIdAndStatus(
                 claimId, merchantId, storeId, Status.SUBMITTED_UNVERIFIED)
+            .filter(candidate -> exactClaim(candidate, claimId, merchantId, storeId))
             .orElseThrow(() -> new NoSuchElementException("Evidence claim unavailable"));
         var proposal = scopedProposal(merchantId, storeId, claim.getProposalId());
+        if (claim.getDraftVersion() != proposal.getDraftVersion()) {
+            throw new NoSuchElementException("Evidence claim unavailable");
+        }
         requireActiveDraftAndProduct(merchantId, storeId, proposal, false);
         return receipt(claim);
     }
@@ -101,6 +113,9 @@ public class InternalPricePolicyEvidenceService {
             UUID merchantId, UUID storeId, UUID proposalId) {
         return proposals.findByIdAndMerchantIdAndStoreIdAndState(
                 proposalId, merchantId, storeId, InternalPriceReviewProposal.State.PROPOSED)
+            .filter(candidate -> proposalId.equals(candidate.getId()) && merchantId.equals(candidate.getMerchantId())
+                && storeId.equals(candidate.getStoreId()) && candidate.getDraftId() != null
+                && candidate.getState() == InternalPriceReviewProposal.State.PROPOSED)
             .orElseThrow(() -> new NoSuchElementException("Review proposal unavailable"));
     }
 
@@ -108,8 +123,13 @@ public class InternalPricePolicyEvidenceService {
             InternalPriceReviewProposal proposal, boolean requireCurrent) {
         var draft = drafts.findByIdAndMerchantIdAndStoreIdAndState(
                 proposal.getDraftId(), merchantId, storeId, InternalPriceDraft.State.DRAFT)
+            .filter(candidate -> proposal.getDraftId().equals(candidate.getId()) && merchantId.equals(candidate.getMerchantId())
+                && storeId.equals(candidate.getStoreId()) && candidate.getProductId() != null
+                && candidate.getState() == InternalPriceDraft.State.DRAFT)
             .orElseThrow(() -> new NoSuchElementException("Active price draft unavailable"));
         products.findByIdAndMerchantIdAndActiveTrue(draft.getProductId(), merchantId)
+            .filter(product -> draft.getProductId().equals(product.getId())
+                && merchantId.equals(product.getMerchantId()) && product.isActive())
             .orElseThrow(() -> new NoSuchElementException("Active product unavailable"));
         if (requireCurrent && (draft.getRowVersion() == null
                 || draft.getRowVersion().longValue() != proposal.getDraftVersion()
@@ -118,6 +138,26 @@ public class InternalPricePolicyEvidenceService {
                 || !Objects.equals(draft.getCurrencyCode(), proposal.getCurrencyCode()))) {
             throw new OptimisticLockingFailureException("Stale price review snapshot");
         }
+    }
+
+    private PosAuthorizationService.AuthorizedStore requireScope(String actor, UUID merchantId, UUID storeId) {
+        var scope = authorization.requireStorePermission(actor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
+        if (scope == null || scope.userId() == null || merchantId == null || storeId == null
+                || !merchantId.equals(scope.merchantId()) || !storeId.equals(scope.storeId())
+                || !RolePermissionPolicy.allows(scope.role(), PosPermission.MANAGE_CATALOG)) {
+            throw new AccessDeniedException("POS access denied");
+        }
+        return scope;
+    }
+
+    private static boolean exactClaim(InternalPricePolicyEvidenceSubmission claim, UUID id,
+            UUID merchantId, UUID storeId) {
+        return claim != null && id.equals(claim.getId()) && merchantId.equals(claim.getMerchantId())
+            && storeId.equals(claim.getStoreId()) && claim.getProposalId() != null
+            && claim.getDraftVersion() >= 0 && claim.getCategory() != null
+            && claim.getEvidenceFingerprint() != null && claim.getEvidenceFingerprint().matches("[0-9a-f]{64}")
+            && claim.getSubmittedBy() != null && claim.getSubmittedAt() != null
+            && claim.getStatus() == Status.SUBMITTED_UNVERIFIED;
     }
 
     private static EvidenceReceipt receipt(InternalPricePolicyEvidenceSubmission submission) {
