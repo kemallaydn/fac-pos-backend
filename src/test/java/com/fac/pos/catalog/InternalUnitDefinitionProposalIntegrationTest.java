@@ -55,6 +55,7 @@ class InternalUnitDefinitionProposalIntegrationTest {
     @Autowired PosUserRepository users;
     @Autowired MerchantMembershipRepository memberships;
     @Autowired JdbcTemplate jdbc;
+    @Autowired javax.sql.DataSource dataSource;
 
     private record Actor(UUID userId, String verifiedIdentity) {}
     private record Scope(UUID merchant, UUID store, Actor actor) {}
@@ -479,6 +480,74 @@ class InternalUnitDefinitionProposalIntegrationTest {
         }
     }
 
+
+    @Test
+    void waitingConversionCannotUseManagerAuthorityAfterCommittedDemotion() throws Exception {
+        var s = scope(MerchantRole.OWNER);
+        var manager = actor(s.merchant(), MerchantRole.MANAGER);
+        var first = units.propose(s.actor().verifiedIdentity(), s.merchant(), s.store(),
+            "ROLE_A", Dimension.COUNT, 0);
+        var second = units.propose(s.actor().verifiedIdentity(), s.merchant(), s.store(),
+            "ROLE_B", Dimension.COUNT, 0);
+        var executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try (var writer = dataSource.getConnection()) {
+            writer.setAutoCommit(false);
+            try {
+                // Same merchant lock as authorized OwnerMembershipService.
+                // Synthetic fixture only; no real user permissions are changed.
+                try (var lock = writer.prepareStatement("SELECT id FROM pos_merchants WHERE id=? FOR UPDATE")) {
+                    lock.setObject(1, s.merchant());
+                    try (var rows = lock.executeQuery()) { assertTrue(rows.next()); }
+                }
+                var writing = executor.submit(() -> {
+                    try {
+                        conversions.propose(manager.verifiedIdentity(), s.merchant(), s.store(),
+                            first.id(), second.id(), 2, 1);
+                        return true;
+                    } catch (org.springframework.security.access.AccessDeniedException denied) {
+                        return false;
+                    }
+                });
+                boolean blocked = false;
+                long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+                try (var waiting = writer.prepareStatement("""
+                    SELECT EXISTS (SELECT 1 FROM pg_stat_activity a
+                        WHERE pg_backend_pid()=ANY(pg_blocking_pids(a.pid)))
+                    """)) {
+                    do {
+                        try (var rows = waiting.executeQuery()) {
+                            assertTrue(rows.next());
+                            blocked = rows.getBoolean(1);
+                        }
+                        if (!blocked) Thread.sleep(25);
+                    } while (!blocked && !writing.isDone() && System.nanoTime() < deadline);
+                }
+                assertTrue(blocked, "Conversion writer reached merchant row lock after initial admission");
+                try (var demotion = writer.prepareStatement("""
+                    UPDATE pos_merchant_memberships SET role='AUDITOR',
+                        updated_at=clock_timestamp() WHERE merchant_id=? AND user_id=?
+                    """)) {
+                    demotion.setObject(1, s.merchant());
+                    demotion.setObject(2, manager.userId());
+                    assertEquals(1, demotion.executeUpdate());
+                }
+                writer.commit();
+                assertFalse(writing.get(20, java.util.concurrent.TimeUnit.SECONDS),
+                    "Stale manager must not create a conversion candidate");
+            } finally {
+                writer.rollback();
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+        assertEquals(0, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_unit_conversion_candidates WHERE merchant_id=?
+            """, Integer.class, s.merchant()));
+        assertEquals(0, jdbc.queryForObject("""
+            SELECT count(*) FROM pos_audit_events
+            WHERE merchant_id=? AND action='INTERNAL_UNIT_CONVERSION_PROPOSED'
+            """, Integer.class, s.merchant()));
+    }
 
     @Test
     void v46DatabaseRejectsNonReducedRawSqlAndPreservesCanonicalRatio() {

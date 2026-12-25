@@ -73,4 +73,5 @@ public class InternalUnitConversionCandidate {
     public long getNumerator() { return numerator; }
     public long getDenominator() { return denominator; }
     public Status getStatus() { return status; }
+    public UUID getProposedBy() { return proposedBy; }
 }

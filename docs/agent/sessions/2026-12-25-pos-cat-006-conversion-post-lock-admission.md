@@ -1,0 +1,6 @@
+# 2026-12-25 | POS-CAT-006 #161 / LEG-003 #94 | Unit conversion after-lock authorization
+
+- Existing default-OFF unverified conversion graph synchronizes inserts through merchant row lock, but admission took place before potentially waiting for that lock. An OWNER role-management transaction can commit cashier/manager demotion while stale graph writer waits; must recheck fresh active user, merchant/store, exact membership role after lock before graph/write. Use scoped SQL scalar rather than cached JPA entity to avoid stale first-level role after update; existing RolePermissionPolicy controls permission.
+- Exact saved ratio/origin/actor receipt checked. No unit certification or financial authority. Real disposable PG deterministic merchant-lock + role-demotion race; old code accepts stale manager, fixed denies and creates no candidate/audit. Existing graph concurrent cycle rules retained.
+- No new endpoint, schema, role, provider, pricing or production activation. #161/#94 external evidence OPEN.
+- Baseline exact deterministic PostgreSQL race expected red: old source commits conversion for manager after committed AUDITOR demotion (expected false, actual true). Fixed same actual test plus all 14/14 unit-definition/graph PG integration and11/11 source tests PASS. Existing competing triangle constraint remains. No real issuance or user change.

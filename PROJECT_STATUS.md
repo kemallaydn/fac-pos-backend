@@ -1358,3 +1358,8 @@ merge checkpoint.
 
 - Reproduced deterministic caller array mutation between digest and encryption, resulting decrypted bytes did not match claimed fingerprint. Fix private bounded snapshot used for both hashes and AES-GCM, wipe in finally; exact scoped actor/claim/review/draft/product and integrity-only receipt checks. No cipher/key/envelope format or external authority change.
 - 11/11 targeted unit +7/7 actual PostgreSQL vault tests PASS, exact baseline expected red. Prior unverified claim candidate 1108/1108 and package SUCCESS. No real evidence/provider/CI/main/live. [Session](docs/agent/sessions/2026-12-25-leg-033-vault-snapshot-integrity.md).
+
+## 2026-12-25 | POS-CAT-006 #161 / LEG-003 #94 | Conversion lock authority
+
+- Reproduced prior stale manager authorization after merchant row lock wait/demotion. Fresh scoped current membership role scalar check after the same lock; validates exact active actor/store/merchant and existing MANAGE_CATALOG policy independent of cached JPA entity. Exact saved origin/ratio/actor witness, no conversion certification.
+- 11/11 source +14/14 actual PostgreSQL graph tests pass after baseline expected failure; existing concurrent cycle guard maintained, denied stale writer leaves no candidate/audit. Prior exact vault candidate 1110/1110 and package SUCCESS. No flags/schema/CI/main/provider/live. [Session](docs/agent/sessions/2026-12-25-pos-cat-006-conversion-post-lock-admission.md).

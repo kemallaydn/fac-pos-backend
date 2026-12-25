@@ -37,6 +37,8 @@ class InternalUnitConversionCandidateServiceTest {
         when(jdbc.queryForList(anyString(), eq(UUID.class), eq(merchant)))
             .thenReturn(List.of(merchant));
         UUID actor = UUID.randomUUID();
+        when(jdbc.queryForList(anyString(), eq(String.class), eq(merchant), eq(actor), eq(store), eq("owner")))
+            .thenReturn(List.of("OWNER"));
         when(auth.requireStorePermission("owner", merchant, store, PosPermission.MANAGE_CATALOG))
             .thenReturn(new PosAuthorizationService.AuthorizedStore(actor, merchant, store, MerchantRole.OWNER));
         when(units.findByIdAndMerchantIdAndStatus(eq(a), eq(merchant), any()))
@@ -110,6 +112,7 @@ class InternalUnitConversionCandidateServiceTest {
 
     @Test
     void boundedContinuationPreservesExactCandidateAtFinalPermittedPage() {
+        authorized();
         UUID id = UUID.randomUUID();
         UUID originStore = UUID.randomUUID();
         UUID lower = UUID.fromString("00000000-0000-4000-8000-000000000001");
@@ -214,4 +217,28 @@ class InternalUnitConversionCandidateServiceTest {
         verifyNoInteractions(audit);
     }
 
+
+    @Test
+    void afterLockDemotedActorCannotReadGraphOrWriteCandidate() {
+        authorized();
+        when(jdbc.queryForList(anyString(), eq(String.class), eq(merchant), any(UUID.class), eq(store), eq("owner")))
+            .thenReturn(List.of("AUDITOR"));
+        assertThrows(AccessDeniedException.class, () ->
+            service.propose("owner", merchant, store, a, b, 2, 1));
+        verifyNoInteractions(repo, audit);
+    }
+
+    @Test
+    void savedCandidateMustRetainExactProposedRatioAndActor() {
+        authorized();
+        when(repo.saveAndFlush(any(InternalUnitConversionCandidate.class))).thenAnswer(call -> {
+            InternalUnitConversionCandidate candidate = call.getArgument(0);
+            return new InternalUnitConversionCandidate(candidate.getId(), merchant, store,
+                candidate.getLowerUnitId(), candidate.getUpperUnitId(),
+                new UnverifiedUnitRatio(13, 1), candidate.getProposedBy(), Instant.now());
+        });
+        assertThrows(IllegalStateException.class, () ->
+            service.propose("owner", merchant, store, a, b, 2, 1));
+        verifyNoInteractions(audit);
+    }
 }

@@ -3,6 +3,8 @@ package com.fac.pos.catalog.service;
 import com.fac.pos.audit.service.PosAuditService;
 import com.fac.pos.authorization.service.PosAuthorizationService;
 import com.fac.pos.authorization.service.PosPermission;
+import com.fac.pos.authorization.service.RolePermissionPolicy;
+import com.fac.pos.authorization.entity.MerchantRole;
 import com.fac.pos.catalog.entity.InternalUnitConversionCandidate;
 import com.fac.pos.catalog.entity.InternalUnitConversionCandidate.Status;
 import com.fac.pos.catalog.entity.InternalUnitDefinitionProposal;
@@ -18,6 +20,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Default OFF, no HTTP or checkout binding, proposals only. */
@@ -51,8 +54,7 @@ public class InternalUnitConversionCandidateService {
         if (fromId == null || toId == null || fromId.equals(toId)) {
             throw new IllegalArgumentException("Distinct proposed unit identities required");
         }
-        var scope = authorization.requireStorePermission(
-            identity, merchantId, storeId, PosPermission.MANAGE_CATALOG);
+        var scope = requireScope(identity, merchantId, storeId);
         InternalUnitDefinitionProposal from = units.findByIdAndMerchantIdAndStatus(
             fromId, merchantId, InternalUnitDefinitionProposal.Status.PROPOSED_UNVERIFIED)
             .orElseThrow(() -> new NoSuchElementException("Unit proposal unavailable"));
@@ -71,8 +73,23 @@ public class InternalUnitConversionCandidateService {
         // One merchant-wide PostgreSQL row lock serializes competing graph inserts.
         // The lock is held through the entity and audit transaction commit.
         java.util.List<UUID> locked = jdbc.queryForList(
-            "SELECT id FROM pos_merchants WHERE id = ? FOR UPDATE", UUID.class, merchantId);
+            "SELECT id FROM pos_merchants WHERE id = ? AND status = 'ACTIVE' FOR UPDATE", UUID.class, merchantId);
         if (!List.of(merchantId).equals(locked)) throw new NoSuchElementException("Merchant unavailable");
+        // Owner membership changes serialize on the same merchant row. An
+        // already admitted request may have waited while the actor was demoted
+        // or removed. Read fresh scalar authority, NOT a managed JPA entity
+        // cached by the preflight authorization in this transaction.
+        var roles = jdbc.queryForList("""
+            SELECT mm.role FROM pos_merchant_memberships mm
+            JOIN pos_users u ON u.id=mm.user_id
+            JOIN pos_merchants m ON m.id=mm.merchant_id
+            JOIN pos_stores s ON s.merchant_id=mm.merchant_id
+            WHERE mm.merchant_id=? AND mm.user_id=? AND s.id=? AND u.identity_id=?
+                AND mm.active=true AND u.active=true AND m.status='ACTIVE' AND s.status='ACTIVE'
+            """, String.class, merchantId, scope.userId(), storeId, identity);
+        if (roles.size() != 1 || !permitsCatalog(roles.getFirst())) {
+            throw new AccessDeniedException("POS access denied");
+        }
         var edges = candidates.findTop2001ByMerchantIdAndStatusOrderByIdAsc(
             merchantId, Status.PROPOSED_UNVERIFIED);
         // Validate bounded graph snapshot before evaluating topology or writing.
@@ -95,6 +112,12 @@ public class InternalUnitConversionCandidateService {
             merchantId, storeId, lower, upper, canonical, scope.userId(), clock.instant());
         var saved = candidates.saveAndFlush(candidate);
         var savedReceipt = receipt(saved, merchantId, candidate.getId());
+        if (!storeId.equals(savedReceipt.originStoreId()) || !lower.equals(savedReceipt.lowerUnitId())
+                || !upper.equals(savedReceipt.upperUnitId()) || canonical.numerator() != savedReceipt.numerator()
+                || canonical.denominator() != savedReceipt.denominator()
+                || !scope.userId().equals(saved.getProposedBy())) {
+            throw new IllegalStateException("Inconsistent saved conversion candidate");
+        }
         audit.record(merchantId, storeId, null, scope.userId(),
             "INTERNAL_UNIT_CONVERSION_PROPOSED", saved.getId(), null);
         return savedReceipt;
@@ -103,8 +126,7 @@ public class InternalUnitConversionCandidateService {
     @Transactional(readOnly = true)
     public Receipt read(String identity, UUID merchantId, UUID storeId, UUID id) {
         if (id == null) throw new IllegalArgumentException("Missing conversion candidate");
-        authorization.requireStorePermission(
-            identity, merchantId, storeId, PosPermission.MANAGE_CATALOG);
+        requireScope(identity, merchantId, storeId);
         return receipt(candidates.findByIdAndMerchantIdAndStatus(id, merchantId,
             Status.PROPOSED_UNVERIFIED)
             .orElseThrow(() -> new NoSuchElementException("Conversion unavailable")),
@@ -116,8 +138,7 @@ public class InternalUnitConversionCandidateService {
         if (page < 0 || page > 1000 || limit < 1 || limit > 50) {
             throw new IllegalArgumentException("Invalid page");
         }
-        authorization.requireStorePermission(
-            identity, merchantId, storeId, PosPermission.MANAGE_CATALOG);
+        requireScope(identity, merchantId, storeId);
         var slice = candidates.findByMerchantIdAndStatus(
             merchantId, Status.PROPOSED_UNVERIFIED,
             PageRequest.of(page, limit, Sort.by(Sort.Direction.DESC, "createdAt", "id")));
@@ -136,6 +157,25 @@ public class InternalUnitConversionCandidateService {
         }).toList();
         return new Page(merchantId, storeId, page, limit, page < 1000 && slice.hasNext(),
             List.copyOf(receipts));
+    }
+
+    private PosAuthorizationService.AuthorizedStore requireScope(String identity, UUID merchantId, UUID storeId) {
+        var scope = authorization.requireStorePermission(identity, merchantId, storeId, PosPermission.MANAGE_CATALOG);
+        if (scope == null || scope.userId() == null || merchantId == null || storeId == null
+                || !merchantId.equals(scope.merchantId()) || !storeId.equals(scope.storeId())
+                || !RolePermissionPolicy.allows(scope.role(), PosPermission.MANAGE_CATALOG)) {
+            throw new AccessDeniedException("POS access denied");
+        }
+        return scope;
+    }
+
+    private static boolean permitsCatalog(String role) {
+        if (role == null) return false;
+        try {
+            return RolePermissionPolicy.allows(MerchantRole.valueOf(role), PosPermission.MANAGE_CATALOG);
+        } catch (IllegalArgumentException invalid) {
+            return false;
+        }
     }
 
     /**
