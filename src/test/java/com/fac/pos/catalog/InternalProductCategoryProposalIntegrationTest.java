@@ -561,6 +561,17 @@ class InternalProductCategoryProposalIntegrationTest {
             .andExpect(jsonPath("$.reviews.length()").value(1))
             .andExpect(jsonPath("$.reviews[0].version").value("2"))
             .andExpect(jsonPath("$.reviews[0].status").value("REVIEW_ONLY_UNVERIFIED"));
+        mvc.perform(get(url, category.id())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerBearer)
+                .param("merchantId", maker.merchant().toString())
+                .param("storeId", maker.store().toString())
+                .param("page", "1").param("limit", "1"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.hasNext").value(false))
+            .andExpect(jsonPath("$.reviews.length()").value(1))
+            .andExpect(jsonPath("$.reviews[0].version").value("1"))
+            .andExpect(jsonPath("$.reviews[0].requestId").value(requestId.toString()))
+            .andExpect(jsonPath("$.reviews[0].status").value("REVIEW_ONLY_UNVERIFIED"));
         assertEquals(2, jdbc.queryForObject("""
             SELECT count(*) FROM pos_audit_events
             WHERE merchant_id=? AND action='INTERNAL_CATEGORY_REVIEW_RECORDED'

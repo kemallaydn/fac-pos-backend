@@ -1363,3 +1363,8 @@ merge checkpoint.
 
 - Reproduced prior stale manager authorization after merchant row lock wait/demotion. Fresh scoped current membership role scalar check after the same lock; validates exact active actor/store/merchant and existing MANAGE_CATALOG policy independent of cached JPA entity. Exact saved origin/ratio/actor witness, no conversion certification.
 - 11/11 source +14/14 actual PostgreSQL graph tests pass after baseline expected failure; existing concurrent cycle guard maintained, denied stale writer leaves no candidate/audit. Prior exact vault candidate 1110/1110 and package SUCCESS. No flags/schema/CI/main/provider/live. [Session](docs/agent/sessions/2026-12-25-pos-cat-006-conversion-post-lock-admission.md).
+
+## 2026-12-25 | LEG-003 #94 / LEG-016 #100 | Maker-checker review witness
+
+- Exact authorized OWNER/category maker, saved immutable request/store/reviewer/version/decision before audit; original identity verified on replay. Review history rejects impossible bounds, repeated request or non-descending version; actual JWT second page returns original event without duplicate audit. REVIEW_ONLY_UNVERIFIED remains, no approval authority or DTO change.
+- 17/17 source +16/16 actual PostgreSQL category/JWT tests PASS. Prior exact conversion candidate 1113/1113 and package SUCCESS. No schema/flags/CI/main/provider/live. [Session](docs/agent/sessions/2026-12-25-leg-003-category-review-witness.md).

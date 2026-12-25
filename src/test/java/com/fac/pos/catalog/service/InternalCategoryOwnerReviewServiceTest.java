@@ -345,4 +345,45 @@ class InternalCategoryOwnerReviewServiceTest {
         verifyNoInteractions(audit);
     }
 
+
+    @Test
+    void wrongStoredReviewRequestNeverAuditedOrReturned() {
+        ready(MerchantRole.OWNER, reviewer);
+        when(events.saveAndFlush(any(InternalCategoryReviewEvent.class))).thenReturn(
+            event(UUID.randomUUID(), merchant, reviewer, 1L, Decision.NEEDS_REVISION));
+        assertThrows(IllegalStateException.class, () -> service.submit("signed-owner", merchant, store,
+            categoryId, request, 0L, Decision.NEEDS_REVISION));
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void wrongReplayRequestIdentityIsAConflictWithoutAudit() {
+        ready(MerchantRole.OWNER, reviewer);
+        when(events.findByRequestIdAndMerchantId(request, merchant)).thenReturn(
+            Optional.of(event(UUID.randomUUID(), merchant, reviewer, 1L, Decision.NEEDS_REVISION)));
+        assertThrows(InternalCategoryOwnerReviewService.ReviewConflictException.class, () ->
+            service.submit("signed-owner", merchant, store, categoryId, request, 0L, Decision.NEEDS_REVISION));
+        verify(events, never()).saveAndFlush(any());
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void malformedReviewPageBoundsOrderAndDuplicateRequestNeverPublish() {
+        ready(MerchantRole.MANAGER, reviewer);
+        var older = event(request, merchant, reviewer, 1L, Decision.NEEDS_REVISION);
+        var newer = event(UUID.randomUUID(), merchant, reviewer, 2L, Decision.NEEDS_REVISION);
+        var duplicate = event(request, merchant, reviewer, 2L, Decision.NEEDS_REVISION);
+        for (var malformed : List.of(
+                new SliceImpl<InternalCategoryReviewEvent>(List.of(), PageRequest.of(0, 2), true),
+                new SliceImpl<>(List.of(newer), PageRequest.of(0, 2), true),
+                new SliceImpl<>(List.of(older, newer), PageRequest.of(0, 2), false),
+                new SliceImpl<>(List.of(duplicate, older), PageRequest.of(0, 2), false),
+                new SliceImpl<>(List.of(newer, older, duplicate), PageRequest.of(0, 2), false))) {
+            when(events.findByMerchantIdAndCategoryId(eq(merchant), eq(categoryId), any()))
+                .thenReturn(malformed);
+            assertThrows(IllegalStateException.class, () ->
+                service.list("signed-owner", merchant, store, categoryId, 0, 2));
+        }
+        verifyNoInteractions(audit);
+    }
 }
