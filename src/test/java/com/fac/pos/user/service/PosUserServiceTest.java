@@ -54,4 +54,19 @@ class PosUserServiceTest {
         assertThrows(AccessDeniedException.class,
             () -> service.requireActiveUser(""));
     }
+
+    @Test
+    void malformedHistoricalDisplayNameDeniedAndValidUnicodeNamePreserved() {
+        var user = mock(PosUser.class);
+        when(user.getId()).thenReturn(UUID.randomUUID());
+        when(user.isActive()).thenReturn(true);
+        when(user.getIdentityId()).thenReturn("identity-1");
+        when(users.findByIdentityIdAndActiveTrue("identity-1")).thenReturn(Optional.of(user));
+        for (String name : java.util.Arrays.asList(null, "", " ", "\u00a0\ufeff", "x".repeat(161))) {
+            when(user.getDisplayName()).thenReturn(name);
+            assertThrows(AccessDeniedException.class, () -> service.requireActiveUser("identity-1"));
+        }
+        when(user.getDisplayName()).thenReturn("  Çağrı Öztürk 👋  ");
+        assertEquals("  Çağrı Öztürk 👋  ", service.requireActiveUser("identity-1").displayName());
+    }
 }

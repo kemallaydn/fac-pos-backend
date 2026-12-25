@@ -291,6 +291,24 @@ class IdentityLoginStarterContextTest {
     }
 
     @Test
+    void currentUserEndpointRejectsMalformedHistoricalNameAndPreservesValidUnicode() throws Exception {
+        String badIdentity = "bad-name-" + UUID.randomUUID();
+        users.saveAndFlush(new PosUser(UUID.randomUUID(), badIdentity, "\u00a0\ufeff", Instant.now()));
+        mvc.perform(get("/api/v1/auth/me")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + activeToken(badIdentity)))
+            .andExpect(status().isForbidden());
+
+        String goodIdentity = "good-name-" + UUID.randomUUID();
+        PosUser valid = users.saveAndFlush(new PosUser(UUID.randomUUID(), goodIdentity,
+            "  Çağrı Öztürk 👋  ", Instant.now()));
+        mvc.perform(get("/api/v1/auth/me")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + activeToken(goodIdentity)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(valid.getId().toString()))
+            .andExpect(jsonPath("$.displayName").value("  Çağrı Öztürk 👋  "));
+    }
+
+    @Test
     void authorizedOwnerCanReadScopedActiveMerchantStoreContext() throws Exception {
         Instant now = Instant.now();
         String external = "context-owner-" + UUID.randomUUID();

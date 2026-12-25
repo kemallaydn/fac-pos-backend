@@ -1333,3 +1333,8 @@ merge checkpoint.
 
 - Existing SQL createdAt DESC + PostgreSQL UUID unsigned DESC verified for each returned page; wrong order fails before alias read. Unchanged page-number contract, exact SKU/alias case and leading zeros, no cross-request snapshot claim. Actual HTTP owner/attested synthetic fixed UUID tie crossing sign boundary on two pages.
 - 30/30 focused source +26/26 actual PostgreSQL HTTP tests PASS. Prior exact local terminal candidate 1093/1093 and package SUCCESS. No wire/schema/CI/main/live/provider change, #98/#101 OPEN. [Session](docs/agent/sessions/2026-12-25-leg-012-catalog-order-integrity.md).
+
+## 2026-12-25 | LEG-002 #93 | Current-user response integrity
+
+- Current POS user response and password adapter share nonblank <=160 display-name contract, rejects non-visible whitespace-only historical names before token/DTO return, preserves valid raw Turkish and Unicode names. Actual JWT /me denies malformed historical row and preserves valid display name. No edit or identity/provider/role/schema change.
+- 16/16 targeted unit +32/32 actual PostgreSQL JWT/context tests PASS. Prior exact catalog order candidate 1095/1095 and package SUCCESS. #93 release gates OPEN. [Session](docs/agent/sessions/2026-12-25-leg-002-current-user-response-integrity.md).

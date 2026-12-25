@@ -84,7 +84,7 @@ public class PosPasswordSessionService {
             revokeIssuedSession(result.sessionId());
             throw unavailable();
         }
-        if (user == null || user.id() == null || !validDisplayName(user.displayName())) {
+        if (user == null || user.id() == null || !CurrentUserResponse.validDisplayName(user.displayName())) {
             revokeIssuedSession(result.sessionId());
             throw unavailable();
         }
@@ -112,10 +112,6 @@ public class PosPasswordSessionService {
         return !blank(token) && token.length() <= 8192
             && token.chars().noneMatch(c -> Character.isWhitespace(c)
                 || Character.isSpaceChar(c) || c == 0xfeff || Character.isISOControl(c));
-    }
-
-    private static boolean validDisplayName(String name) {
-        return !blank(name) && name.length() <= 160;
     }
 
     private static ResponseStatusException unavailable() {
