@@ -154,7 +154,8 @@ class InternalCatalogMasterListTest {
 
     @Test
     void aliasBoundUsesActualProductCountAndRejectsPerProductOverflowBelowPageCap() {
-        UUID first = UUID.randomUUID(), second = UUID.randomUUID();
+        UUID first = UUID.fromString("f0000000-0000-0000-0000-000000000001"),
+            second = UUID.fromString("70000000-0000-0000-0000-000000000001");
         var stamp = Instant.parse("2026-12-01T10:00:00Z");
         var rows = List.of(
             new InternalCatalogProduct(first, merchantId, "SKU-A", "Elma", stamp),
@@ -234,9 +235,9 @@ class InternalCatalogMasterListTest {
     void caseAndLeadingZeroSkuVariantsRemainDistinctExactIdentities() {
         var stamp = Instant.parse("2026-12-01T10:00:00Z");
         var rows = List.of(
-            new InternalCatalogProduct(UUID.randomUUID(), merchantId, "SKU-01", "Elma", stamp),
-            new InternalCatalogProduct(UUID.randomUUID(), merchantId, "sku-01", "Elma", stamp),
-            new InternalCatalogProduct(UUID.randomUUID(), merchantId, "SKU-1", "Elma", stamp));
+            new InternalCatalogProduct(UUID.fromString("f0000000-0000-0000-0000-000000000001"), merchantId, "SKU-01", "Elma", stamp),
+            new InternalCatalogProduct(UUID.fromString("80000000-0000-0000-0000-000000000001"), merchantId, "sku-01", "Elma", stamp),
+            new InternalCatalogProduct(UUID.fromString("70000000-0000-0000-0000-000000000001"), merchantId, "SKU-1", "Elma", stamp));
         var slice = new SliceImpl<>(rows, PageRequest.of(0, 20), false);
         when(products.findByMerchantIdAndActiveTrue(eq(merchantId), any(Pageable.class))).thenReturn(slice);
         when(products.searchActiveMerchantIdentity(eq(merchantId), eq("Elma"), any(Pageable.class))).thenReturn(slice);
@@ -255,8 +256,8 @@ class InternalCatalogMasterListTest {
     @Test
     void duplicateExactAliasesWithinOrAcrossProductsNeverPublishList() {
         var stamp = Instant.parse("2026-12-01T10:00:00Z");
-        var first = new InternalCatalogProduct(UUID.randomUUID(), merchantId, "SKU-A", "Elma", stamp);
-        var second = new InternalCatalogProduct(UUID.randomUUID(), merchantId, "SKU-B", "Elma", stamp);
+        var first = new InternalCatalogProduct(UUID.fromString("f0000000-0000-0000-0000-000000000001"), merchantId, "SKU-A", "Elma", stamp);
+        var second = new InternalCatalogProduct(UUID.fromString("70000000-0000-0000-0000-000000000001"), merchantId, "SKU-B", "Elma", stamp);
         when(products.findByMerchantIdAndActiveTrue(eq(merchantId), any(Pageable.class)))
             .thenReturn(new SliceImpl<>(List.of(first, second), PageRequest.of(0, 20), false));
         var exact = new InternalCatalogBarcode(UUID.randomUUID(), merchantId, first.getId(), "000123", stamp);
@@ -277,4 +278,21 @@ class InternalCatalogMasterListTest {
         verifyNoInteractions(audit);
     }
 
+
+    @Test
+    void reversedTimestampOrUnsignedUuidOrderFailsBeforeAliasLookup() {
+        var stamp = Instant.parse("2026-12-01T10:00:00Z");
+        var high = new InternalCatalogProduct(UUID.fromString("f0000000-0000-0000-0000-000000000001"), merchantId, "SKU-H", "Elma", stamp);
+        var low = new InternalCatalogProduct(UUID.fromString("70000000-0000-0000-0000-000000000001"), merchantId, "SKU-L", "Elma", stamp);
+        var newer = new InternalCatalogProduct(UUID.randomUUID(), merchantId, "SKU-N", "Elma", stamp.plusSeconds(1));
+        for (var invalid : List.of(List.of(low, high), List.of(high, newer))) {
+            var slice = new SliceImpl<>(invalid, PageRequest.of(0, 20), false);
+            when(products.findByMerchantIdAndActiveTrue(eq(merchantId), any(Pageable.class))).thenReturn(slice);
+            when(products.searchActiveMerchantIdentity(eq(merchantId), eq("Elma"), any(Pageable.class))).thenReturn(slice);
+            assertThrows(IllegalStateException.class, () -> service.listProducts("owner", merchantId, storeId, 0, 20));
+            assertThrows(IllegalStateException.class, () -> service.searchForAttestedTerminal("reader", merchantId, storeId,
+                UUID.randomUUID(), "Elma", 0, 20));
+        }
+        verifyNoInteractions(barcodes, audit);
+    }
 }

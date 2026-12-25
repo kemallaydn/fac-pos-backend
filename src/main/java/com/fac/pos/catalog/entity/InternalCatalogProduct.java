@@ -64,6 +64,7 @@ public class InternalCatalogProduct {
     public String getDescription() { return description; }
     public boolean isActive() { return active; }
     public Long getRowVersion() { return rowVersion; }
+    public Instant getCreatedAt() { return createdAt; }
 
     /** Keep SKU, merchant, product UUID and all exact barcode aliases immutable. */
     public void renameDescription(String nextDescription, Instant now) {

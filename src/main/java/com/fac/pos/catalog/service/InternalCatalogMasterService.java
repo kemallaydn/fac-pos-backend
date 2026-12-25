@@ -194,11 +194,17 @@ public class InternalCatalogMasterService {
         }
         var seenProductIds = new HashSet<UUID>();
         var seenSkus = new HashSet<String>();
+        InternalCatalogProduct previous = null;
         for (var product : rows) {
             if (product == null || product.getId() == null || !merchantId.equals(product.getMerchantId())
-                    || !product.isActive() || !seenProductIds.add(product.getId())) {
+                    || !product.isActive() || product.getCreatedAt() == null
+                    || !seenProductIds.add(product.getId())) {
                 throw new IllegalStateException("Inconsistent catalog product identity");
             }
+            if (previous != null && !strictlyOlderProduct(product, previous)) {
+                throw new IllegalStateException("Inconsistent catalog product order");
+            }
+            previous = product;
             requireValidStoredCode(product.getSku());
             if (!seenSkus.add(product.getSku())) {
                 throw new IllegalStateException("Inconsistent catalog SKU identity");
@@ -246,6 +252,17 @@ public class InternalCatalogMasterService {
         // hasNext describes an admissible next request, not total catalog completeness.
         return new ListedProducts(merchantId, storeId, page, limit,
             page < 1000 && next, List.copyOf(items));
+    }
+
+    private static boolean strictlyOlderProduct(InternalCatalogProduct row, InternalCatalogProduct previous) {
+        int time = row.getCreatedAt().compareTo(previous.getCreatedAt());
+        if (time != 0) return time < 0;
+        // PostgreSQL compares UUID bytes unsigned; java.util.UUID.compareTo
+        // uses signed longs and disagrees at the high-bit boundary.
+        int high = Long.compareUnsigned(row.getId().getMostSignificantBits(),
+            previous.getId().getMostSignificantBits());
+        return high < 0 || (high == 0 && Long.compareUnsigned(row.getId().getLeastSignificantBits(),
+            previous.getId().getLeastSignificantBits()) < 0);
     }
 
     /** An INTERNAL identity is NOT a priced/stocked product or sellable quote. */

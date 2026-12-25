@@ -19,6 +19,7 @@ import com.fac.pos.authorization.entity.MerchantRole;
 import com.fac.pos.authorization.repository.MerchantMembershipRepository;
 import com.fac.pos.catalog.repository.InternalCatalogBarcodeRepository;
 import com.fac.pos.catalog.entity.InternalCatalogBarcode;
+import com.fac.pos.catalog.entity.InternalCatalogProduct;
 import com.fac.pos.catalog.repository.InternalCatalogProductRepository;
 import com.fac.pos.catalog.service.InternalCatalogMasterService;
 import com.fac.pos.terminal.entity.Terminal;
@@ -86,6 +87,7 @@ class InternalCatalogAdminControllerIntegrationTest {
     @Autowired StoreRepository stores;
     @Autowired MerchantMembershipRepository memberships;
     @Autowired InternalCatalogBarcodeRepository barcodes;
+    @Autowired InternalCatalogProductRepository productRows;
     @Autowired TerminalRepository terminalRepository;
     @Autowired TerminalActivationRepository activationRepository;
     @Autowired TerminalEnrollmentChallengeRepository challengeRepository;
@@ -761,6 +763,39 @@ class InternalCatalogAdminControllerIntegrationTest {
             .param("query", query)
             .param("page", String.valueOf(page))
             .param("limit", String.valueOf(limit));
+    }
+
+    @Test
+    void catalogPagesPreservePostgresqlUnsignedUuidTiesForOwnerAndAttestedSearch() throws Exception {
+        Scope owner = scope(MerchantRole.OWNER);
+        Instant time = Instant.parse("2026-12-01T00:00:00Z");
+        UUID high = UUID.fromString("f0000000-0000-0000-0000-00000000c001");
+        UUID low = UUID.fromString("70000000-0000-0000-0000-00000000c001");
+        UUID newest = UUID.fromString("00000000-0000-0000-0000-00000000c001");
+        for (var id : List.of(low, newest, high)) {
+            String sku = id.equals(high) ? "SKU-01" : id.equals(low) ? "sku-01" : "SKU-1";
+            String alias = id.equals(high) ? "000123" : id.equals(low) ? "00123" : "123";
+            Instant created = id.equals(newest) ? time.plusSeconds(1) : time;
+            productRows.saveAndFlush(new InternalCatalogProduct(id, owner.merchantId(), sku, "Elma", created));
+            barcodes.saveAndFlush(new InternalCatalogBarcode(UUID.randomUUID(), owner.merchantId(), id, alias, created));
+        }
+        var key = syntheticTrustedTerminal(owner);
+        for (boolean attested : List.of(false, true)) {
+            var first = attested ? internalSearch(owner, key.getTerminalId(), "Elma", 0, 2)
+                : list(owner, 0, 2);
+            var second = attested ? internalSearch(owner, key.getTerminalId(), "Elma", 1, 2)
+                : list(owner, 1, 2);
+            mvc.perform(first).andExpect(status().isOk()).andExpect(jsonPath("$.hasNext").value(true))
+                .andExpect(jsonPath("$.products.length()").value(2))
+                .andExpect(jsonPath("$.products[0].id").value(newest.toString()))
+                .andExpect(jsonPath("$.products[1].id").value(high.toString()))
+                .andExpect(jsonPath("$.products[1].barcodes[0]").value("000123"));
+            mvc.perform(second).andExpect(status().isOk()).andExpect(jsonPath("$.hasNext").value(false))
+                .andExpect(jsonPath("$.products.length()").value(1))
+                .andExpect(jsonPath("$.products[0].id").value(low.toString()))
+                .andExpect(jsonPath("$.products[0].sku").value("sku-01"))
+                .andExpect(jsonPath("$.products[0].barcodes[0]").value("00123"));
+        }
     }
 
     @Test

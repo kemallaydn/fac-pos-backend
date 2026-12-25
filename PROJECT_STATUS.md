@@ -1328,3 +1328,8 @@ merge checkpoint.
 
 - Exact authorized MANAGE_TERMINALS scope, locked terminal identity and PENDING register receipt; exact scoped active trust key and PENDING remote-cleanup receipt before success. Real concurrent local revoke produces one winner, one already-revoked denial, one pending obligation and audit. No actual provider revocation ACK, device activation, endpoint/schema/permission change.
 - 9/9 targeted service and10/10 actual PostgreSQL owner/terminal tests PASS. Prior exact offline bootstrap candidate 1088/1088 and package SUCCESS. #95 OPEN. [Session](docs/agent/sessions/2026-12-25-leg-005-terminal-revocation-integrity.md).
+
+## 2026-12-25 | LEG-012 #98 / LEG-018 #101 | Deterministic product page order
+
+- Existing SQL createdAt DESC + PostgreSQL UUID unsigned DESC verified for each returned page; wrong order fails before alias read. Unchanged page-number contract, exact SKU/alias case and leading zeros, no cross-request snapshot claim. Actual HTTP owner/attested synthetic fixed UUID tie crossing sign boundary on two pages.
+- 30/30 focused source +26/26 actual PostgreSQL HTTP tests PASS. Prior exact local terminal candidate 1093/1093 and package SUCCESS. No wire/schema/CI/main/live/provider change, #98/#101 OPEN. [Session](docs/agent/sessions/2026-12-25-leg-012-catalog-order-integrity.md).
