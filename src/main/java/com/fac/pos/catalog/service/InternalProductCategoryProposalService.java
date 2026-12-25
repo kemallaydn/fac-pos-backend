@@ -12,6 +12,8 @@ import com.fac.pos.catalog.repository.InternalCategoryProposalRepository;
 import com.fac.pos.catalog.repository.InternalProductCategoryProposalRepository;
 import java.time.Clock;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -20,6 +22,7 @@ import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -88,13 +91,13 @@ public class InternalProductCategoryProposalService {
             verifiedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
         var product = products.findByIdAndMerchantIdAndActiveTrue(productId, merchantId)
             .orElseThrow(() -> new NoSuchElementException("Internal product unavailable"));
-        if (!merchantId.equals(product.getMerchantId()) || !product.isActive()) {
+        if (!productId.equals(product.getId()) || !merchantId.equals(product.getMerchantId()) || !product.isActive()) {
             throw new IllegalStateException("Inconsistent internal product scope");
         }
         var category = categories.findByIdAndMerchantIdAndStatus(categoryId, merchantId,
             InternalCategoryProposal.Status.PROPOSED_UNVERIFIED)
             .orElseThrow(() -> new NoSuchElementException("Category proposal unavailable"));
-        categoryReceipt(category, merchantId);
+        requireExactCategory(category, merchantId, categoryId);
         var candidate = new InternalProductCategoryProposal(UUID.randomUUID(),
             merchantId, storeId, productId, categoryId, scope.userId(), clock.instant());
         var saved = assignments.saveAndFlush(candidate);
@@ -113,7 +116,8 @@ public class InternalProductCategoryProposalService {
         var slice = categories.findByMerchantIdAndStatus(
             merchantId, InternalCategoryProposal.Status.PROPOSED_UNVERIFIED,
             PageRequest.of(page, limit, Sort.by(Sort.Direction.DESC, "createdAt", "id")));
-        var rows = slice.getContent().stream()
+        var rows = checkedPage(slice, limit, InternalCategoryProposal::getId,
+            InternalCategoryProposal::getCategoryCode).stream()
             .map(row -> categoryReceipt(row, merchantId)).toList();
         return new CategoryPage(merchantId, storeId, page, limit,
             page < 1000 && slice.hasNext(), List.copyOf(rows));
@@ -130,7 +134,8 @@ public class InternalProductCategoryProposalService {
         var slice = assignments.findByMerchantIdAndProductIdAndStatus(
             merchantId, productId, InternalProductCategoryProposal.Status.PROPOSED_UNVERIFIED,
             PageRequest.of(page, limit, Sort.by(Sort.Direction.DESC, "createdAt", "id")));
-        var rows = slice.getContent().stream()
+        var rows = checkedPage(slice, limit, InternalProductCategoryProposal::getId,
+            InternalProductCategoryProposal::getCategoryId).stream()
             .map(row -> assignmentReceipt(row, merchantId, productId)).toList();
         return new AssignmentPage(merchantId, storeId, productId, page, limit,
             page < 1000 && slice.hasNext(), List.copyOf(rows));
@@ -155,23 +160,37 @@ public class InternalProductCategoryProposalService {
         var category = categories.findByIdAndMerchantIdAndStatus(
             categoryId, merchantId, InternalCategoryProposal.Status.PROPOSED_UNVERIFIED)
             .orElseThrow(() -> new NoSuchElementException("Category proposal unavailable"));
-        categoryReceipt(category, merchantId);
+        requireExactCategory(category, merchantId, categoryId);
 
         var slice = assignments.findActiveProductHistoryForCategory(
             merchantId, categoryId, InternalProductCategoryProposal.Status.PROPOSED_UNVERIFIED,
             PageRequest.of(page, limit, Sort.by(Sort.Direction.DESC, "createdAt", "id")));
-        var links = slice.getContent();
-        var productIds = links.stream().map(InternalProductCategoryProposal::getProductId).toList();
-        Map<UUID, InternalCatalogProduct> found = productIds.isEmpty() ? Map.of() :
-            products.findByMerchantIdAndIdInAndActiveTrue(merchantId, productIds).stream()
-                .collect(Collectors.toMap(InternalCatalogProduct::getId, Function.identity()));
-        var rows = links.stream().map(link -> {
+        var links = checkedPage(slice, limit, InternalProductCategoryProposal::getId,
+            InternalProductCategoryProposal::getProductId);
+        for (var link : links) {
             if (!merchantId.equals(link.getMerchantId())
                     || !categoryId.equals(link.getCategoryId())
-                    || link.getStatus()
-                        != InternalProductCategoryProposal.Status.PROPOSED_UNVERIFIED) {
+                    || link.getStatus() != InternalProductCategoryProposal.Status.PROPOSED_UNVERIFIED) {
                 throw new IllegalStateException("Inconsistent category proposal identity");
             }
+        }
+        var productIds = links.stream().map(InternalProductCategoryProposal::getProductId).toList();
+        var returnedProducts = productIds.isEmpty() ? List.<InternalCatalogProduct>of() :
+            products.findByMerchantIdAndIdInAndActiveTrue(merchantId, productIds);
+        var requestedIds = new HashSet<>(productIds);
+        if (returnedProducts.size() != productIds.size()) {
+            throw new IllegalStateException("Inconsistent category product page");
+        }
+        Map<UUID, InternalCatalogProduct> found = returnedProducts.stream()
+            .peek(item -> {
+                if (item == null || !requestedIds.contains(item.getId())
+                        || !item.isActive() || !merchantId.equals(item.getMerchantId())) {
+                    throw new IllegalStateException("Inconsistent category product identity");
+                }
+            })
+            .collect(Collectors.toMap(InternalCatalogProduct::getId, Function.identity(),
+                (first, duplicate) -> { throw new IllegalStateException("Repeated category product identity"); }));
+        var rows = links.stream().map(link -> {
             var item = found.get(link.getProductId());
             if (item == null || !item.isActive() || !merchantId.equals(item.getMerchantId())) {
                 // A coherent snapshot must contain every identity selected by the page.
@@ -185,6 +204,32 @@ public class InternalProductCategoryProposalService {
         }).toList();
         return new CategoryProductPage(merchantId, storeId, categoryId,
             category.getStatus(), page, limit, page < 1000 && slice.hasNext(), List.copyOf(rows));
+    }
+
+    /** Reject impossible slices and repeated exact identities before a second repository read. */
+    private static <T> List<T> checkedPage(Slice<T> slice, int limit,
+            Function<T, UUID> id, Function<T, ?> uniqueLink) {
+        var rows = slice.getContent();
+        if (rows.size() > limit || (slice.hasNext() && rows.size() != limit)) {
+            throw new IllegalStateException("Inconsistent category proposal page");
+        }
+        Set<UUID> ids = new HashSet<>();
+        Set<Object> links = new HashSet<>();
+        for (var row : rows) {
+            if (row == null || id.apply(row) == null || uniqueLink.apply(row) == null
+                    || !ids.add(id.apply(row)) || !links.add(uniqueLink.apply(row))) {
+                throw new IllegalStateException("Repeated or incomplete category proposal identity");
+            }
+        }
+        return rows;
+    }
+
+    private static void requireExactCategory(InternalCategoryProposal category,
+            UUID merchantId, UUID categoryId) {
+        if (!categoryId.equals(category.getId())) {
+            throw new IllegalStateException("Inconsistent category proposal identity");
+        }
+        categoryReceipt(category, merchantId);
     }
 
     private static void validatePage(UUID merchantId, UUID storeId, int page, int limit) {

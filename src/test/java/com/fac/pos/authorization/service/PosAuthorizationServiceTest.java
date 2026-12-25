@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.fac.pos.authorization.entity.MerchantMembership;
 import com.fac.pos.authorization.entity.MerchantRole;
@@ -64,8 +65,11 @@ class PosAuthorizationServiceTest {
     @Test
     void deniesStoreOutsideMerchant() {
         mockIdentity();
+        var merchant = mock(Merchant.class);
+        when(merchant.getId()).thenReturn(merchantId);
+        when(merchant.isActive()).thenReturn(true);
         when(merchants.findByIdAndStatus(merchantId, MerchantStatus.ACTIVE))
-            .thenReturn(Optional.of(mock(Merchant.class)));
+            .thenReturn(Optional.of(merchant));
         assertThrows(AccessDeniedException.class, () ->
             auth.requireStorePermission(IDENTITY_ID, merchantId, storeId, PosPermission.SELL));
     }
@@ -100,9 +104,14 @@ class PosAuthorizationServiceTest {
         assertThrows(AccessDeniedException.class, () ->
             auth.requireActiveTerminalForSale(IDENTITY_ID, merchantId, storeId, terminalId));
 
+        Terminal terminal = mock(Terminal.class);
+        when(terminal.getId()).thenReturn(terminalId);
+        when(terminal.getMerchantId()).thenReturn(merchantId);
+        when(terminal.getStoreId()).thenReturn(storeId);
+        when(terminal.getStatus()).thenReturn(TerminalStatus.ACTIVE);
         when(terminals.findByIdAndMerchantIdAndStoreIdAndStatus(
             terminalId, merchantId, storeId, TerminalStatus.ACTIVE))
-            .thenReturn(Optional.of(mock(Terminal.class)));
+            .thenReturn(Optional.of(terminal));
         // Database status ACTIVE alone is no longer trusted.
         assertThrows(AccessDeniedException.class, () ->
             auth.requireActiveTerminalForSale(IDENTITY_ID, merchantId, storeId, terminalId));
@@ -111,6 +120,9 @@ class PosAuthorizationServiceTest {
         UUID keyId = UUID.randomUUID();
         TerminalActivationRecord record = mock(TerminalActivationRecord.class);
         when(record.getTrustedKeyId()).thenReturn(keyId);
+        when(record.getMerchantId()).thenReturn(merchantId);
+        when(record.getStoreId()).thenReturn(storeId);
+        when(record.getTerminalId()).thenReturn(terminalId);
         when(record.getActivatedAt()).thenReturn(now.minusSeconds(10));
         when(record.getCredentialExpiresAt()).thenReturn(now.plusSeconds(1000));
         when(activations.findByMerchantIdAndStoreIdAndTerminalId(
@@ -120,30 +132,100 @@ class PosAuthorizationServiceTest {
             auth.requireActiveTerminalForSale(IDENTITY_ID, merchantId, storeId, terminalId));
         TrustedTerminalDeviceKey key = mock(TrustedTerminalDeviceKey.class);
         when(key.getId()).thenReturn(keyId);
+        when(key.getMerchantId()).thenReturn(merchantId);
+        when(key.getStoreId()).thenReturn(storeId);
+        when(key.getTerminalId()).thenReturn(terminalId);
         when(key.getAttestedAt()).thenReturn(now.minusSeconds(60));
         when(key.getExpiresAt()).thenReturn(now.plusSeconds(1000));
         when(trustedKeys.findByMerchantIdAndStoreIdAndTerminalIdAndRevokedAtIsNull(
             merchantId, storeId, terminalId)).thenReturn(Optional.of(key));
         assertEquals(merchantId, auth.requireActiveTerminalForSale(
             IDENTITY_ID, merchantId, storeId, terminalId).merchantId());
+        when(key.getRevokedAt()).thenReturn(now);
+        assertThrows(AccessDeniedException.class, () ->
+            auth.requireActiveTerminalForSale(IDENTITY_ID, merchantId, storeId, terminalId));
+        when(key.getRevokedAt()).thenReturn(null);
+        when(key.getStoreId()).thenReturn(UUID.randomUUID());
+        assertThrows(AccessDeniedException.class, () ->
+            auth.requireActiveTerminalForSale(IDENTITY_ID, merchantId, storeId, terminalId));
+        when(key.getStoreId()).thenReturn(storeId);
+        when(record.getTerminalId()).thenReturn(UUID.randomUUID());
+        assertThrows(AccessDeniedException.class, () ->
+            auth.requireActiveTerminalForSale(IDENTITY_ID, merchantId, storeId, terminalId));
+        when(record.getTerminalId()).thenReturn(terminalId);
         when(key.getExpiresAt()).thenReturn(now.minusSeconds(1));
         assertThrows(AccessDeniedException.class, () ->
             auth.requireActiveTerminalForSale(IDENTITY_ID, merchantId, storeId, terminalId));
     }
 
+    @Test
+    void wrongIdentityOrInactiveUserCannotReachTenantReads() {
+        var user = mock(PosUser.class);
+        when(user.getId()).thenReturn(userId);
+        when(user.getIdentityId()).thenReturn("different-identity");
+        when(user.isActive()).thenReturn(true);
+        when(users.findByIdentityIdAndActiveTrue(IDENTITY_ID)).thenReturn(Optional.of(user));
+        assertThrows(AccessDeniedException.class, () ->
+            auth.requireStorePermission(IDENTITY_ID, merchantId, storeId, PosPermission.SELL));
+        when(user.getIdentityId()).thenReturn(IDENTITY_ID);
+        when(user.isActive()).thenReturn(false);
+        assertThrows(AccessDeniedException.class, () ->
+            auth.requireStorePermission(IDENTITY_ID, merchantId, storeId, PosPermission.SELL));
+        verifyNoInteractions(merchants, stores, memberships, assignments, terminals);
+    }
+
+    @Test
+    void wrongReturnedScopeAndMembershipDenyEvenWithOwnerRole() {
+        mockScope(MerchantRole.OWNER);
+        var store = stores.findByIdAndMerchantIdAndStatus(storeId, merchantId, StoreStatus.ACTIVE)
+            .orElseThrow();
+        when(store.getId()).thenReturn(UUID.randomUUID());
+        assertThrows(AccessDeniedException.class, () ->
+            auth.requireStorePermission(IDENTITY_ID, merchantId, storeId, PosPermission.SELL));
+        when(store.getId()).thenReturn(storeId);
+        when(store.getMerchantId()).thenReturn(UUID.randomUUID());
+        assertThrows(AccessDeniedException.class, () ->
+            auth.requireStorePermission(IDENTITY_ID, merchantId, storeId, PosPermission.SELL));
+        when(store.getMerchantId()).thenReturn(merchantId);
+        var membership = memberships.findByMerchantIdAndUserIdAndActiveTrue(merchantId, userId)
+            .orElseThrow();
+        when(membership.getUserId()).thenReturn(UUID.randomUUID());
+        assertThrows(AccessDeniedException.class, () ->
+            auth.requireStorePermission(IDENTITY_ID, merchantId, storeId, PosPermission.SELL));
+        when(membership.getUserId()).thenReturn(userId);
+        when(membership.isActive()).thenReturn(false);
+        assertThrows(AccessDeniedException.class, () ->
+            auth.requireStorePermission(IDENTITY_ID, merchantId, storeId, PosPermission.SELL));
+        when(membership.isActive()).thenReturn(true);
+        assertEquals(storeId, auth.requireStorePermission(
+            IDENTITY_ID, merchantId, storeId, PosPermission.SELL).storeId());
+    }
+
     private void mockIdentity() {
         PosUser user = mock(PosUser.class);
         when(user.getId()).thenReturn(userId);
+        when(user.getIdentityId()).thenReturn(IDENTITY_ID);
+        when(user.isActive()).thenReturn(true);
         when(users.findByIdentityIdAndActiveTrue(IDENTITY_ID)).thenReturn(Optional.of(user));
     }
 
     private void mockScope(MerchantRole role) {
         mockIdentity();
+        var merchant = mock(Merchant.class);
+        when(merchant.getId()).thenReturn(merchantId);
+        when(merchant.isActive()).thenReturn(true);
         when(merchants.findByIdAndStatus(merchantId, MerchantStatus.ACTIVE))
-            .thenReturn(Optional.of(mock(Merchant.class)));
+            .thenReturn(Optional.of(merchant));
+        var store = mock(Store.class);
+        when(store.getId()).thenReturn(storeId);
+        when(store.getMerchantId()).thenReturn(merchantId);
+        when(store.getStatus()).thenReturn(StoreStatus.ACTIVE);
         when(stores.findByIdAndMerchantIdAndStatus(storeId, merchantId, StoreStatus.ACTIVE))
-            .thenReturn(Optional.of(mock(Store.class)));
+            .thenReturn(Optional.of(store));
         MerchantMembership membership = mock(MerchantMembership.class);
+        when(membership.getMerchantId()).thenReturn(merchantId);
+        when(membership.getUserId()).thenReturn(userId);
+        when(membership.isActive()).thenReturn(true);
         when(membership.getRole()).thenReturn(role);
         when(memberships.findByMerchantIdAndUserIdAndActiveTrue(merchantId, userId))
             .thenReturn(Optional.of(membership));

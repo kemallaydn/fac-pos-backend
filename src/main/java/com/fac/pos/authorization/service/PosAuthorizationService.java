@@ -65,14 +65,30 @@ public class PosAuthorizationService {
 
         PosUser user = users.findByIdentityIdAndActiveTrue(authenticatedIdentityId)
             .orElseThrow(PosAuthorizationService::denied);
-        merchants.findByIdAndStatus(merchantId, MerchantStatus.ACTIVE)
+        if (user.getId() == null || !user.isActive()
+                || !authenticatedIdentityId.equals(user.getIdentityId())) {
+            throw denied();
+        }
+        var merchant = merchants.findByIdAndStatus(merchantId, MerchantStatus.ACTIVE)
             .orElseThrow(PosAuthorizationService::denied);
-        stores.findByIdAndMerchantIdAndStatus(storeId, merchantId, StoreStatus.ACTIVE)
+        if (!merchantId.equals(merchant.getId()) || !merchant.isActive()) {
+            throw denied();
+        }
+        var store = stores.findByIdAndMerchantIdAndStatus(storeId, merchantId, StoreStatus.ACTIVE)
             .orElseThrow(PosAuthorizationService::denied);
+
+        if (!storeId.equals(store.getId()) || !merchantId.equals(store.getMerchantId())
+                || store.getStatus() != StoreStatus.ACTIVE) {
+            throw denied();
+        }
 
         MerchantMembership membership = memberships
             .findByMerchantIdAndUserIdAndActiveTrue(merchantId, user.getId())
             .orElseThrow(PosAuthorizationService::denied);
+        if (!membership.isActive() || !merchantId.equals(membership.getMerchantId())
+                || !user.getId().equals(membership.getUserId())) {
+            throw denied();
+        }
         MerchantRole role = membership.getRole();
 
         if (!RolePermissionPolicy.allows(role, permission)) {
@@ -94,19 +110,32 @@ public class PosAuthorizationService {
         if (terminalId == null) {
             throw denied();
         }
-        terminals.findByIdAndMerchantIdAndStoreIdAndStatus(
+        var terminal = terminals.findByIdAndMerchantIdAndStoreIdAndStatus(
                 terminalId, merchantId, storeId, TerminalStatus.ACTIVE)
             .orElseThrow(PosAuthorizationService::denied);
+
+        if (!terminalId.equals(terminal.getId()) || !merchantId.equals(terminal.getMerchantId())
+                || !storeId.equals(terminal.getStoreId()) || terminal.getStatus() != TerminalStatus.ACTIVE) {
+            throw denied();
+        }
 
         // Terminal ACTIVE alone is not sufficient. A tenant-bound activation
         // record, the exact still-unrevoked key, and unexpired credentials
         // must remain present on EVERY authorized financial operation.
         var activation = activationRecords.findByMerchantIdAndStoreIdAndTerminalId(
             merchantId, storeId, terminalId).orElseThrow(PosAuthorizationService::denied);
+        if (!merchantId.equals(activation.getMerchantId()) || !storeId.equals(activation.getStoreId())
+                || !terminalId.equals(activation.getTerminalId()) || activation.getTrustedKeyId() == null
+                || activation.getActivatedAt() == null || activation.getCredentialExpiresAt() == null) {
+            throw denied();
+        }
         var key = trustedKeys.findByMerchantIdAndStoreIdAndTerminalIdAndRevokedAtIsNull(
             merchantId, storeId, terminalId).orElseThrow(PosAuthorizationService::denied);
         Instant now = Instant.now();
-        if (!activation.getTrustedKeyId().equals(key.getId())
+        if (!merchantId.equals(key.getMerchantId()) || !storeId.equals(key.getStoreId())
+                || !terminalId.equals(key.getTerminalId()) || key.getRevokedAt() != null
+                || key.getAttestedAt() == null || key.getExpiresAt() == null
+                || !activation.getTrustedKeyId().equals(key.getId())
                 || now.isBefore(activation.getActivatedAt())
                 || !now.isBefore(activation.getCredentialExpiresAt())
                 || now.isBefore(key.getAttestedAt())
