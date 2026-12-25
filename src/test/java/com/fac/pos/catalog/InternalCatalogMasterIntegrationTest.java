@@ -90,6 +90,19 @@ class InternalCatalogMasterIntegrationTest {
 
 
     @Test
+    void skuUniquenessIsExactAcrossAllMerchantRowsIncludingInactive() {
+        UUID m1 = merchant(), m2 = merchant();
+        var first = product(m1, "SKU-01");
+        var otherCase = product(m1, "sku-01");
+        var otherZero = product(m1, "SKU-1");
+        var otherMerchant = product(m2, "SKU-01");
+        assertEquals(4, java.util.Set.of(first.getId(), otherCase.getId(), otherZero.getId(), otherMerchant.getId()).size());
+        first.disable(Instant.now().plusSeconds(1));
+        products.saveAndFlush(first);
+        assertThrows(DataIntegrityViolationException.class, () -> product(m1, "SKU-01"));
+    }
+
+    @Test
     void literalSearchNeverLeaksCrossMerchantOrDisabledProducts() {
         UUID m1 = merchant();
         UUID m2 = merchant();

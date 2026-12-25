@@ -1244,3 +1244,12 @@ merge checkpoint.
 
 - Existing default-off financial review rejects inconsistent locked/loaded request identity and same requester; same-owner duplicate rejection revalidates archived command and current authorization after read before returning idempotent result. No financial eligibility, decision execution, record rewrite, flag, API or schema change. #94 remains OPEN.
 - Local Java25 736/736 non-Docker, actual PG16.16 SplitTenderJournalIntegrationTest 27/27 incl revoked owner during replay, one rejection/audit, no local cancellation. Temporary local lifecycle harness only; no real financial/provider/production/device/CI. [Session](docs/agent/sessions/2026-12-25-leg-003-rejection-replay-scope.md).
+
+## 2026-12-25 | LEG-018 #101 / LEG-012 #98 | Exact SKU page integrity
+
+- Shared authenticated catalog page now rejects exact duplicate SKU on different product IDs before alias read, matching V36 merchant-wide exact unique SKU and companion mobile decoder. Preserve distinct case and leading zeros; no query, wire, schema, authority or device/provider changes.
+- Local Java25 738/738 non-Docker; 59/59 targeted (29 service/list + 30 real PG16.16 catalog schema/HTTP JWT/RBAC), exact SKU variants and inactive uniqueness verified. No CI/main/provider/device/production. [Session](docs/agent/sessions/2026-12-25-leg-018-exact-sku-page.md).
+
+## 2026-12-25 | Consolidated replay and exact SKU verification
+
+- Exact combined #94 and #101/#98 staged hardening with prior candidate: full Java25/Maven 738/738 non-Docker +307/307 real PG16.16 tests (31 classes), total 1045/1045, pristine Maven package SUCCESS. No failure/error/skip; all disposable clusters stopped. No CI/main/production/provider/device or financial action. [Session](docs/agent/sessions/2026-12-25-fac-pos-replay-sku-verified.md).
