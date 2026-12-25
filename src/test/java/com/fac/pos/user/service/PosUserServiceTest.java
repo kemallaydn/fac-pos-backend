@@ -28,10 +28,25 @@ class PosUserServiceTest {
         PosUser user = mock(PosUser.class);
         when(user.getId()).thenReturn(id);
         when(user.getDisplayName()).thenReturn("POS User");
+        when(user.isActive()).thenReturn(true);
+        when(user.getIdentityId()).thenReturn("identity-1");
         when(users.findByIdentityIdAndActiveTrue("identity-1")).thenReturn(Optional.of(user));
         var result = service.requireActiveUser("identity-1");
         assertEquals(id, result.id());
         assertEquals("POS User", result.displayName());
+    }
+
+    @Test
+    void activeRepositoryResultMustMatchVerifiedIdentity() {
+        var user = mock(PosUser.class);
+        when(user.getId()).thenReturn(UUID.randomUUID());
+        when(user.isActive()).thenReturn(true);
+        when(user.getIdentityId()).thenReturn("foreign");
+        when(users.findByIdentityIdAndActiveTrue("identity-1")).thenReturn(Optional.of(user));
+        assertThrows(AccessDeniedException.class, () -> service.requireActiveUser("identity-1"));
+        when(user.getIdentityId()).thenReturn("identity-1");
+        when(user.isActive()).thenReturn(false);
+        assertThrows(AccessDeniedException.class, () -> service.requireActiveUser("identity-1"));
     }
 
     @Test

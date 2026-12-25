@@ -26,6 +26,9 @@ public class PosUserService {
         }
         PosUser user = users.findByIdentityIdAndActiveTrue(verifiedIdentityId)
             .orElseThrow(() -> new AccessDeniedException("POS access denied"));
+        if (user.getId() == null || !user.isActive() || !verifiedIdentityId.equals(user.getIdentityId())) {
+            throw new AccessDeniedException("POS access denied");
+        }
         return new CurrentUserResponse(user.getId(), user.getDisplayName());
     }
 }

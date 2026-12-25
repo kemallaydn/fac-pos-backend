@@ -12,6 +12,7 @@ import com.fac.pos.store.entity.StoreStatus;
 import com.fac.pos.store.repository.StoreRepository;
 import com.fac.pos.user.service.PosUserService;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -46,13 +47,31 @@ public class CurrentPosContextService {
         // Fail closed for unknown/inactive POS user, even with an otherwise valid JWT.
         UUID userId = users.requireActiveUser(verifiedIdentityId).id();
 
-        List<MerchantScope> permitted = memberships.findAllByUserIdAndActiveTrue(userId).stream()
+        if (userId == null) throw inconsistentContext();
+        var activeMemberships = memberships.findAllByUserIdAndActiveTrue(userId);
+        var merchantIds = new HashSet<UUID>();
+        for (var membership : activeMemberships) {
+            if (membership == null || !userId.equals(membership.getUserId()) || !membership.isActive()
+                    || membership.getMerchantId() == null || membership.getRole() == null
+                    || !merchantIds.add(membership.getMerchantId())) throw inconsistentContext();
+        }
+        List<MerchantScope> permitted = activeMemberships.stream()
             .filter(m -> RolePermissionPolicy.allows(m.getRole(), PosPermission.READ_CATALOG))
             .flatMap(m -> merchants.findByIdAndStatus(m.getMerchantId(), MerchantStatus.ACTIVE)
-                .stream().flatMap(merchant -> toMerchantScope(m, userId, merchant.getName())))
+                .stream().flatMap(merchant -> {
+                    if (!m.getMerchantId().equals(merchant.getId()) || !merchant.isActive()
+                            || !validText(merchant.getName(), 200)) throw inconsistentContext();
+                    return toMerchantScope(m, userId, merchant.getName());
+                }))
             // Stable mobile selection order, never security-relevant.
             .sorted(Comparator.comparing(MerchantScope::name).thenComparing(MerchantScope::id))
             .toList();
+        var globalStoreIds = new HashSet<UUID>();
+        for (var merchant : permitted) {
+            for (var store : merchant.stores()) {
+                if (!globalStoreIds.add(store.id())) throw inconsistentContext();
+            }
+        }
         return new CurrentPosContextResponse(userId, List.copyOf(permitted));
     }
 
@@ -65,6 +84,14 @@ public class CurrentPosContextService {
             ? stores.findActiveAssignedStores(merchantId, userId, StoreStatus.ACTIVE)
             : stores.findAllByMerchantIdAndStatus(merchantId, StoreStatus.ACTIVE);
 
+        var storeIds = new HashSet<UUID>();
+        var storeCodes = new HashSet<String>();
+        for (var store : authorizedStores) {
+            if (store == null || store.getId() == null || !merchantId.equals(store.getMerchantId())
+                    || store.getStatus() != StoreStatus.ACTIVE || !validText(store.getCode(), 40)
+                    || !validText(store.getName(), 200) || !storeIds.add(store.getId())
+                    || !storeCodes.add(store.getCode())) throw inconsistentContext();
+        }
         List<StoreScope> result = authorizedStores.stream()
             .map(store -> new StoreScope(store.getId(), store.getCode(), store.getName()))
             .sorted(Comparator.comparing(StoreScope::name).thenComparing(StoreScope::id))
@@ -77,5 +104,13 @@ public class CurrentPosContextService {
         }
         return java.util.stream.Stream.of(new MerchantScope(
             merchantId, merchantName, membership.getRole(), List.copyOf(result)));
+    }
+
+    private static boolean validText(String value, int limit) {
+        return value != null && !value.isBlank() && value.length() <= limit;
+    }
+
+    private static IllegalStateException inconsistentContext() {
+        return new IllegalStateException("Inconsistent POS context");
     }
 }

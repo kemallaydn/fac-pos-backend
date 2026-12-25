@@ -1288,3 +1288,8 @@ merge checkpoint.
 
 - Existing internal default-deny device-key service validates exact owner and locked terminal, immutable saved key receipt before audit, exact scoped nonrevoked key before revocation. No key authority, endpoint, flag, provider, schema or actual device activation change.
 - Java25 755/755 non-Docker and 37/37 targeted (29 synthetic unit,8 actual PG16.16 lifecycle), no CI/main/real provider/hardware/production. Prior exact proof expiry full 1059/1059 and package PASS. #95 OPEN. [Session](docs/agent/sessions/2026-12-25-leg-005-key-admission-scope.md).
+
+## 2026-12-25 | LEG-008 #96 / POS-BE-016 | Context and eligible terminal selection integrity
+
+- Current POS user/merchant/membership/store exact active scope; global store UUID uniqueness and per-merchant exact code uniqueness; preserve equal names and same code across tenants. Eligible terminal exact top100 scoped active identities/codes and trust result snapshot; normal revoked/expired candidate excluded. No authority, wire/schema/flag or production change; mobile matching strict decoder.
+- Java25 full 761/761 non-Docker,49/49 targeted (19 unit+30 real PG16.16 JWT context). Prior exact key scope full 1062/1062 and package PASS. No CI/main/provider/device/production; #96 OPEN. [Session](docs/agent/sessions/2026-12-25-leg-008-context-list-integrity.md).

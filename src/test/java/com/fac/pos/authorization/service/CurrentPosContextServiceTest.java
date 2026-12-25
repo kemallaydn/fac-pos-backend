@@ -42,12 +42,16 @@ class CurrentPosContextServiceTest {
     private MerchantMembership membership(MerchantRole role) {
         MerchantMembership membership = mock(MerchantMembership.class);
         when(membership.getMerchantId()).thenReturn(merchantId);
+        when(membership.getUserId()).thenReturn(userId);
+        when(membership.isActive()).thenReturn(true);
         when(membership.getRole()).thenReturn(role);
         return membership;
     }
 
     private void activeMerchant() {
         Merchant merchant = mock(Merchant.class);
+        when(merchant.getId()).thenReturn(merchantId);
+        when(merchant.isActive()).thenReturn(true);
         when(merchant.getName()).thenReturn("Authorized Merchant");
         when(merchants.findByIdAndStatus(merchantId, MerchantStatus.ACTIVE))
             .thenReturn(Optional.of(merchant));
@@ -56,6 +60,8 @@ class CurrentPosContextServiceTest {
     private Store store(UUID storeId, String code, String name) {
         Store store = mock(Store.class);
         when(store.getId()).thenReturn(storeId);
+        when(store.getMerchantId()).thenReturn(merchantId);
+        when(store.getStatus()).thenReturn(StoreStatus.ACTIVE);
         when(store.getCode()).thenReturn(code);
         when(store.getName()).thenReturn(name);
         return store;
@@ -138,6 +144,59 @@ class CurrentPosContextServiceTest {
             .thenReturn(List.of(activeMembership));
         assertEquals(List.of(), service.forVerifiedIdentity("verified-principal").merchants());
         verify(stores, never()).findAllByMerchantIdAndStatus(merchantId, StoreStatus.ACTIVE);
+    }
+
+    @Test
+    void wrongOrRepeatedMembershipCannotDiscoverOtherScope() {
+        activeUser();
+        activeMerchant();
+        var member = membership(MerchantRole.OWNER);
+        when(memberships.findAllByUserIdAndActiveTrue(userId)).thenReturn(List.of(member, member));
+        assertThrows(IllegalStateException.class, () -> service.forVerifiedIdentity("verified-principal"));
+        when(memberships.findAllByUserIdAndActiveTrue(userId)).thenReturn(List.of(member));
+        when(member.getUserId()).thenReturn(UUID.randomUUID());
+        assertThrows(IllegalStateException.class, () -> service.forVerifiedIdentity("verified-principal"));
+        verify(stores, never()).findAllByMerchantIdAndStatus(merchantId, StoreStatus.ACTIVE);
+    }
+
+    @Test
+    void storeScopeAndExactCodesFailClosedButEqualDisplayNamesRemainAllowed() {
+        activeUser(); activeMerchant();
+        var activeMembership = membership(MerchantRole.OWNER);
+        when(memberships.findAllByUserIdAndActiveTrue(userId)).thenReturn(List.of(activeMembership));
+        var first = store(UUID.randomUUID(), "STORE-01", "Same");
+        var second = store(UUID.randomUUID(), "store-01", "Same");
+        var duplicate = store(UUID.randomUUID(), "STORE-01", "Same");
+        var foreign = store(UUID.randomUUID(), "OTHER", "Same");
+        when(foreign.getMerchantId()).thenReturn(UUID.randomUUID());
+        when(stores.findAllByMerchantIdAndStatus(merchantId, StoreStatus.ACTIVE))
+            .thenReturn(List.of(first, second), List.of(first, duplicate), List.of(first, first), List.of(foreign));
+        assertEquals(2, service.forVerifiedIdentity("verified-principal").merchants().getFirst().stores().size());
+        for (int i=0;i<3;i++) assertThrows(IllegalStateException.class,
+            () -> service.forVerifiedIdentity("verified-principal"));
+    }
+
+    @Test
+    void storeUuidCannotBeRepeatedAcrossDifferentMerchantsAlthoughCodesCanMatch() {
+        activeUser(); activeMerchant();
+        var member1 = membership(MerchantRole.OWNER);
+        var member2 = membership(MerchantRole.OWNER);
+        UUID otherMerchant = UUID.randomUUID(), sharedId = UUID.randomUUID();
+        when(member2.getMerchantId()).thenReturn(otherMerchant);
+        when(memberships.findAllByUserIdAndActiveTrue(userId)).thenReturn(List.of(member1, member2));
+        var merchant2 = mock(Merchant.class);
+        when(merchant2.getId()).thenReturn(otherMerchant);
+        when(merchant2.isActive()).thenReturn(true);
+        when(merchant2.getName()).thenReturn("Authorized Merchant");
+        when(merchants.findByIdAndStatus(otherMerchant, MerchantStatus.ACTIVE)).thenReturn(Optional.of(merchant2));
+        var first = store(sharedId, "SAME", "Same");
+        var second = store(sharedId, "SAME", "Same");
+        when(second.getMerchantId()).thenReturn(otherMerchant);
+        when(stores.findAllByMerchantIdAndStatus(merchantId, StoreStatus.ACTIVE)).thenReturn(List.of(first));
+        when(stores.findAllByMerchantIdAndStatus(otherMerchant, StoreStatus.ACTIVE)).thenReturn(List.of(second));
+        assertThrows(IllegalStateException.class, () -> service.forVerifiedIdentity("verified-principal"));
+        when(second.getId()).thenReturn(UUID.randomUUID());
+        assertEquals(2, service.forVerifiedIdentity("verified-principal").merchants().size());
     }
 
     @Test
