@@ -76,9 +76,14 @@ class SaleIdempotencyServiceTest {
 
     @Test
     void firstReservationReturnsOriginalServerIdWithoutTakingPayment() {
-        existingRow(store, terminal, DIGEST, 1);
+        var row = existingRow(store, terminal, DIGEST, 1);
+        java.util.concurrent.atomic.AtomicReference<UUID> proposed = new java.util.concurrent.atomic.AtomicReference<>();
+        when(keys.insertIfAbsent(any(UUID.class), eq(merchant), eq(store), eq(terminal),
+                eq(transaction), eq(DIGEST), eq(user), eq(fixedClock.instant())))
+            .thenAnswer(invocation -> { proposed.set(invocation.getArgument(0)); return 1; });
+        when(row.getId()).thenAnswer(invocation -> proposed.get());
         var result = service.reserve("verified-user", merchant, store, terminal, transaction, DIGEST);
-        assertEquals(reservationId, result.reservationId());
+        assertEquals(proposed.get(), result.reservationId());
         assertEquals(transaction, result.clientTransactionId());
         assertEquals(SaleReservationState.RESERVED, result.state());
         assertFalse(result.duplicate());
@@ -209,5 +214,27 @@ class SaleIdempotencyServiceTest {
             .thenReturn(0);
         assertThrows(IllegalStateException.class, () ->
             service.reserve("verified-user", merchant, store, terminal, transaction, DIGEST));
+    }
+
+    @Test
+    void newlyInsertedIdMustBeExactProposedId() {
+        existingRow(store, terminal, DIGEST, 1);
+        assertThrows(SaleIdempotencyConflictException.class, () ->
+            service.reserve("verified-user", merchant, store, terminal, transaction, DIGEST));
+    }
+
+    @Test
+    void mismatchedAuthorizationScopeOrRoleNeverAccessesKeys() {
+        for (var invalid : java.util.List.of(
+                new PosAuthorizationService.AuthorizedStore(user, UUID.randomUUID(), store, MerchantRole.CASHIER),
+                new PosAuthorizationService.AuthorizedStore(user, merchant, UUID.randomUUID(), MerchantRole.CASHIER),
+                new PosAuthorizationService.AuthorizedStore(user, merchant, store, MerchantRole.AUDITOR),
+                new PosAuthorizationService.AuthorizedStore(null, merchant, store, MerchantRole.CASHIER))) {
+            when(authorization.requireActiveTerminalForSale("verified-user", merchant, store, terminal))
+                .thenReturn(invalid);
+            assertThrows(AccessDeniedException.class, () ->
+                service.reserve("verified-user", merchant, store, terminal, transaction, DIGEST));
+        }
+        verifyNoInteractions(keys);
     }
 }

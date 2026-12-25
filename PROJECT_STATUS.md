@@ -1308,3 +1308,8 @@ merge checkpoint.
 
 - Existing default-OFF password adapter checks issued identity/session reference, bounded access token, future expiry and valid user response; rejects malformed envelope and revokes known issued sessions on denied or failed POS admission. No token or raw dependency details on cleanup failure. No shared library, endpoint, flag, schema or staging change. Mobile existing strict decoder bounds preserved.
 - 11/11 focused source tests passed. Prior exact operator candidate 1075/1075 and pristine package SUCCESS. #93 release evidence OPEN. [Session](docs/agent/sessions/2026-12-25-leg-002-login-envelope-integrity.md).
+
+## 2026-12-25 | LEG-141 #145 | Internal reservation contention evidence
+
+- Internal default-OFF reservation validates actual authorized tenant/store/SELL actor and the exact new proposed ID on insert receipt. Twelve actual transactional PostgreSQL simultaneous same-UUID trials prove one stored reservation and original actor replay only, with changed digest, other cashier and auditor rejected. Synthetic test terminal evidence only, no real finance/provider or activation. No schema or public endpoint changes.
+- 14/14 unit and 2/2 actual PostgreSQL focused tests PASS, prior exact login candidate 1080/1080 and pristine package SUCCESS. #145 external acceptance OPEN. [Session](docs/agent/sessions/2026-12-25-leg-141-reservation-service-contention.md).

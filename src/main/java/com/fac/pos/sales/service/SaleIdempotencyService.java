@@ -1,6 +1,8 @@
 package com.fac.pos.sales.service;
 
 import com.fac.pos.authorization.service.PosAuthorizationService;
+import com.fac.pos.authorization.service.PosPermission;
+import com.fac.pos.authorization.service.RolePermissionPolicy;
 import com.fac.pos.sales.entity.SaleIdempotencyKey;
 import com.fac.pos.sales.entity.SaleReservationState;
 import com.fac.pos.sales.repository.SaleIdempotencyKeyRepository;
@@ -57,6 +59,12 @@ public class SaleIdempotencyService {
 
         var authorized = authorization.requireActiveTerminalForSale(
             verifiedIdentityId, merchantId, storeId, terminalId);
+        if (authorized == null || authorized.userId() == null
+                || !merchantId.equals(authorized.merchantId())
+                || !storeId.equals(authorized.storeId())
+                || !RolePermissionPolicy.allows(authorized.role(), PosPermission.SELL)) {
+            throw new AccessDeniedException("POS access denied");
+        }
         Instant now = clock.instant();
         UUID proposedId = UUID.randomUUID();
         int inserted = keys.insertIfAbsent(proposedId, merchantId, storeId, terminalId,
@@ -77,7 +85,8 @@ public class SaleIdempotencyService {
         // Reconciliation/handover must be a separately reviewed read-only flow.
         // Validate the full returned identity as defense-in-depth even though
         // the repository SELECT already filters merchant + transaction.
-        if (stored.getId() == null || stored.getCreatedByUserId() == null
+        if (stored.getId() == null || (inserted == 1 && !proposedId.equals(stored.getId()))
+                || stored.getCreatedByUserId() == null
                 || !stored.getCreatedByUserId().equals(authorized.userId())
                 || !merchantId.equals(stored.getMerchantId())
                 || !clientTransactionId.equals(stored.getClientTransactionId())
