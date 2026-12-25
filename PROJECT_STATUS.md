@@ -1293,3 +1293,8 @@ merge checkpoint.
 
 - Current POS user/merchant/membership/store exact active scope; global store UUID uniqueness and per-merchant exact code uniqueness; preserve equal names and same code across tenants. Eligible terminal exact top100 scoped active identities/codes and trust result snapshot; normal revoked/expired candidate excluded. No authority, wire/schema/flag or production change; mobile matching strict decoder.
 - Java25 full 761/761 non-Docker,49/49 targeted (19 unit+30 real PG16.16 JWT context). Prior exact key scope full 1062/1062 and package PASS. No CI/main/provider/device/production; #96 OPEN. [Session](docs/agent/sessions/2026-12-25-leg-008-context-list-integrity.md).
+
+## 2026-12-25 | Owner roster scoped page integrity
+
+- Existing OWNER-only merchant roster verifies exact actor/tenant and active membership, bounded full limit+1 ascending PostgreSQL UUID page, exact selected user/assignment/referenced-store batch. Preserve inactive POS-user display, omit inactive stores, exact role behavior and no new identity/credential exposure. No query/schema/API/authority change.
+- Java25 763/763 non-Docker,36/36 targeted (5 service+1 controller+30 actual PG16.16 JWT context). Prior exact context full 1068/1068 and package SUCCESS. No CI/main/provider/device/production. [Session](docs/agent/sessions/2026-12-25-operator-roster-page-integrity.md).

@@ -47,6 +47,8 @@ public class StoreAssignment {
         this.updatedAt = now;
     }
 
+    public UUID getMerchantId() { return merchantId; }
+    public boolean isActive() { return active; }
     public UUID getUserId() { return userId; }
     public UUID getStoreId() { return storeId; }
 }

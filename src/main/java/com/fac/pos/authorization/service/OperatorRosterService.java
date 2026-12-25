@@ -16,10 +16,11 @@ import com.fac.pos.store.repository.StoreRepository;
 import com.fac.pos.user.entity.PosUser;
 import com.fac.pos.user.repository.PosUserRepository;
 import java.util.List;
+import java.util.HashSet;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -65,39 +66,61 @@ public class OperatorRosterService {
         // controller never accepts an actor from headers or JSON.
         if (verifiedActor == null || verifiedActor.isBlank()) throw denied();
         identities.findById(verifiedActor).filter(LoginIdentity::isActive)
+            .filter(identity -> verifiedActor.equals(identity.id()))
             .orElseThrow(OperatorRosterService::denied);
         PosUser actor = users.findByIdentityIdAndActiveTrue(verifiedActor)
             .orElseThrow(OperatorRosterService::denied);
-        merchants.findByIdAndStatus(merchantId, MerchantStatus.ACTIVE)
+        if (actor.getId() == null || !actor.isActive() || !verifiedActor.equals(actor.getIdentityId())) throw denied();
+        var merchant = merchants.findByIdAndStatus(merchantId, MerchantStatus.ACTIVE)
             .orElseThrow(OperatorRosterService::denied);
+        if (!merchantId.equals(merchant.getId()) || !merchant.isActive()) throw denied();
         MerchantMembership member = memberships.findByMerchantIdAndUserIdAndActiveTrue(
             merchantId, actor.getId()).orElseThrow(OperatorRosterService::denied);
-        if (member.getRole() != MerchantRole.OWNER) throw denied();
+        if (!member.isActive() || !merchantId.equals(member.getMerchantId())
+                || !actor.getId().equals(member.getUserId()) || member.getRole() != MerchantRole.OWNER) throw denied();
 
         var page = PageRequest.of(0, limit + 1);
         List<MerchantMembership> fetched = afterUserId == null
             ? memberships.findByMerchantIdAndActiveTrueOrderByUserIdAsc(merchantId, page)
             : memberships.findByMerchantIdAndActiveTrueAndUserIdGreaterThanOrderByUserIdAsc(
                 merchantId, afterUserId, page);
+        validateMemberships(fetched, merchantId, afterUserId, limit + 1);
         List<MerchantMembership> selected = fetched.stream().limit(limit).toList();
         boolean more = fetched.size() > limit;
         UUID next = more ? selected.getLast().getUserId() : null;
         if (selected.isEmpty()) return new OperatorRosterResponse(merchantId, List.of(), null);
 
         List<UUID> userIds = selected.stream().map(MerchantMembership::getUserId).toList();
-        Map<UUID, PosUser> pageUsers = users.findAllById(userIds).stream()
-            .collect(Collectors.toMap(PosUser::getId, Function.identity()));
+        Set<UUID> selectedIds = Set.copyOf(userIds);
+        Map<UUID, PosUser> pageUsers = new HashMap<>();
+        for (var user : users.findAllById(userIds)) {
+            if (user == null || user.getId() == null || !selectedIds.contains(user.getId())
+                    || user.getDisplayName() == null || user.getDisplayName().isBlank()
+                    || user.getDisplayName().length() > 160 || pageUsers.putIfAbsent(user.getId(), user) != null) {
+                throw inconsistent();
+            }
+        }
+        if (!pageUsers.keySet().equals(selectedIds)) throw inconsistent();
         // Do not load every store a large merchant owns for a 50-person page.
         // Fetch assignments for only selected people, then resolve only the
         // referenced store IDs, using the same tenant and ACTIVE predicate.
         List<StoreAssignment> pageAssignments = assignments
             .findAllByMerchantIdAndUserIdInAndActiveTrue(merchantId, userIds);
-        Set<UUID> referencedStoreIds = pageAssignments.stream()
-            .map(StoreAssignment::getStoreId).collect(Collectors.toSet());
-        Set<UUID> activeStoreIds = referencedStoreIds.isEmpty() ? Set.of()
-            : stores.findAllByMerchantIdAndIdInAndStatus(
-                merchantId, referencedStoreIds, StoreStatus.ACTIVE).stream()
-                .map(store -> store.getId()).collect(Collectors.toSet());
+        var seenPairs = new HashSet<AssignmentKey>();
+        Set<UUID> referencedStoreIds = new HashSet<>();
+        for (var assignment : pageAssignments) {
+            if (assignment == null || !assignment.isActive() || !merchantId.equals(assignment.getMerchantId())
+                    || assignment.getUserId() == null || !selectedIds.contains(assignment.getUserId()) || assignment.getStoreId() == null
+                    || !seenPairs.add(new AssignmentKey(assignment.getUserId(), assignment.getStoreId()))) throw inconsistent();
+            referencedStoreIds.add(assignment.getStoreId());
+        }
+        Set<UUID> activeStoreIds = new HashSet<>();
+        if (!referencedStoreIds.isEmpty()) {
+            for (var store : stores.findAllByMerchantIdAndIdInAndStatus(merchantId, referencedStoreIds, StoreStatus.ACTIVE)) {
+                if (store == null || !merchantId.equals(store.getMerchantId()) || store.getStatus() != StoreStatus.ACTIVE
+                        || !referencedStoreIds.contains(store.getId()) || !activeStoreIds.add(store.getId())) throw inconsistent();
+            }
+        }
         Map<UUID, List<UUID>> scopedAssignments = pageAssignments.stream()
             .filter(a -> activeStoreIds.contains(a.getStoreId()))
             .collect(Collectors.groupingBy(StoreAssignment::getUserId,
@@ -108,7 +131,7 @@ public class OperatorRosterService {
                 PosUser user = pageUsers.get(row.getUserId());
                 // A corrupted membership without a POS user is never turned
                 // into fabricated identity data or a successful roster.
-                if (user == null) throw new IllegalStateException("Member POS user unavailable");
+                if (user == null) throw inconsistent();
                 boolean allStores = !RolePermissionPolicy.requiresStoreAssignment(row.getRole());
                 List<UUID> storeIds = allStores ? List.of()
                     : scopedAssignments.getOrDefault(row.getUserId(), List.of())
@@ -117,6 +140,28 @@ public class OperatorRosterService {
                     row.getRole(), user.isActive(), allStores, storeIds);
             }).toList();
         return new OperatorRosterResponse(merchantId, entries, next);
+    }
+
+    private record AssignmentKey(UUID user, UUID store) {}
+
+    private static void validateMemberships(List<MerchantMembership> rows, UUID merchant, UUID after, int limit) {
+        if (rows == null || rows.size() > limit) throw inconsistent();
+        UUID previous = after;
+        for (var row : rows) {
+            if (row == null || row.getUserId() == null || !row.isActive()
+                    || !merchant.equals(row.getMerchantId()) || row.getRole() == null
+                    || (previous != null && uuidCompare(row.getUserId(), previous) <= 0)) throw inconsistent();
+            previous = row.getUserId();
+        }
+    }
+
+    private static int uuidCompare(UUID left, UUID right) {
+        int upper = Long.compareUnsigned(left.getMostSignificantBits(), right.getMostSignificantBits());
+        return upper != 0 ? upper : Long.compareUnsigned(left.getLeastSignificantBits(), right.getLeastSignificantBits());
+    }
+
+    private static IllegalStateException inconsistent() {
+        return new IllegalStateException("Inconsistent operator roster");
     }
 
     private static AccessDeniedException denied() {

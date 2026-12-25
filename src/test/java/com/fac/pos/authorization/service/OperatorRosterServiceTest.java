@@ -33,8 +33,8 @@ import org.springframework.web.server.ResponseStatusException;
 class OperatorRosterServiceTest {
     private static final String ACTOR = "verified-owner";
     private final UUID merchant = UUID.randomUUID();
-    private final UUID ownerId = UUID.randomUUID();
-    private final UUID cashierId = UUID.randomUUID();
+    private final UUID ownerId = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private final UUID cashierId = UUID.fromString("ffffffff-ffff-ffff-ffff-ffffffffffff");
     private final UUID storeId = UUID.randomUUID();
     private final Instant now = Instant.parse("2026-11-22T12:00:00Z");
     private final IdentityStore identities = mock(IdentityStore.class);
@@ -56,7 +56,7 @@ class OperatorRosterServiceTest {
         when(users.findByIdentityIdAndActiveTrue(ACTOR)).thenReturn(Optional.of(
             new PosUser(ownerId, ACTOR, "Owner", now)));
         when(merchants.findByIdAndStatus(merchant, MerchantStatus.ACTIVE))
-            .thenReturn(Optional.of(mock(Merchant.class)));
+            .thenReturn(Optional.of(new Merchant(merchant,"MERCHANT","Merchant",now)));
         when(memberships.findByMerchantIdAndUserIdAndActiveTrue(merchant, ownerId))
             .thenReturn(Optional.of(membership(ownerId, MerchantRole.OWNER)));
     }
@@ -110,6 +110,43 @@ class OperatorRosterServiceTest {
     }
 
     @Test
+    void malformedMembershipPageCannotEnumerateDependentData() {
+        ownerAccess();
+        var owner = membership(ownerId, MerchantRole.OWNER);
+        var cashier = membership(cashierId, MerchantRole.CASHIER);
+        var foreign = new MerchantMembership(UUID.randomUUID(), UUID.randomUUID(), cashierId, MerchantRole.CASHIER, now);
+        for (var malformed : List.of(List.of(owner,owner),List.of(cashier,owner),List.of(foreign),List.of(owner,cashier,foreign))) {
+            when(memberships.findByMerchantIdAndActiveTrueOrderByUserIdAsc(eq(merchant),any(Pageable.class))).thenReturn(malformed);
+            assertThrows(IllegalStateException.class, () -> service.list(ACTOR,merchant,null,1));
+        }
+        when(memberships.findByMerchantIdAndActiveTrueAndUserIdGreaterThanOrderByUserIdAsc(eq(merchant),eq(ownerId),any(Pageable.class)))
+            .thenReturn(List.of(owner));
+        assertThrows(IllegalStateException.class, () -> service.list(ACTOR,merchant,ownerId,1));
+        verify(users, never()).findAllById(any());
+        verifyNoInteractions(assignments,stores);
+    }
+
+    @Test
+    void dependentBatchesCannotIntroduceForeignUsersOrAssignmentsOrActiveStores() {
+        ownerAccess();
+        var cashier = membership(cashierId, MerchantRole.CASHIER);
+        when(memberships.findByMerchantIdAndActiveTrueOrderByUserIdAsc(eq(merchant),any(Pageable.class))).thenReturn(List.of(cashier));
+        var valid = new PosUser(cashierId,"cashier","Cashier",now);
+        var foreignUser = new PosUser(UUID.randomUUID(),"foreign","Foreign",now);
+        when(users.findAllById(any())).thenReturn(List.of(valid,foreignUser));
+        assertThrows(IllegalStateException.class, () -> service.list(ACTOR,merchant,null,20));
+        when(users.findAllById(any())).thenReturn(List.of(valid));
+        var foreign = new StoreAssignment(UUID.randomUUID(),UUID.randomUUID(),storeId,cashierId,now);
+        var correct = new StoreAssignment(UUID.randomUUID(),merchant,storeId,cashierId,now);
+        when(assignments.findAllByMerchantIdAndUserIdInAndActiveTrue(eq(merchant),any())).thenReturn(List.of(foreign),List.of(correct,correct),List.of(correct));
+        assertThrows(IllegalStateException.class, () -> service.list(ACTOR,merchant,null,20));
+        assertThrows(IllegalStateException.class, () -> service.list(ACTOR,merchant,null,20));
+        when(stores.findAllByMerchantIdAndIdInAndStatus(eq(merchant),any(),eq(StoreStatus.ACTIVE))).thenReturn(
+            List.of(new Store(storeId,UUID.randomUUID(),"ST1","Foreign",now)));
+        assertThrows(IllegalStateException.class, () -> service.list(ACTOR,merchant,null,20));
+    }
+
+    @Test
     void cursorAndLimitNeverExceedFixedBoundAndAreExclusive() {
         ownerAccess();
         var owner = membership(ownerId, MerchantRole.OWNER);
@@ -130,7 +167,6 @@ class OperatorRosterServiceTest {
             eq(merchant), eq(ownerId), any(Pageable.class)))
             .thenReturn(List.of(cashier));
         when(users.findAllById(any())).thenReturn(List.of(
-            new PosUser(ownerId, ACTOR, "Owner", now),
             new PosUser(cashierId, "cashier", "Cashier", now)));
         var next = service.list(ACTOR, merchant, ownerId, 1);
         assertEquals(cashierId, next.operators().getFirst().userId());
