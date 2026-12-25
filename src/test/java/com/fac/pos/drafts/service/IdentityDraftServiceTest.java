@@ -208,6 +208,45 @@ class IdentityDraftServiceTest {
     }
 
     @Test
+    void storedDraftGetAndLatestCannotExposeMalformedIdentityPayload() {
+        var invalidLines = List.of(
+            List.<IdentityDraftLine>of(),
+            List.of(lines.getFirst(), lines.getFirst()),
+            List.of(new IdentityDraftLine("bad barcode", "SKU-12", "Ürün", 2)),
+            List.of(new IdentityDraftLine("8690000000012", "SKU-12", "Ürün", 1000)),
+            List.of(new IdentityDraftLine("8690000000012", " ", "Ürün", 2)),
+            List.of(new IdentityDraftLine("8690000000012", "SKU-12", "X".repeat(301), 2)));
+        var invalidRows = new java.util.ArrayList<Row>();
+        for (var invalid : invalidLines) invalidRows.add(row(1, author, store, invalid));
+        invalidRows.add(row(0, author, store, lines));
+        invalidRows.add(new Row(draft, merchant, store, terminal, author, 1, lines, null));
+        invalidRows.add(new Row(draft, merchant, store, terminal, author, 1, lines, instant.plusNanos(1)));
+        for (var malformed : invalidRows) {
+            when(repository.findOwned(merchant, store, terminal, author, draft)).thenReturn(Optional.of(malformed));
+            when(repository.latest(merchant, store, terminal, author)).thenReturn(Optional.of(malformed));
+            assertThrows(IllegalStateException.class, () ->
+                service.get("verified-user", merchant, store, terminal, draft));
+            assertThrows(IllegalStateException.class, () ->
+                service.latest("verified-user", merchant, store, terminal));
+        }
+        var valid = List.of(new IdentityDraftLine("001", "SKU", "Ürün", 1),
+            new IdentityDraftLine("1", "sku", "Ürün", 999));
+        when(repository.findOwned(merchant, store, terminal, author, draft))
+            .thenReturn(Optional.of(row(1, author, store, valid)));
+        assertEquals(valid, service.get("verified-user", merchant, store, terminal, draft).items());
+    }
+
+    @Test
+    void createAndUpdateRejectInvalidPersistedTimestampEvenWithExactItemsAndVersion() {
+        when(repository.findOwned(merchant, store, terminal, author, draft))
+            .thenReturn(Optional.of(new Row(draft, merchant, store, terminal, author, 1, lines, null)),
+                Optional.of(new Row(draft, merchant, store, terminal, author, 2, lines, null)));
+        assertThrows(IllegalStateException.class, () -> service.create("verified-user", cmd(null, lines)));
+        when(repository.update(draft, merchant, store, terminal, author, 1, lines, instant)).thenReturn(1);
+        assertThrows(IllegalStateException.class, () -> service.update("verified-user", cmd(1, lines)));
+    }
+
+    @Test
     void scopedLookupMissPreservesNotFoundAndCreateConflict() {
         when(repository.findOwned(merchant, store, terminal, author, draft)).thenReturn(Optional.empty());
         assertEquals(404, assertThrows(ResponseStatusException.class,

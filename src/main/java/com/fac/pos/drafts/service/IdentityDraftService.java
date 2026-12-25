@@ -187,10 +187,7 @@ public class IdentityDraftService {
         for (var row : rows) {
             if (row == null || row.id() == null || row.updatedAt() == null
                     || row.version() < 1 || row.itemCount() < 1 || row.itemCount() > 80
-                    || row.updatedAt().getNano() % 1000 != 0
-                    || row.updatedAt().isBefore(Instant.parse("0001-01-01T00:00:00Z"))
-                    || !row.updatedAt().isBefore(Instant.parse("9999-12-31T23:59:59.999999999Z"))
-                    || !seen.add(row.id())) throw invalidHistory();
+                    || !validStoredTimestamp(row.updatedAt()) || !seen.add(row.id())) throw invalidHistory();
             if (previous != null) {
                 int timeOrder = row.updatedAt().compareTo(previous);
                 if (timeOrder > 0 || (timeOrder == 0 && postgresUuidCompare(row.id(), previousId) >= 0)) {
@@ -225,7 +222,17 @@ public class IdentityDraftService {
             && user.equals(row.userId());
     }
 
+    private static boolean validStoredTimestamp(Instant at) {
+        return at != null && at.getNano() % 1000 == 0
+            && !at.isBefore(Instant.parse("0001-01-01T00:00:00Z"))
+            && at.isBefore(Instant.parse("9999-12-31T23:59:59.999999999Z"));
+    }
+
     private static IdentityDraftResponse toResponse(Row row) {
+        if (row.id() == null || row.version() < 1 || !validStoredTimestamp(row.updatedAt())
+                || !validLines(row.items())) {
+            throw new IllegalStateException("Inconsistent identity draft readback");
+        }
         return new IdentityDraftResponse(row.id(), row.merchantId(), row.storeId(),
             row.terminalId(), row.version(), "UNPRICED", row.items(), row.updatedAt());
     }
@@ -240,17 +247,25 @@ public class IdentityDraftService {
                 || command.items().size() > 80) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid identity draft");
         }
+        if (!validLines(command.items())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid identity draft line");
+        }
+    }
+
+    private static boolean validLines(List<IdentityDraftLine> items) {
+        if (items == null || items.isEmpty() || items.size() > 80) return false;
         Set<String> barcodes = new HashSet<>();
-        for (IdentityDraftLine line : command.items()) {
+        for (IdentityDraftLine line : items) {
             if (line == null || line.barcode() == null
                     || !line.barcode().matches(BARCODE_REGEX)
                     || !validText(line.stockCode(), 100)
                     || !validText(line.description(), 300)
                     || line.quantity() == null || line.quantity() < 1 || line.quantity() > 999
                     || !barcodes.add(line.barcode())) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid identity draft line");
+                return false;
             }
         }
+        return true;
     }
 
     private static boolean validText(String s, int maxLength) {

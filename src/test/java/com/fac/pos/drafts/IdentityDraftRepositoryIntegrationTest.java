@@ -113,6 +113,16 @@ class IdentityDraftRepositoryIntegrationTest {
             cursor.updatedAt().toString(), cursor.draftId());
         assertEquals(List.of(low, oldest), secondResponse.drafts().stream().map(d -> d.draftId()).toList());
 
+        assertEquals(items, service.get("test-owner", merchant, store, terminal, newest).items());
+        assertEquals(items, service.latest("test-owner", merchant, store, terminal).items());
+        // Historical/corrupt JSON may satisfy the array constraint but not admitted line semantics.
+        jdbc.update("""
+            UPDATE pos_identity_drafts SET items_json=CAST(? AS jsonb) WHERE id=?
+            """, "[{\"barcode\":\"0869000000001\",\"stockCode\":\"SKU-001\",\"description\":\"Ürün\",\"quantity\":1000}]", newest);
+        assertThrows(IllegalStateException.class, () -> service.get("test-owner", merchant, store, terminal, newest));
+        assertThrows(IllegalStateException.class, () -> service.latest("test-owner", merchant, store, terminal));
+
+
     }
 
     @Test

@@ -1258,3 +1258,8 @@ merge checkpoint.
 
 - Existing bounded own-terminal history validates returned rows, exact UUID uniqueness, version/count, microsecond date bounds and strict descending timestamp/unsigned PostgreSQL UUID order including exclusive cursor. Empty/short pages valid; existing mobile decoder already matches; no API, schema, query, stock, finance or provider change.
 - Java25 full non-Docker 740/740, targeted 27/27 incl 19 service,6 controller,2 actual PG16.16 repository→service. No CI/main/device/provider/production. [Session](docs/agent/sessions/2026-12-25-pos-be-023-draft-history-integrity.md).
+
+## 2026-12-25 | POS-BE-018 | Persisted display-only draft readback integrity
+
+- Reuse existing nonfinancial line admission at persisted GET/latest/create/update response: bounded exact barcode identity, distinct barcode, quantity 1..999, bounded nonblank display fields, valid version and microsecond-compatible timestamp. Historical invalid JSON fails closed; no text normalization/API/query/schema/authority change. Mobile companion aligned.
+- Java25 742/742 non-Docker; 29/29 targeted incl 21 service,6 controller,2 actual PG16.16 repository→service with synthetic invalid historical line. Prior exact history candidate 1047/1047 full and pristine package. No CI/main/device/provider/production. [Session](docs/agent/sessions/2026-12-25-pos-be-018-draft-readback-integrity.md).
