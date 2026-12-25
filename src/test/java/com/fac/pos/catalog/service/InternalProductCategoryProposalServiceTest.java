@@ -411,4 +411,94 @@ class InternalProductCategoryProposalServiceTest {
         verify(assignments, never()).saveAndFlush(any());
     }
 
+
+    @Test void invalidCategorySliceShapesAndDuplicateCodesFailClosed() {
+        allow();
+        var first = category(merchant);
+        var duplicateCode = new InternalCategoryProposal(UUID.randomUUID(), merchant, store,
+            "DRINKS", "Different label", actor, Instant.now());
+        var second = new InternalCategoryProposal(UUID.randomUUID(), merchant, store,
+            "FOOD", "Food", actor, Instant.now());
+        for (var invalid : List.of(
+                new SliceImpl<>(List.of(first, second), PageRequest.of(0, 1), false),
+                new SliceImpl<>(List.of(first), PageRequest.of(0, 2), true),
+                new SliceImpl<>(List.<InternalCategoryProposal>of(), PageRequest.of(0, 2), true),
+                new SliceImpl<>(List.of(first, first), PageRequest.of(0, 2), false),
+                new SliceImpl<>(List.of(first, duplicateCode), PageRequest.of(0, 2), false))) {
+            when(categories.findByMerchantIdAndStatus(eq(merchant),
+                eq(InternalCategoryProposal.Status.PROPOSED_UNVERIFIED), any())).thenReturn(invalid);
+            assertThrows(IllegalStateException.class, () ->
+                service.listCategories("owner", merchant, store, 0, invalid.getSize()));
+        }
+        when(categories.findByMerchantIdAndStatus(eq(merchant),
+            eq(InternalCategoryProposal.Status.PROPOSED_UNVERIFIED), any()))
+            .thenReturn(new SliceImpl<>(List.of(first, second), PageRequest.of(0, 2), true));
+        assertEquals(List.of(first.getId(), second.getId()), service.listCategories(
+            "owner", merchant, store, 0, 2).categories().stream().map(
+                InternalProductCategoryProposalService.CategoryReceipt::id).toList());
+        verifyNoInteractions(products, assignments, audit);
+    }
+
+    @Test void categoryAssignmentsRejectRepeatedLinkBeforeReadingProducts() {
+        validReferences();
+        var first = new InternalProductCategoryProposal(UUID.randomUUID(),
+            merchant, store, productId, categoryId, actor, Instant.now());
+        var duplicate = new InternalProductCategoryProposal(UUID.randomUUID(),
+            merchant, store, productId, categoryId, actor, Instant.now());
+        var impossible = new SliceImpl<>(List.of(first, duplicate), PageRequest.of(0, 20), false);
+        when(assignments.findByMerchantIdAndProductIdAndStatus(eq(merchant), eq(productId),
+            eq(InternalProductCategoryProposal.Status.PROPOSED_UNVERIFIED), any()))
+            .thenReturn(impossible);
+        when(assignments.findActiveProductHistoryForCategory(eq(merchant), eq(categoryId),
+            eq(InternalProductCategoryProposal.Status.PROPOSED_UNVERIFIED), any()))
+            .thenReturn(impossible);
+        assertThrows(IllegalStateException.class, () ->
+            service.listProductCategories("owner", merchant, store, productId, 0, 20));
+        assertThrows(IllegalStateException.class, () ->
+            service.listProposedCategoryProducts("owner", merchant, store, categoryId, 0, 20));
+        verify(products, never()).findByMerchantIdAndIdInAndActiveTrue(any(), anyList());
+        verifyNoInteractions(audit);
+    }
+
+    @Test void wrongSameMerchantReferenceCannotCreateAnAssignmentOrReadReversePage() {
+        validReferences();
+        when(products.findByIdAndMerchantIdAndActiveTrue(productId, merchant))
+            .thenReturn(Optional.of(new InternalCatalogProduct(UUID.randomUUID(), merchant,
+                "OTHER", "Other", Instant.now())));
+        assertThrows(IllegalStateException.class, () ->
+            service.proposeProductCategory("owner", merchant, store, productId, categoryId));
+        validReferences();
+        when(categories.findByIdAndMerchantIdAndStatus(categoryId, merchant,
+            InternalCategoryProposal.Status.PROPOSED_UNVERIFIED)).thenReturn(Optional.of(
+                new InternalCategoryProposal(UUID.randomUUID(), merchant, store,
+                    "OTHER", "Other", actor, Instant.now())));
+        assertThrows(IllegalStateException.class, () ->
+            service.proposeProductCategory("owner", merchant, store, productId, categoryId));
+        assertThrows(IllegalStateException.class, () ->
+            service.listProposedCategoryProducts("owner", merchant, store, categoryId, 0, 20));
+        verifyNoInteractions(assignments, audit);
+    }
+
+    @Test void reverseCategoryRejectsExtraAndUnrequestedProducts() {
+        validReferences();
+        var link = new InternalProductCategoryProposal(UUID.randomUUID(),
+            merchant, store, productId, categoryId, actor, Instant.now());
+        when(assignments.findActiveProductHistoryForCategory(eq(merchant), eq(categoryId),
+            eq(InternalProductCategoryProposal.Status.PROPOSED_UNVERIFIED), any()))
+            .thenReturn(new SliceImpl<>(List.of(link), PageRequest.of(0, 20), false));
+        var expected = new InternalCatalogProduct(productId, merchant, "SKU-01", "Water", Instant.now());
+        var extra = new InternalCatalogProduct(UUID.randomUUID(), merchant, "SKU-02", "Other", Instant.now());
+        for (var invalid : List.of(List.of(expected, extra), List.of(extra))) {
+            when(products.findByMerchantIdAndIdInAndActiveTrue(merchant, List.of(productId)))
+                .thenReturn(invalid);
+            assertThrows(IllegalStateException.class, () ->
+                service.listProposedCategoryProducts("owner", merchant, store, categoryId, 0, 20));
+        }
+        when(products.findByMerchantIdAndIdInAndActiveTrue(merchant, List.of(productId)))
+            .thenReturn(List.of(expected));
+        assertEquals(productId, service.listProposedCategoryProducts("owner", merchant,
+            store, categoryId, 0, 20).products().getFirst().productId());
+        verifyNoInteractions(audit);
+    }
+
 }

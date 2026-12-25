@@ -1196,3 +1196,8 @@ merge checkpoint.
 ## 2026-12-12 | LEG-016 #100 / LEG-017 | Consistent category identity read admission
 
 - Reuse bounded literal Unicode admission for persisted category display names and reverse category product descriptions. Malformed historical labels fail closed before publication; invalid category labels also block new assignment proposals. Valid Turkish/supplementary labels and exact links preserved. No automatic normalization, repair or deletion; historical data and audit remain unchanged. Two service tests and one actual PostgreSQL fixture regression authored, full local Java/PG NOT RUN, exact-head Verify required. No schema, API shape, flags, provider, price, inventory or financial changes. [Session](docs/agent/sessions/2026-12-12-category-read-label-integrity.md).
+
+## 2026-12-25 | LEG-016 #100 | Category proposal page identity integrity
+
+- Internal category proposals now reject impossible page shape and repeated category/assignment/link identities; reverse category projections check requested category and exact product membership before return. Same-merchant wrong exact product/category references cannot create proposed assignments. Existing manager authorization, PROPOSED_UNVERIFIED status, ordering and page limits stay unchanged. No API, schema, publication or seller/financial authority changed.
+- Java 25/Maven 3.9.11 local cloud tests: 17/17 targeted service and 716/716 non-Docker suite passed; compilation 248 main/153 test sources. PostgreSQL/Testcontainers and exact-head CI NOT RUN. #100 remains OPEN for approved cashier catalog/provider acceptance. [Session](docs/agent/sessions/2026-12-25-leg-016-category-integrity.md).
