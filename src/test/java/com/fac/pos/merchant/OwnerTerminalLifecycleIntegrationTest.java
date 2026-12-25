@@ -184,6 +184,47 @@ class OwnerTerminalLifecycleIntegrationTest {
     }
 
     @Test
+    void concurrentLocalRevokesProduceExactlyOnePendingCleanupAndAudit() throws Exception {
+        String identityId = "revoke-race-" + UUID.randomUUID();
+        Instant now = Instant.now();
+        identities.save(new LoginIdentity(identityId, IdentityStatus.ACTIVE, now, now, null, Map.of()));
+        var setup = bootstrap.provision(new OwnerBootstrapService.OwnerBootstrapCommand(
+            "REV-" + UUID.randomUUID().toString().substring(0, 12),
+            "Synthetic merchant", "FIRST", "Synthetic store",
+            identityId, "Synthetic owner", "OFFLINE-SYNTHETIC-REVOKE"));
+        UUID terminalId = terminals.registerPending(identityId, setup.merchantId(), setup.storeId(), "POS-REV");
+        var ready = new java.util.concurrent.CountDownLatch(2);
+        var go = new java.util.concurrent.CountDownLatch(1);
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            java.util.concurrent.Callable<Boolean> revoke = () -> {
+                ready.countDown();
+                assertTrue(go.await(10, java.util.concurrent.TimeUnit.SECONDS));
+                try {
+                    terminals.revoke(identityId, setup.merchantId(), setup.storeId(), terminalId);
+                    return true;
+                } catch (IllegalStateException alreadyRevoked) {
+                    assertEquals("Terminal already revoked", alreadyRevoked.getMessage());
+                    return false;
+                }
+            };
+            var a = pool.submit(revoke);
+            var b = pool.submit(revoke);
+            assertTrue(ready.await(10, java.util.concurrent.TimeUnit.SECONDS));
+            go.countDown();
+            assertTrue(a.get(15, java.util.concurrent.TimeUnit.SECONDS)
+                != b.get(15, java.util.concurrent.TimeUnit.SECONDS));
+        }
+        assertEquals(TerminalStatus.REVOKED, terminalRepository.findById(terminalId).orElseThrow().getStatus());
+        var pending = credentialRevocations.findByMerchantIdAndStoreIdAndTerminalId(
+            setup.merchantId(), setup.storeId(), terminalId).orElseThrow();
+        assertEquals(TerminalCredentialRevocation.Status.PENDING, pending.getStatus());
+        assertEquals(setup.ownerUserId(), pending.getRequestedByUserId());
+        assertEquals(null, pending.getAcknowledgedAt());
+        assertEquals(1, audit.findByMerchantIdOrderByCreatedAtDesc(setup.merchantId()).stream()
+            .filter(event -> "TERMINAL_REVOKED".equals(event.getAction())).count());
+    }
+
+    @Test
     void v4ChallengePersistsNonceDigestAndCannotBeVerifiedWithoutTrustedHardwareKey() {
         String identityId = "device-owner-" + UUID.randomUUID();
         Instant now = Instant.now();

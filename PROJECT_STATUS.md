@@ -1323,3 +1323,8 @@ merge checkpoint.
 
 - Exact active identity and existing POS user checked before merchant creation; exact saved merchant/user/store/membership receipt before audit, inactive users denied, existing global name preserved. Two simultaneous synthetic commands for same merchant code create exactly one owner/store/audit with no losing identity's orphan POS user. Default OFF, no entrypoint or provider activation.
 - 24/24 targeted unit and9/9 actual PostgreSQL owner lifecycle tests PASS. Prior exact throttle candidate 1084/1084 and package SUCCESS. No schema/permission/CI/main/production changes. [Session](docs/agent/sessions/2026-12-25-pos-be-004-owner-bootstrap-integrity.md).
+
+## 2026-12-25 | LEG-005 #95 / POS-OPS-004 | Local revocation/witness integrity
+
+- Exact authorized MANAGE_TERMINALS scope, locked terminal identity and PENDING register receipt; exact scoped active trust key and PENDING remote-cleanup receipt before success. Real concurrent local revoke produces one winner, one already-revoked denial, one pending obligation and audit. No actual provider revocation ACK, device activation, endpoint/schema/permission change.
+- 9/9 targeted service and10/10 actual PostgreSQL owner/terminal tests PASS. Prior exact offline bootstrap candidate 1088/1088 and package SUCCESS. #95 OPEN. [Session](docs/agent/sessions/2026-12-25-leg-005-terminal-revocation-integrity.md).

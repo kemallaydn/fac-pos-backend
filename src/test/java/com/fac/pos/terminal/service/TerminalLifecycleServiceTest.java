@@ -37,6 +37,7 @@ class TerminalLifecycleServiceTest {
         terminals, keys, revocations, authorization, audit);
 
     private void authorize() {
+        when(revocations.saveAndFlush(any(TerminalCredentialRevocation.class))).thenAnswer(i -> i.getArgument(0));
         when(authorization.requireStorePermission("owner-identity", merchant, store,
             PosPermission.MANAGE_TERMINALS))
             .thenReturn(new PosAuthorizationService.AuthorizedStore(
@@ -116,5 +117,54 @@ class TerminalLifecycleServiceTest {
         assertThrows(IllegalArgumentException.class, () ->
             service.registerPending("owner-identity", merchant, store, "POS-01 | dangerous"));
         verifyNoInteractions(terminals, keys, revocations, audit);
+    }
+
+    @Test
+    void wrongAuthorizedScopeCannotReadOrMutateTerminal() {
+        when(authorization.requireStorePermission("owner-identity", merchant, store,
+            PosPermission.MANAGE_TERMINALS))
+            .thenReturn(new PosAuthorizationService.AuthorizedStore(
+                actor, merchant, UUID.randomUUID(), MerchantRole.OWNER));
+        assertThrows(AccessDeniedException.class, () -> service.revoke("owner-identity", merchant, store, UUID.randomUUID()));
+        verifyNoInteractions(terminals, keys, revocations, audit);
+    }
+
+    @Test
+    void foreignLockedTerminalCannotBeRevoked() {
+        authorize();
+        UUID id = UUID.randomUUID();
+        var foreign = new Terminal(id, UUID.randomUUID(), store, "POS-foreign", Instant.now());
+        when(terminals.lockByIdAndMerchantIdAndStoreId(id, merchant, store)).thenReturn(Optional.of(foreign));
+        assertThrows(AccessDeniedException.class, () -> service.revoke("owner-identity", merchant, store, id));
+        assertEquals(TerminalStatus.PENDING, foreign.getStatus());
+        verifyNoInteractions(keys, revocations, audit);
+    }
+
+    @Test
+    void foreignTrustedKeyCannotBeRevoked() {
+        authorize();
+        UUID id = UUID.randomUUID();
+        var terminal = new Terminal(id, merchant, store, "POS-02", Instant.now());
+        when(terminals.lockByIdAndMerchantIdAndStoreId(id, merchant, store)).thenReturn(Optional.of(terminal));
+        var foreign = new TrustedTerminalDeviceKey(UUID.randomUUID(), UUID.randomUUID(), store, id,
+            "TEST_SPKI", "a".repeat(64), "TEST_ISSUER", "b".repeat(64),
+            actor, Instant.now().minusSeconds(10), Instant.now().plusSeconds(60), Instant.now());
+        when(keys.findByMerchantIdAndStoreIdAndTerminalIdAndRevokedAtIsNull(merchant, store, id))
+            .thenReturn(Optional.of(foreign));
+        assertThrows(IllegalStateException.class, () -> service.revoke("owner-identity", merchant, store, id));
+        org.junit.jupiter.api.Assertions.assertNull(foreign.getRevokedAt());
+        verifyNoInteractions(revocations, audit);
+    }
+
+    @Test
+    void invalidCleanupReceiptDoesNotReportSuccessfulRevocation() {
+        authorize();
+        UUID id = UUID.randomUUID();
+        var terminal = new Terminal(id, merchant, store, "POS-02", Instant.now());
+        when(terminals.lockByIdAndMerchantIdAndStoreId(id, merchant, store)).thenReturn(Optional.of(terminal));
+        when(revocations.saveAndFlush(any(TerminalCredentialRevocation.class))).thenReturn(
+            new TerminalCredentialRevocation(UUID.randomUUID(), merchant, store, id, actor, Instant.now()));
+        assertThrows(IllegalStateException.class, () -> service.revoke("owner-identity", merchant, store, id));
+        verifyNoInteractions(audit);
     }
 }
