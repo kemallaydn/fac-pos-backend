@@ -1239,3 +1239,8 @@ merge checkpoint.
 ## 2026-12-25 | Consolidated draft/terminal integrity verification
 
 - #103 and #95 staged slices integrated with prior catalog/auth/unit/point/report/stock evidence. Exact combined Java25/Maven 736/736 non-Docker + 306/306 real PG16.16 tests (31 classes), total 1042/1042, no error/failure/skip; all disposable clusters stopped. Pristine Maven package SUCCESS. No CI/main/provider/device/financial authority/production; external acceptance OPEN. [Session](docs/agent/sessions/2026-12-25-fac-pos-draft-activation-verified.md).
+
+## 2026-12-25 | LEG-018 #101 / LEG-012 #98 | Exact SKU page integrity
+
+- Shared authenticated catalog page now rejects exact duplicate SKU on different product IDs before alias read, matching V36 merchant-wide exact unique SKU and companion mobile decoder. Preserve distinct case and leading zeros; no query, wire, schema, authority or device/provider changes.
+- Local Java25 738/738 non-Docker; 59/59 targeted (29 service/list + 30 real PG16.16 catalog schema/HTTP JWT/RBAC), exact SKU variants and inactive uniqueness verified. No CI/main/provider/device/production. [Session](docs/agent/sessions/2026-12-25-leg-018-exact-sku-page.md).

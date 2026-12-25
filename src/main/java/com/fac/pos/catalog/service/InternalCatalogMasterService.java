@@ -193,12 +193,16 @@ public class InternalCatalogMasterService {
             throw new IllegalStateException("Inconsistent catalog product page size");
         }
         var seenProductIds = new HashSet<UUID>();
+        var seenSkus = new HashSet<String>();
         for (var product : rows) {
             if (product == null || product.getId() == null || !merchantId.equals(product.getMerchantId())
                     || !product.isActive() || !seenProductIds.add(product.getId())) {
                 throw new IllegalStateException("Inconsistent catalog product identity");
             }
             requireValidStoredCode(product.getSku());
+            if (!seenSkus.add(product.getSku())) {
+                throw new IllegalStateException("Inconsistent catalog SKU identity");
+            }
         }
         if (rows.isEmpty()) {
             return new ListedProducts(merchantId, storeId, page, limit, false, List.of());

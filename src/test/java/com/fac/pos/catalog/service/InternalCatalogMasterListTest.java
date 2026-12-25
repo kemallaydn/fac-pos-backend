@@ -214,6 +214,45 @@ class InternalCatalogMasterListTest {
     }
 
     @Test
+    void exactDuplicateSkuCannotReachAliasesOnEitherListRoute() {
+        var stamp = Instant.parse("2026-12-01T10:00:00Z");
+        var first = new InternalCatalogProduct(UUID.randomUUID(), merchantId, "SKU-01", "Elma", stamp);
+        var second = new InternalCatalogProduct(UUID.randomUUID(), merchantId, "SKU-01", "Elma", stamp);
+        var malformed = new SliceImpl<>(List.of(first, second), PageRequest.of(0, 20), false);
+        when(products.findByMerchantIdAndActiveTrue(eq(merchantId), any(Pageable.class))).thenReturn(malformed);
+        when(products.searchActiveMerchantIdentity(eq(merchantId), eq("Elma"), any(Pageable.class))).thenReturn(malformed);
+        assertThrows(IllegalStateException.class,
+            () -> service.listProducts("owner", merchantId, storeId, 0, 20));
+        assertThrows(IllegalStateException.class,
+            () -> service.listProducts("owner", merchantId, storeId, 0, 20, "Elma"));
+        assertThrows(IllegalStateException.class,
+            () -> service.searchForAttestedTerminal("reader", merchantId, storeId, UUID.randomUUID(), "Elma", 0, 20));
+        verifyNoInteractions(barcodes, audit);
+    }
+
+    @Test
+    void caseAndLeadingZeroSkuVariantsRemainDistinctExactIdentities() {
+        var stamp = Instant.parse("2026-12-01T10:00:00Z");
+        var rows = List.of(
+            new InternalCatalogProduct(UUID.randomUUID(), merchantId, "SKU-01", "Elma", stamp),
+            new InternalCatalogProduct(UUID.randomUUID(), merchantId, "sku-01", "Elma", stamp),
+            new InternalCatalogProduct(UUID.randomUUID(), merchantId, "SKU-1", "Elma", stamp));
+        var slice = new SliceImpl<>(rows, PageRequest.of(0, 20), false);
+        when(products.findByMerchantIdAndActiveTrue(eq(merchantId), any(Pageable.class))).thenReturn(slice);
+        when(products.searchActiveMerchantIdentity(eq(merchantId), eq("Elma"), any(Pageable.class))).thenReturn(slice);
+        when(barcodes.findByMerchantIdAndProductIdInOrderByBarcodeAsc(eq(merchantId),
+            eq(rows.stream().map(InternalCatalogProduct::getId).toList()), eq(PageRequest.of(0, 601))))
+            .thenReturn(java.util.stream.IntStream.range(0, rows.size()).mapToObj(i ->
+                new InternalCatalogBarcode(UUID.randomUUID(), merchantId, rows.get(i).getId(), "B"+i, stamp)).toList());
+        var expected = List.of("SKU-01","sku-01","SKU-1");
+        assertEquals(expected, service.listProducts("owner", merchantId, storeId, 0, 20)
+            .products().stream().map(InternalCatalogMasterService.ListedProduct::sku).toList());
+        assertEquals(expected, service.searchForAttestedTerminal("reader", merchantId, storeId, UUID.randomUUID(),
+            "Elma", 0, 20).products().stream().map(InternalCatalogMasterService.ListedProduct::sku).toList());
+        verifyNoInteractions(audit);
+    }
+
+    @Test
     void duplicateExactAliasesWithinOrAcrossProductsNeverPublishList() {
         var stamp = Instant.parse("2026-12-01T10:00:00Z");
         var first = new InternalCatalogProduct(UUID.randomUUID(), merchantId, "SKU-A", "Elma", stamp);
