@@ -1211,3 +1211,8 @@ merge checkpoint.
 
 - Point lookup verifies exact merchant/barcode/requested product ID and active status; invalid persisted SKU and alias code cannot escape identity-only reads. Existing leading-zero string and NOT_FOUND semantics preserved. No provider, publication, monetary fields, stock or API/schema change.
 - Java25 targeted 27/27, non-Docker 727/727, existing catalog HTTP/JWT/RBAC 25/25 against clean UTF8 PostgreSQL16.16 (63 migrations); test-local connection-only harness restored. No CI/production/device/provider. [Session](docs/agent/sessions/2026-12-25-leg-018-exact-point-identity.md).
+
+## 2026-12-25 | POS-ARCH-003 B135/B137 | Correct stock contention evidence
+
+- Existing mixed single/basket test wrongly counted single-item INSUFFICIENT replay receipt as held stock. Untouched main reproduces 2/24 original assertion failures, candidate 24/24; same runtime/test code on both and exclusive HELD/reserved-atom assertions passed. Correct only test expectations, assert HELD vs INSUFFICIENT, actual hold states, denied batch rollback, deterministic both winner orders and immutable replay; 24 race repetitions. No app, schema, authority or contract changes.
+- Corrected class 44/44 and all 31 real PostgreSQL16.16 UTF8/SCRAM integration classes 305/305 PASS, temporary per-class local lifecycle adapter only, no Docker/CI/provider/device/production; prior runtime non-Docker 727/727. [Session](docs/agent/sessions/2026-12-25-stock-hold-contention-evidence.md).

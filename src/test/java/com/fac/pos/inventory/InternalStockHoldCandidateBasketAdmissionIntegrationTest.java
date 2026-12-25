@@ -331,7 +331,7 @@ class InternalStockHoldCandidateBasketAdmissionIntegrationTest {
         assertEquals(0, receipts(pair.b()));
     }
 
-    @Test
+    @org.junit.jupiter.api.RepeatedTest(24)
     void singleItemAdmissionAndMultiLineBasketCannotBothClaimLastAtom()
             throws Exception {
         Pair pair = seed(1, 1);
@@ -352,16 +352,71 @@ class InternalStockHoldCandidateBasketAdmissionIntegrationTest {
             gate.countDown();
             var x = batch.get(30, TimeUnit.SECONDS);
             var y = single.get(30, TimeUnit.SECONDS);
-            assertNotEquals(x == Outcome.HELD,
-                y == InternalStockHoldCandidateAdmission.Outcome.HELD);
-            assertEquals(1, balance(pair.a(), "reserved_atoms"));
-            assertEquals(x == Outcome.HELD ? 1 : 0,
-                balance(pair.b(), "reserved_atoms"));
-            assertEquals(1, receipts(pair.a()));
-            assertEquals(x == Outcome.HELD ? 1 : 0, receipts(pair.b()));
+            assertOverlapOutcome(pair, x, y);
         } finally {
             gate.countDown();
             pool.shutdownNow();
+        }
+    }
+
+    private int receiptsWithOutcome(Scope scope, String outcome) {
+        return jdbc.queryForObject("""
+            SELECT count(*) FROM pos_internal_stock_hold_candidate_receipts
+            WHERE merchant_id = ? AND store_id = ? AND product_id = ?
+              AND unit_id = ? AND outcome = ?
+            """, Integer.class, scope.merchantId(), scope.storeId(),
+            scope.productId(), scope.unitId(), outcome);
+    }
+
+    private void assertOverlapOutcome(Pair pair, Outcome basket,
+            InternalStockHoldCandidateAdmission.Outcome single) {
+        boolean basketHeld = basket == Outcome.HELD;
+        assertNotEquals(basketHeld, single == InternalStockHoldCandidateAdmission.Outcome.HELD);
+        assertEquals(1, balance(pair.a(), "reserved_atoms"));
+        assertEquals(basketHeld ? 1 : 0, balance(pair.b(), "reserved_atoms"));
+        assertEquals(1, receiptsWithOutcome(pair.a(), "HELD"));
+        assertEquals(basketHeld ? 1 : 0, receiptsWithOutcome(pair.a(), "INSUFFICIENT"));
+        // A single-item denial is an immutable replay receipt, NOT stock held.
+        // Conversely a denied basket rolls back every V56 candidate line receipt.
+        assertEquals(basketHeld ? 2 : 1, receipts(pair.a()));
+        assertEquals(1, holdStates(pair.a()));
+        assertEquals(basketHeld ? 1 : 0, receiptsWithOutcome(pair.b(), "HELD"));
+        assertEquals(0, receiptsWithOutcome(pair.b(), "INSUFFICIENT"));
+        assertEquals(basketHeld ? 1 : 0, receipts(pair.b()));
+        assertEquals(basketHeld ? 1 : 0, holdStates(pair.b()));
+        assertEquals(1, batches(pair));
+    }
+
+    @Test
+    void eitherOverlapWinnerKeepsItsHoldAndBothRequestFingerprintsReplay() {
+        for (boolean basketFirst : new boolean[]{true, false}) {
+            Pair pair = seed(1, 1);
+            var basketRequest = UUID.randomUUID();
+            var batchId = UUID.randomUUID();
+            var singleRequest = UUID.randomUUID();
+            var singleHold = UUID.randomUUID();
+            var basket = batcher();
+            var single = new InternalStockHoldCandidateAdmission(dataSource);
+            var requested = lines(pair);
+            InternalStockHoldCandidateBasketAdmission.Receipt basketReceipt;
+            InternalStockHoldCandidateAdmission.Receipt singleReceipt;
+            if (basketFirst) {
+                basketReceipt = basket.place(basketRequest, batchId, requested);
+                singleReceipt = single.place(singleRequest, singleHold, pair.a(), 1);
+                assertEquals(Outcome.HELD, basketReceipt.outcome());
+                assertEquals(InternalStockHoldCandidateAdmission.Outcome.INSUFFICIENT,
+                    singleReceipt.outcome());
+            } else {
+                singleReceipt = single.place(singleRequest, singleHold, pair.a(), 1);
+                basketReceipt = basket.place(basketRequest, batchId, requested);
+                assertEquals(InternalStockHoldCandidateAdmission.Outcome.HELD,
+                    singleReceipt.outcome());
+                assertEquals(Outcome.INSUFFICIENT, basketReceipt.outcome());
+            }
+            assertOverlapOutcome(pair, basketReceipt.outcome(), singleReceipt.outcome());
+            assertEquals(basketReceipt, basket.place(basketRequest, batchId, requested));
+            assertEquals(singleReceipt, single.place(singleRequest, singleHold, pair.a(), 1));
+            assertOverlapOutcome(pair, basketReceipt.outcome(), singleReceipt.outcome());
         }
     }
 
