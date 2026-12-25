@@ -9,6 +9,7 @@ import com.fac.pos.pricing.entity.InternalPriceDraft.State;
 import com.fac.pos.pricing.repository.InternalPriceDraftRepository;
 import java.time.Clock;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -51,12 +52,15 @@ public class InternalPriceDraftService {
         var scope = authorization.requireStorePermission(
             verifiedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
         requireActiveProduct(merchantId, productId);
-        var draft = new InternalPriceDraft(UUID.randomUUID(), merchantId, storeId,
+        UUID draftId = UUID.randomUUID();
+        var draft = new InternalPriceDraft(draftId, merchantId, storeId,
             productId, currencyCode, minorDigits, unitPriceMinor, clock.instant());
         var saved = drafts.saveAndFlush(draft);
+        var result = exactReceipt(saved, merchantId, storeId, draftId, productId, currencyCode,
+            minorDigits, unitPriceMinor, 0);
         audit.record(merchantId, storeId, null, scope.userId(),
-            "INTERNAL_PRICE_DRAFT_CREATED", saved.getId(), null);
-        return receipt(saved);
+            "INTERNAL_PRICE_DRAFT_CREATED", result.id(), null);
+        return result;
     }
 
     @Transactional(readOnly = true)
@@ -85,7 +89,11 @@ public class InternalPriceDraftService {
         var draft = drafts.findByMerchantIdAndStoreIdAndProductIdAndCurrencyCodeAndState(
                 merchantId, storeId, productId, currencyCode, State.DRAFT)
             .orElseThrow(() -> new NoSuchElementException("Price draft unavailable"));
-        return receipt(draft);
+        var result = scopedReceipt(draft, merchantId, storeId);
+        if (!productId.equals(result.productId()) || !currencyCode.equals(result.currencyCode())) {
+            throw invalidPersistence();
+        }
+        return result;
     }
 
     /**
@@ -106,24 +114,34 @@ public class InternalPriceDraftService {
                 draft.getRowVersion().longValue() != expectedVersion) {
             throw new OptimisticLockingFailureException("Stale internal price draft");
         }
+        if (expectedVersion == Long.MAX_VALUE) {
+            throw new OptimisticLockingFailureException("Internal price draft version exhausted");
+        }
+        var before = receipt(draft);
         draft.revise(nextUnitPriceMinor, clock.instant());
         var saved = drafts.saveAndFlush(draft);
+        var result = exactReceipt(saved, merchantId, storeId, draftId, before.productId(),
+            before.currencyCode(), before.minorDigits(), nextUnitPriceMinor, expectedVersion + 1);
         audit.record(merchantId, storeId, null, scope.userId(),
-            "INTERNAL_PRICE_DRAFT_REVISED", saved.getId(), null);
-        return receipt(saved);
+            "INTERNAL_PRICE_DRAFT_REVISED", result.id(), null);
+        return result;
     }
 
     private InternalPriceDraft requireActiveDraft(UUID merchantId, UUID storeId, UUID draftId) {
         var draft = drafts.findByIdAndMerchantIdAndStoreIdAndState(
                 draftId, merchantId, storeId, State.DRAFT)
             .orElseThrow(() -> new NoSuchElementException("Price draft unavailable"));
-        requireActiveProduct(merchantId, draft.getProductId());
+        var stored = scopedReceipt(draft, merchantId, storeId);
+        if (!draftId.equals(stored.id())) throw invalidPersistence();
+        requireActiveProduct(merchantId, stored.productId());
         return draft;
     }
 
     private void requireActiveProduct(UUID merchantId, UUID productId) {
-        products.findByIdAndMerchantIdAndActiveTrue(productId, merchantId)
+        var product = products.findByIdAndMerchantIdAndActiveTrue(productId, merchantId)
             .orElseThrow(() -> new NoSuchElementException("Active product unavailable"));
+        if (!productId.equals(product.getId()) || !Objects.equals(merchantId, product.getMerchantId())
+                || !product.isActive()) throw invalidPersistence();
     }
 
     private static void checkIdentity(UUID id) {
@@ -137,9 +155,36 @@ public class InternalPriceDraftService {
         }
     }
 
+    private static DraftReceipt scopedReceipt(InternalPriceDraft draft, UUID merchantId, UUID storeId) {
+        var stored = receipt(draft);
+        if (!Objects.equals(merchantId, stored.merchantId()) || !Objects.equals(storeId, stored.storeId())) {
+            throw invalidPersistence();
+        }
+        return stored;
+    }
+
+    private static DraftReceipt exactReceipt(InternalPriceDraft draft, UUID merchantId, UUID storeId,
+            UUID id, UUID productId, String currency, int digits, long amount, long version) {
+        var stored = scopedReceipt(draft, merchantId, storeId);
+        if (!id.equals(stored.id()) || !productId.equals(stored.productId())
+                || !currency.equals(stored.currencyCode()) || digits != stored.minorDigits()
+                || amount != stored.unitPriceMinor() || version != stored.version()) {
+            throw invalidPersistence();
+        }
+        return stored;
+    }
+
+    private static IllegalStateException invalidPersistence() {
+        return new IllegalStateException("Unverified draft persistence state");
+    }
+
     private static DraftReceipt receipt(InternalPriceDraft draft) {
-        if (draft.getRowVersion() == null || draft.getState() != State.DRAFT) {
-            throw new IllegalStateException("Unverified draft persistence state");
+        if (draft == null || draft.getId() == null || draft.getMerchantId() == null
+                || draft.getStoreId() == null || draft.getProductId() == null
+                || draft.getCurrencyCode() == null || !draft.getCurrencyCode().matches("[A-Z]{3}")
+                || draft.getMinorDigits() < 0 || draft.getMinorDigits() > 3 || draft.getUnitPriceMinor() <= 0
+                || draft.getRowVersion() == null || draft.getRowVersion() < 0 || draft.getState() != State.DRAFT) {
+            throw invalidPersistence();
         }
         return new DraftReceipt(draft.getId(), draft.getMerchantId(),
             draft.getStoreId(), draft.getProductId(), draft.getCurrencyCode(),

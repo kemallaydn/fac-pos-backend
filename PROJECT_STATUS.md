@@ -1225,3 +1225,8 @@ merge checkpoint.
 ## 2026-12-25 | Consolidated integrity candidate verification
 
 - Exact combined source integrates catalog/auth/unit/point, stock contention test correction and #133 report boundary. Full local Java25/Maven 729/729 non-Docker + 305/305 PostgreSQL16.16 integration tests (31 classes), total 1034/1034, zero errors/skips, all disposable servers stopped; temporary lifecycle adapter only, no production/CI/device/provider acceptance or main merge. [Session](docs/agent/sessions/2026-12-25-fac-pos-integrity-verified.md).
+
+## 2026-12-25 | LEG-033 #103 | Private price draft scope and revision integrity
+
+- Existing default-OFF private draft paths verify exact merchant/store/product/draft/currency and valid unapproved amount, active scoped product, create/read/revise receipt including version before audit. Read final version, refuse overflowing revision with existing stale conflict. No price authority, response/permission/schema/provider/production change. #103/#207 remain OPEN.
+- Local Java25/Maven 733/733 non-Docker; 11/11 service, 32/32 related real PG16.16 UTF8 integration tests (6 classes, 7/7 draft CAS/rollback incl final version), 63 migrations. Disposable temporary lifecycle adapter only, no CI/live/device/provider. [Session](docs/agent/sessions/2026-12-25-leg-033-draft-integrity.md).

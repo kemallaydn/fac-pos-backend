@@ -126,6 +126,26 @@ class InternalPriceDraftIntegrationTest {
     }
 
     @Test
+    void lastRepresentableVersionRemainsReadableAndCannotWrapOrAudit() {
+        Scope owner = scope(MerchantRole.OWNER);
+        UUID product = product(owner, "SKU-FINAL", "000002223");
+        var draft = priceDrafts.createDraft(owner.actor(), owner.merchantId(),
+            owner.storeId(), product, "TRY", 2, 12000);
+        jdbc.update("UPDATE pos_internal_price_drafts SET row_version = ? WHERE id = ?",
+            Long.MAX_VALUE - 1, draft.id());
+        var last = priceDrafts.reviseDraft(owner.actor(), owner.merchantId(), owner.storeId(),
+            draft.id(), Long.MAX_VALUE - 1, 15000);
+        assertEquals(Long.MAX_VALUE, last.version());
+        assertEquals(last, priceDrafts.readDraftForProduct(owner.actor(), owner.merchantId(),
+            owner.storeId(), product, "TRY"));
+        assertThrows(OptimisticLockingFailureException.class, () ->
+            priceDrafts.reviseDraft(owner.actor(), owner.merchantId(), owner.storeId(),
+                draft.id(), Long.MAX_VALUE, 17000));
+        assertEquals(last, priceDrafts.readDraft(owner.actor(), owner.merchantId(), owner.storeId(), draft.id()));
+        assertEquals(1, auditCount(owner, draft.id(), "INTERNAL_PRICE_DRAFT_REVISED"));
+    }
+
+    @Test
     void activeStoreScopedUniquenessAllowsAnotherStoreButNoHiddenOverwrite() {
         Scope owner = scope(MerchantRole.OWNER);
         UUID product = product(owner, "SKU-SCOPED", "000002222");

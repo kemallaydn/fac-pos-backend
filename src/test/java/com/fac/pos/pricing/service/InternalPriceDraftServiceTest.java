@@ -58,6 +58,8 @@ class InternalPriceDraftServiceTest {
                 InternalPriceDraft saved = call.getArgument(0);
                 if (saved.getRowVersion() == null) {
                     ReflectionTestUtils.setField(saved, "rowVersion", 0L);
+                } else {
+                    ReflectionTestUtils.setField(saved, "rowVersion", saved.getRowVersion() + 1);
                 }
                 return saved;
             });
@@ -88,7 +90,7 @@ class InternalPriceDraftServiceTest {
         assertEquals(15_000L, updated.unitPriceMinor());
         assertEquals("TRY", updated.currencyCode());
         assertEquals(2, updated.minorDigits());
-        assertEquals(4L, updated.version()); // Mock persistence does not advance @Version.
+        assertEquals(5L, updated.version());
         verify(audit).record(eq(merchant), eq(store), isNull(), eq(actorUser),
             eq("INTERNAL_PRICE_DRAFT_REVISED"), eq(draftId), isNull());
     }
@@ -163,6 +165,63 @@ class InternalPriceDraftServiceTest {
             service.reviseDraft("owner", merchant, store, draftId, 4, 100));
         verify(drafts, never()).saveAndFlush(any());
         verifyNoInteractions(audit);
+    }
+
+    @Test
+    void wrongDraftScopeOrIdentityCannotReachProductStorageOrAudit() {
+        for (String field : new String[]{"id", "merchantId", "storeId"}) {
+            var original = ReflectionTestUtils.getField(draft, field);
+            ReflectionTestUtils.setField(draft, field, UUID.randomUUID());
+            assertThrows(IllegalStateException.class, () ->
+                service.readDraft("owner", merchant, store, draftId));
+            assertThrows(IllegalStateException.class, () ->
+                service.reviseDraft("owner", merchant, store, draftId, 4, 15000));
+            ReflectionTestUtils.setField(draft, field, original);
+        }
+        verifyNoInteractions(audit);
+        verify(products, never()).findByIdAndMerchantIdAndActiveTrue(any(), any());
+        verify(drafts, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void productCurrencyReadAndActiveProductAreExact() {
+        when(drafts.findByMerchantIdAndStoreIdAndProductIdAndCurrencyCodeAndState(
+                merchant, store, productId, "TRY", InternalPriceDraft.State.DRAFT))
+            .thenReturn(Optional.of(draft));
+        assertEquals(draftId, service.readDraftForProduct("owner", merchant, store, productId, "TRY").id());
+        ReflectionTestUtils.setField(draft, "currencyCode", "USD");
+        assertThrows(IllegalStateException.class, () ->
+            service.readDraftForProduct("owner", merchant, store, productId, "TRY"));
+        ReflectionTestUtils.setField(draft, "currencyCode", "TRY");
+        ReflectionTestUtils.setField(draft, "productId", UUID.randomUUID());
+        assertThrows(IllegalStateException.class, () ->
+            service.readDraftForProduct("owner", merchant, store, productId, "TRY"));
+        ReflectionTestUtils.setField(draft, "productId", productId);
+        var foreign = new InternalCatalogProduct(productId, UUID.randomUUID(), "SKU-1", "Elma", Instant.now());
+        when(products.findByIdAndMerchantIdAndActiveTrue(productId, merchant)).thenReturn(Optional.of(foreign));
+        assertThrows(IllegalStateException.class, () -> service.readDraft("owner", merchant, store, draftId));
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void mismatchedSaveAndFlushReceiptCannotBeAudited() {
+        when(drafts.saveAndFlush(any(InternalPriceDraft.class))).thenReturn(draft);
+        assertThrows(IllegalStateException.class, () ->
+            service.createDraft("owner", merchant, store, productId, "TRY", 2, 12000));
+        assertThrows(IllegalStateException.class, () ->
+            service.reviseDraft("owner", merchant, store, draftId, 4, 15000));
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void finalVersionIsReadableButCannotOverflow() {
+        ReflectionTestUtils.setField(draft, "rowVersion", Long.MAX_VALUE);
+        assertEquals(Long.MAX_VALUE, service.readDraft("owner", merchant, store, draftId).version());
+        assertThrows(OptimisticLockingFailureException.class, () ->
+            service.reviseDraft("owner", merchant, store, draftId, Long.MAX_VALUE, 15000));
+        assertEquals(12000, draft.getUnitPriceMinor());
+        verifyNoInteractions(audit);
+        verify(drafts, never()).saveAndFlush(any());
     }
 
     @Test
