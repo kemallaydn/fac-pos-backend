@@ -154,6 +154,7 @@ public class DaySalesReportService {
         var summary=snapshot.summary();
         var scope=summary.scope();
         var window=summary.window();
+        validateSalesProjection(summary);
         var currencies=summary.byCurrency().entrySet().stream()
             .sorted(Comparator.comparing((java.util.Map.Entry<com.fac.pos.pricing.model.QuoteAmountCalculator.CurrencyUnit,
                 DaySalesSummary.Totals> e)->e.getKey().code()).thenComparingInt(e->e.getKey().minorDigits()))
@@ -168,6 +169,44 @@ public class DaySalesReportService {
         return new Report(scope.merchantId(),scope.storeId(),window.day().toString(),ZONE.getId(),window.start().toString(),
             window.endExclusive().toString(),summary.asOf().toString(),"QUOTE_BOUND_RESERVATION_DAY",
             decimal(snapshot.unboundReservationCount()),currencies);
+    }
+
+    /** Enforce the reader's own bounded cohort and conservation guarantees at the response boundary. */
+    private static void validateSalesProjection(DaySalesSummary.Summary summary) {
+        if (summary.asOf() == null) throw salesConflict();
+        long cohort = 0;
+        try {
+            for (var totals : summary.byCurrency().values()) {
+                long complete = totals.completedCount();
+                long pending = totals.pendingCount();
+                long reconciliation = totals.reconciliationCount();
+                if (complete < 0 || pending < 0 || reconciliation < 0
+                        || complete > DaySalesSnapshotReader.MAX_SALES
+                        || pending > DaySalesSnapshotReader.MAX_SALES
+                        || reconciliation > DaySalesSnapshotReader.MAX_SALES) throw salesConflict();
+                long count = Math.addExact(Math.addExact(complete, pending), reconciliation);
+                cohort = Math.addExact(cohort, count);
+                if (count == 0 || cohort > DaySalesSnapshotReader.MAX_SALES
+                        || totals.completedNetMinor() < 0 || totals.completedTaxMinor() < 0
+                        || totals.completedGrossMinor() < 0 || totals.completedCashMinor() < 0
+                        || totals.completedCardMinor() < 0 || totals.pendingConfirmedMinor() < 0
+                        || totals.reconciliationConfirmedMinor() < 0 || totals.unresolvedRequestedMinor() < 0
+                        || Math.addExact(totals.completedNetMinor(), totals.completedTaxMinor()) != totals.completedGrossMinor()
+                        || Math.addExact(totals.completedCashMinor(), totals.completedCardMinor()) != totals.completedGrossMinor()
+                        || (complete == 0 && totals.completedGrossMinor() != 0)
+                        || (pending == 0 && totals.pendingConfirmedMinor() != 0)
+                        || (reconciliation == 0 && totals.reconciliationConfirmedMinor() != 0)
+                        || (pending == 0 && reconciliation == 0 && totals.unresolvedRequestedMinor() != 0)) {
+                    throw salesConflict();
+                }
+            }
+        } catch (ArithmeticException overflow) {
+            throw salesConflict();
+        }
+    }
+
+    private static IllegalStateException salesConflict() {
+        return new IllegalStateException("Inconsistent day sales projection");
     }
 
     private static String decimal(long value) {

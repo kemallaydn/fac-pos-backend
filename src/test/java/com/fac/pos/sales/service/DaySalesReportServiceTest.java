@@ -156,4 +156,43 @@ class DaySalesReportServiceTest {
             .thenReturn(null).thenThrow(new AccessDeniedException("revoked"));
         assertThrows(AccessDeniedException.class,()->service.report("u",merchant,store,"2026-11-24"));
     }
+
+    @Test void salesProjectionRejectsNonconservedNegativeOrOrphanedAmounts() {
+        var currency = new CurrencyUnit("TRY", 2);
+        var service = new DaySalesReportService(auth, reader, true, clock);
+        var invalid = java.util.List.of(
+            new DaySalesSummary.Totals(-1,0,0,0,0,0,0,0,0,0,0),
+            new DaySalesSummary.Totals(1,0,0,10,2,13,3,10,0,0,0),
+            new DaySalesSummary.Totals(1,0,0,10,2,12,3,8,0,0,0),
+            new DaySalesSummary.Totals(0,1,0,10,2,12,3,9,0,0,0),
+            new DaySalesSummary.Totals(1,0,0,10,2,12,3,9,1,0,0),
+            new DaySalesSummary.Totals(1,0,0,10,2,12,3,9,0,1,0),
+            new DaySalesSummary.Totals(1,0,0,10,2,12,3,9,0,0,1),
+            new DaySalesSummary.Totals(1,0,0,Long.MAX_VALUE,1,Long.MAX_VALUE,0,Long.MAX_VALUE,0,0,0),
+            new DaySalesSummary.Totals(1,0,0,-1,1,0,0,0,0,0,0),
+            new DaySalesSummary.Totals(0,0,0,0,0,0,0,0,0,0,0));
+        for (var totals : invalid) {
+            when(reader.read(scope,window)).thenReturn(new DaySalesSnapshotReader.Report(
+                new DaySalesSummary.Summary(scope,window,now,Map.of(currency,totals)),0));
+            assertThrows(IllegalStateException.class, () -> service.report("u",merchant,store,"2026-11-24"));
+        }
+    }
+
+    @Test void cohortBoundAppliesAcrossCurrenciesWithoutConflatingUnboundReservations() {
+        var tryUnit = new CurrencyUnit("TRY", 2);
+        var usdUnit = new CurrencyUnit("USD", 2);
+        var service = new DaySalesReportService(auth, reader, true, clock);
+        var hundred = new DaySalesSummary.Totals(0,100,0,0,0,0,0,0,0,0,0);
+        var hundredOne = new DaySalesSummary.Totals(0,101,0,0,0,0,0,0,0,0,0);
+        when(reader.read(scope,window)).thenReturn(new DaySalesSnapshotReader.Report(
+            new DaySalesSummary.Summary(scope,window,now,Map.of(tryUnit,hundred,usdUnit,hundredOne)),500));
+        assertThrows(IllegalStateException.class, () -> service.report("u",merchant,store,"2026-11-24"));
+        when(reader.read(scope,window)).thenReturn(new DaySalesSnapshotReader.Report(
+            new DaySalesSummary.Summary(scope,window,now,Map.of(tryUnit,hundred,usdUnit,hundred)),500));
+        var result = service.report("u",merchant,store,"2026-11-24");
+        assertEquals("500", result.unboundReservationCount());
+        assertEquals(200, result.currencies().stream().mapToLong(
+            DaySalesReportService.CurrencyTotals::pendingCount).sum());
+    }
+
 }

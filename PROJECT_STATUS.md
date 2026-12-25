@@ -1211,3 +1211,8 @@ merge checkpoint.
 
 - Point lookup verifies exact merchant/barcode/requested product ID and active status; invalid persisted SKU and alias code cannot escape identity-only reads. Existing leading-zero string and NOT_FOUND semantics preserved. No provider, publication, monetary fields, stock or API/schema change.
 - Java25 targeted 27/27, non-Docker 727/727, existing catalog HTTP/JWT/RBAC 25/25 against clean UTF8 PostgreSQL16.16 (63 migrations); test-local connection-only harness restored. No CI/production/device/provider. [Session](docs/agent/sessions/2026-12-25-leg-018-exact-point-identity.md).
+
+## 2026-12-25 | LEG-102 #133 | Day report projection integrity
+
+- Existing default-off reservation-day report rejects internally inconsistent aggregate counts/amounts and cross-currency cohort >200; preserves exact minor-unit decimals and separate unbound reservations. Validate net+tax and cash+card conservation using overflow-safe arithmetic. No reader, contract, flag, schema or provider/financial authority change. #133 stays OPEN.
+- Java25/Maven: 729/729 non-Docker, 10/10 service unit tests and existing real PG16.16 UTF8/SCRAM synthetic split-tender integration 27/27 (reader-to-service pending/completed/reconciliation), temporary test lifecycle harness only. No CI, live financial/provider/device, staging/production acceptance. [Session](docs/agent/sessions/2026-12-25-leg-102-report-total-integrity.md).
