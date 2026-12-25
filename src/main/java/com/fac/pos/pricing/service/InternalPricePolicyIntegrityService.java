@@ -69,18 +69,23 @@ public class InternalPricePolicyIntegrityService {
     @Transactional
     public IntegrityReceipt checkClaim(String trustedActor, UUID merchantId, UUID storeId,
             UUID claimId, byte[] ephemeralContents) {
-        if (claimId == null || ephemeralContents == null
+        if (claimId == null || merchantId == null || storeId == null || ephemeralContents == null
                 || ephemeralContents.length == 0
                 || ephemeralContents.length > BoundedEvidenceDigest.MAX_BYTES) {
             throw new IllegalArgumentException("Invalid integrity check input");
         }
         var scope = authorization.requireStorePermission(
             trustedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
-        if (scope.role() != MerchantRole.OWNER) {
+        if (!exactOwner(scope, merchantId, storeId)) {
             throw new AccessDeniedException("Independent owner review required");
         }
         var claim = claims.findByIdAndMerchantIdAndStoreIdAndStatus(
                 claimId, merchantId, storeId, Status.SUBMITTED_UNVERIFIED)
+            .filter(candidate -> claimId.equals(candidate.getId())
+                && merchantId.equals(candidate.getMerchantId()) && storeId.equals(candidate.getStoreId())
+                && candidate.getStatus() == Status.SUBMITTED_UNVERIFIED
+                && candidate.getProposalId() != null && candidate.getSubmittedBy() != null
+                && canonicalDigest(candidate.getEvidenceFingerprint()))
             .orElseThrow(() -> new NoSuchElementException("Evidence claim unavailable"));
         if (scope.userId().equals(claim.getSubmittedBy())) {
             throw new AccessDeniedException("Independent reviewer required");
@@ -88,11 +93,20 @@ public class InternalPricePolicyIntegrityService {
         var proposal = proposals.findByIdAndMerchantIdAndStoreIdAndState(
                 claim.getProposalId(), merchantId, storeId,
                 InternalPriceReviewProposal.State.PROPOSED)
+            .filter(candidate -> claim.getProposalId().equals(candidate.getId())
+                && merchantId.equals(candidate.getMerchantId()) && storeId.equals(candidate.getStoreId())
+                && candidate.getState() == InternalPriceReviewProposal.State.PROPOSED
+                && candidate.getDraftId() != null)
             .orElseThrow(() -> new NoSuchElementException("Review proposal unavailable"));
         var draft = drafts.findByIdAndMerchantIdAndStoreIdAndState(
                 proposal.getDraftId(), merchantId, storeId, InternalPriceDraft.State.DRAFT)
+            .filter(candidate -> proposal.getDraftId().equals(candidate.getId())
+                && merchantId.equals(candidate.getMerchantId()) && storeId.equals(candidate.getStoreId())
+                && candidate.getState() == InternalPriceDraft.State.DRAFT && candidate.getProductId() != null)
             .orElseThrow(() -> new NoSuchElementException("Active price draft unavailable"));
         products.findByIdAndMerchantIdAndActiveTrue(draft.getProductId(), merchantId)
+            .filter(product -> draft.getProductId().equals(product.getId())
+                && merchantId.equals(product.getMerchantId()) && product.isActive())
             .orElseThrow(() -> new NoSuchElementException("Active product unavailable"));
         if (draft.getRowVersion() == null
                 || draft.getRowVersion().longValue() != proposal.getDraftVersion()
@@ -106,10 +120,18 @@ public class InternalPricePolicyIntegrityService {
         Outcome outcome = BoundedEvidenceDigest.matches(
             claim.getEvidenceFingerprint(), observed)
             ? Outcome.MATCHED_UNVERIFIED : Outcome.MISMATCH;
+        UUID findingId = UUID.randomUUID();
         var finding = findings.saveAndFlush(new InternalPricePolicyIntegrityFinding(
-            UUID.randomUUID(), merchantId, storeId, claimId,
+            findingId, merchantId, storeId, claimId,
             claim.getEvidenceFingerprint(), observed, claim.getSubmittedBy(),
             scope.userId(), outcome, clock.instant()));
+        if (!exactFinding(finding, findingId, merchantId, storeId)
+                || !claimId.equals(finding.getClaimId())
+                || !claim.getSubmittedBy().equals(finding.getSubmittedBy())
+                || !scope.userId().equals(finding.getReviewedBy())
+                || !claim.getEvidenceFingerprint().equals(finding.getClaimFingerprint())
+                || !observed.equals(finding.getObservedFingerprint())
+                || outcome != finding.getOutcome()) throw invalidFinding();
         audit.record(merchantId, storeId, null, scope.userId(),
             "INTERNAL_PRICE_INTEGRITY_CHECKED", finding.getId(), null);
         return receipt(finding);
@@ -119,17 +141,45 @@ public class InternalPricePolicyIntegrityService {
     @Transactional(readOnly = true)
     public IntegrityReceipt readFinding(String trustedActor, UUID merchantId, UUID storeId,
             UUID findingId) {
-        if (findingId == null) throw new IllegalArgumentException("Missing integrity finding ID");
+        if (findingId == null || merchantId == null || storeId == null) throw new IllegalArgumentException("Missing integrity finding ID");
         var scope = authorization.requireStorePermission(
             trustedActor, merchantId, storeId, PosPermission.MANAGE_CATALOG);
-        if (scope.role() != MerchantRole.OWNER) {
+        if (!exactOwner(scope, merchantId, storeId)) {
             throw new AccessDeniedException("Owner-only historical integrity read");
         }
         var finding = findings.findByIdAndMerchantIdAndStoreIdAndStatus(
             findingId, merchantId, storeId, InternalPricePolicyIntegrityFinding.Status.INTEGRITY_ONLY)
+            .filter(candidate -> exactFinding(candidate, findingId, merchantId, storeId))
             .orElseThrow(() -> new NoSuchElementException("Integrity finding unavailable"));
         // Historical record remains "only integrity" even if the draft changes.
         return receipt(finding);
+    }
+
+    private static boolean exactOwner(PosAuthorizationService.AuthorizedStore scope, UUID merchantId, UUID storeId) {
+        return scope != null && scope.userId() != null && scope.role() == MerchantRole.OWNER
+            && merchantId.equals(scope.merchantId()) && storeId.equals(scope.storeId());
+    }
+
+    private static boolean canonicalDigest(String digest) {
+        return digest != null && digest.matches("[0-9a-f]{64}");
+    }
+
+    private static boolean exactFinding(InternalPricePolicyIntegrityFinding finding, UUID id,
+            UUID merchantId, UUID storeId) {
+        return finding != null && id.equals(finding.getId()) && merchantId.equals(finding.getMerchantId())
+            && storeId.equals(finding.getStoreId()) && finding.getClaimId() != null
+            && finding.getSubmittedBy() != null && finding.getReviewedBy() != null
+            && !finding.getSubmittedBy().equals(finding.getReviewedBy()) && finding.getReviewedAt() != null
+            && finding.getStatus() == InternalPricePolicyIntegrityFinding.Status.INTEGRITY_ONLY
+            && canonicalDigest(finding.getClaimFingerprint()) && canonicalDigest(finding.getObservedFingerprint())
+            && ((finding.getOutcome() == Outcome.MATCHED_UNVERIFIED
+                    && finding.getClaimFingerprint().equals(finding.getObservedFingerprint()))
+                || (finding.getOutcome() == Outcome.MISMATCH
+                    && !finding.getClaimFingerprint().equals(finding.getObservedFingerprint())));
+    }
+
+    private static IllegalStateException invalidFinding() {
+        return new IllegalStateException("Inconsistent integrity finding");
     }
 
     private static IntegrityReceipt receipt(InternalPricePolicyIntegrityFinding finding) {

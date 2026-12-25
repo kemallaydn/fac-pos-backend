@@ -184,4 +184,38 @@ class InternalPricePolicyIntegrityServiceTest {
             () -> service.checkClaim("owner", merchant, store, claimId, bytes));
         verify(findings).saveAndFlush(any(InternalPricePolicyIntegrityFinding.class));
     }
+
+    @Test
+    void foreignClaimBlocksAllAdditionalEvidenceReadsAndWrites() {
+        var foreign = new InternalPricePolicyEvidenceSubmission(claimId, UUID.randomUUID(), store,
+            proposalId, 4, Category.TAX, fingerprint, submitter, Instant.now());
+        when(claims.findByIdAndMerchantIdAndStoreIdAndStatus(
+                claimId, merchant, store, Status.SUBMITTED_UNVERIFIED)).thenReturn(Optional.of(foreign));
+        assertThrows(NoSuchElementException.class,
+            () -> service.checkClaim("owner", merchant, store, claimId, bytes));
+        verifyNoInteractions(proposals, drafts, products, findings, audit);
+    }
+
+    @Test
+    void inconsistentSavedFindingNeverAuditedOrReturned() {
+        var foreign = new InternalPricePolicyIntegrityFinding(UUID.randomUUID(), merchant, store,
+            claimId, fingerprint, fingerprint, submitter, reviewer,
+            InternalPricePolicyIntegrityFinding.Outcome.MATCHED_UNVERIFIED, Instant.now());
+        when(findings.saveAndFlush(any(InternalPricePolicyIntegrityFinding.class))).thenReturn(foreign);
+        assertThrows(IllegalStateException.class,
+            () -> service.checkClaim("owner", merchant, store, claimId, bytes));
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void historicalFindingWithForeignScopeIsUnavailable() {
+        UUID id = UUID.randomUUID();
+        var foreign = new InternalPricePolicyIntegrityFinding(id, UUID.randomUUID(), store,
+            claimId, fingerprint, fingerprint, submitter, reviewer,
+            InternalPricePolicyIntegrityFinding.Outcome.MATCHED_UNVERIFIED, Instant.now());
+        when(findings.findByIdAndMerchantIdAndStoreIdAndStatus(id, merchant, store,
+                InternalPricePolicyIntegrityFinding.Status.INTEGRITY_ONLY)).thenReturn(Optional.of(foreign));
+        assertThrows(NoSuchElementException.class, () -> service.readFinding("owner", merchant, store, id));
+        verifyNoInteractions(claims, proposals, drafts, products, audit);
+    }
 }

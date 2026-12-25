@@ -1343,3 +1343,8 @@ merge checkpoint.
 
 - Real baseline race reproduced: concurrent synthetic draft revision during readiness read yields impossible mixed snapshot. Fixed REPEATABLE_READ + exact authorized proposal/draft/product scope: in-flight BLOCKED matching diagnostic then next BLOCKED stale; all mandatory unverified blockers unchanged, no amount/tax/approval exposed.
 - 10/10 targeted unit +5/5 actual PostgreSQL HTTP readiness tests PASS after exact baseline expected failure. Prior exact current-user candidate 1097/1097 and package SUCCESS. No main/CI/schema/flags/provider/live change. [Session](docs/agent/sessions/2026-12-25-leg-033-review-readiness-snapshot.md).
+
+## 2026-12-25 | LEG-033 #103 / POS-ARCH-003 #207 | Integrity-only finding scope
+
+- Exact independent OWNER, scoped claim/proposal/draft/product and immutable persisted integrity-only finding receipt checked; historical receipt validates scope and outcome/digest relation. Concurrent same-claim checks yield one MATCHED_UNVERIFIED/INTEGRITY_ONLY finding, one duplicate rejection, one audit; review remains BLOCKED.
+- 11/11 targeted unit +9/9 actual PostgreSQL integrity tests PASS. Prior exact readiness candidate 1100/1100 and package SUCCESS. No provider/signature/legal approval, scope/flags/schema/CI/main/live change. [Session](docs/agent/sessions/2026-12-25-leg-033-integrity-finding-witness.md).

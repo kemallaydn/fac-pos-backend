@@ -228,6 +228,46 @@ class InternalPricePolicyIntegrityIntegrationTest {
     }
 
     @Test
+    void concurrentSameClaimChecksCreateOneIntegrityOnlyWitnessAndAudit() throws Exception {
+        var s = scope();
+        var claim = claim(s, Category.TAX, BYTES);
+        var ready = new java.util.concurrent.CountDownLatch(2);
+        var go = new java.util.concurrent.CountDownLatch(1);
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            java.util.concurrent.Callable<InternalPricePolicyIntegrityService.IntegrityReceipt> check = () -> {
+                ready.countDown();
+                assertTrue(go.await(10, java.util.concurrent.TimeUnit.SECONDS));
+                try {
+                    return integrity.checkClaim(s.owner().identity(), s.merchant(), s.store(), claim.id(), BYTES);
+                } catch (org.springframework.dao.DataIntegrityViolationException duplicate) {
+                    return null;
+                }
+            };
+            var a = pool.submit(check);
+            var b = pool.submit(check);
+            assertTrue(ready.await(10, java.util.concurrent.TimeUnit.SECONDS));
+            go.countDown();
+            var first = a.get(15, java.util.concurrent.TimeUnit.SECONDS);
+            var second = b.get(15, java.util.concurrent.TimeUnit.SECONDS);
+            assertTrue((first == null) != (second == null));
+            var winner = first != null ? first : second;
+            assertEquals(Status.INTEGRITY_ONLY, winner.status());
+            assertEquals(Outcome.MATCHED_UNVERIFIED, winner.outcome());
+            assertEquals(winner, integrity.readFinding(s.owner().identity(), s.merchant(), s.store(), winner.id()));
+            assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM pos_internal_price_policy_integrity_findings
+                WHERE merchant_id=? AND store_id=? AND claim_id=?
+                """, Integer.class, s.merchant(), s.store(), claim.id()));
+            assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM pos_audit_events WHERE merchant_id=? AND store_id=?
+                    AND action='INTERNAL_PRICE_INTEGRITY_CHECKED'
+                """, Integer.class, s.merchant(), s.store()));
+            assertEquals(InternalPriceReviewReadinessService.Status.BLOCKED,
+                readiness.assess(s.owner().identity(), s.merchant(), s.store(), claim.proposalId()).status());
+        }
+    }
+
+    @Test
     void v40ForeignKeySeparationAndOutcomeConstraintsFailClosed() {
         var s = scope();
         var c = claim(s, Category.TAX, BYTES);
