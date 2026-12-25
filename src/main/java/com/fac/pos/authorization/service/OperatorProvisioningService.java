@@ -89,11 +89,19 @@ public class OperatorProvisioningService {
             throw denied();
         }
 
+        // Admit and lock the owner before probing target identities or stores.
+        UUID actorId = ownerMemberships.authorizeProvisioning(
+            command.actorIdentityId(), command.merchantId());
+        if (actorId == null) throw denied();
+
         identities.findById(command.targetIdentityId())
             .filter(LoginIdentity::isActive)
+            .filter(identity -> command.targetIdentityId().equals(identity.id()))
             .orElseThrow(OperatorProvisioningService::denied);
         localMethods.findByIdentityIdAndType(command.targetIdentityId(), LocalMethodType.EMAIL)
             .filter(LocalLoginMethod::verified)
+            .filter(method -> command.targetIdentityId().equals(method.identityId())
+                && method.methodType() == LocalMethodType.EMAIL)
             .filter(method -> method.passwordHash() != null
                 && !method.passwordHash().isBlank())
             .orElseThrow(OperatorProvisioningService::denied);
@@ -102,18 +110,30 @@ public class OperatorProvisioningService {
         List<Store> scopedStores = command.storeIds().stream()
             .map(id -> stores.findByIdAndMerchantIdAndStatus(
                 id, command.merchantId(), StoreStatus.ACTIVE)
+                .filter(store -> id.equals(store.getId())
+                    && command.merchantId().equals(store.getMerchantId())
+                    && store.getStatus() == StoreStatus.ACTIVE)
                 .orElseThrow(OperatorProvisioningService::denied))
             .toList();
 
         PosUser user = users.findByIdentityId(command.targetIdentityId())
             .map(existing -> {
-                if (!existing.isActive()) throw denied();
+                if (!existing.isActive() || existing.getId() == null
+                        || actorId.equals(existing.getId())
+                        || !command.targetIdentityId().equals(existing.getIdentityId())) throw denied();
                 // A POS user is shared across merchants: NEVER change its
                 // global display name as a side effect of membership creation.
                 return existing;
             })
-            .orElseGet(() -> users.saveAndFlush(new PosUser(UUID.randomUUID(),
-                command.targetIdentityId(), command.displayName(), Instant.now())));
+            .orElseGet(() -> {
+                UUID userId = UUID.randomUUID();
+                PosUser saved = users.saveAndFlush(new PosUser(userId,
+                    command.targetIdentityId(), command.displayName(), Instant.now()));
+                if (saved == null || !userId.equals(saved.getId()) || !saved.isActive()
+                        || !command.targetIdentityId().equals(saved.getIdentityId())
+                        || !command.displayName().equals(saved.getDisplayName())) throw denied();
+                return saved;
+            });
 
         // The existing membership service locks the merchant row and checks
         // an ACTIVE shared identity, POS user and OWNER actor; never bypass it.
@@ -122,8 +142,6 @@ public class OperatorProvisioningService {
         // Flush parent membership before inserting children with composite FKs.
         memberships.flush();
 
-        UUID actorId = users.findByIdentityIdAndActiveTrue(command.actorIdentityId())
-            .orElseThrow(OperatorProvisioningService::denied).getId();
         for (Store store : scopedStores) {
             assignments.save(new StoreAssignment(UUID.randomUUID(),
                 command.merchantId(), store.getId(), user.getId(), Instant.now()));

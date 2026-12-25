@@ -39,8 +39,11 @@ public class OwnerMembershipService {
         if (role == null || targetUserId == null) throw denied();
         UUID actorId = requireOwnerWithMerchantLock(actorIdentityId, merchantId);
         PosUser target = users.findById(targetUserId).filter(PosUser::isActive)
+            .filter(user -> targetUserId.equals(user.getId())
+                && user.getIdentityId() != null && !user.getIdentityId().isBlank())
             .orElseThrow(OwnerMembershipService::denied);
         identities.findById(target.getIdentityId()).filter(LoginIdentity::isActive)
+            .filter(identity -> target.getIdentityId().equals(identity.id()))
             .orElseThrow(OwnerMembershipService::denied);
         if (memberships.findByMerchantIdAndUserId(merchantId, targetUserId).isPresent()) {
             throw new IllegalStateException("Membership already exists; use a role change");
@@ -55,7 +58,8 @@ public class OwnerMembershipService {
         if (newRole == null || targetUserId == null) throw denied();
         UUID actorId = requireOwnerWithMerchantLock(actorIdentityId, merchantId);
         MerchantMembership target = memberships.findByMerchantIdAndUserIdAndActiveTrue(
-            merchantId, targetUserId).orElseThrow(OwnerMembershipService::denied);
+            merchantId, targetUserId).filter(member -> exactMember(member, merchantId, targetUserId))
+            .orElseThrow(OwnerMembershipService::denied);
         if (target.getRole() == newRole) return;
         guardLastOwner(merchantId, target);
         target.changeRole(newRole, Instant.now());
@@ -67,22 +71,39 @@ public class OwnerMembershipService {
         if (targetUserId == null) throw denied();
         UUID actorId = requireOwnerWithMerchantLock(actorIdentityId, merchantId);
         MerchantMembership target = memberships.findByMerchantIdAndUserIdAndActiveTrue(
-            merchantId, targetUserId).orElseThrow(OwnerMembershipService::denied);
+            merchantId, targetUserId).filter(member -> exactMember(member, merchantId, targetUserId))
+            .orElseThrow(OwnerMembershipService::denied);
         guardLastOwner(merchantId, target);
         target.deactivate(Instant.now());
         audit.record(merchantId, null, null, actorId, "MEMBERSHIP_DEACTIVATED", targetUserId, null);
     }
 
+    // Called only by internal provisioning inside its existing transaction.
+    UUID authorizeProvisioning(String actorIdentityId, UUID merchantId) {
+        return requireOwnerWithMerchantLock(actorIdentityId, merchantId);
+    }
+
+    private static boolean exactMember(MerchantMembership member, UUID merchantId, UUID userId) {
+        return member.getId() != null && member.isActive() && member.getRole() != null
+            && merchantId.equals(member.getMerchantId()) && userId.equals(member.getUserId());
+    }
+
     private UUID requireOwnerWithMerchantLock(String actorIdentityId, UUID merchantId) {
         if (actorIdentityId == null || actorIdentityId.isBlank() || merchantId == null) throw denied();
         identities.findById(actorIdentityId).filter(LoginIdentity::isActive)
+            .filter(identity -> actorIdentityId.equals(identity.id()))
             .orElseThrow(OwnerMembershipService::denied);
         merchants.lockByIdAndStatus(merchantId, MerchantStatus.ACTIVE)
+            .filter(merchant -> merchantId.equals(merchant.getId())
+                && merchant.getStatus() == MerchantStatus.ACTIVE)
             .orElseThrow(OwnerMembershipService::denied);
         PosUser actor = users.findByIdentityIdAndActiveTrue(actorIdentityId)
+            .filter(user -> user.isActive() && user.getId() != null
+                && actorIdentityId.equals(user.getIdentityId()))
             .orElseThrow(OwnerMembershipService::denied);
         MerchantMembership membership = memberships.findByMerchantIdAndUserIdAndActiveTrue(
-            merchantId, actor.getId()).orElseThrow(OwnerMembershipService::denied);
+            merchantId, actor.getId()).filter(member -> exactMember(member, merchantId, actor.getId()))
+            .orElseThrow(OwnerMembershipService::denied);
         if (membership.getRole() != MerchantRole.OWNER) throw denied();
         return actor.getId();
     }

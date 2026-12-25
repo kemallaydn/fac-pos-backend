@@ -50,6 +50,7 @@ class OperatorProvisioningServiceTest {
 
     private void allowedTarget(boolean verified) {
         Instant now = Instant.now();
+        when(owners.authorizeProvisioning("owner-id", merchantId)).thenReturn(actorId);
         when(identities.findById("target-id")).thenReturn(Optional.of(new LoginIdentity(
             "target-id", IdentityStatus.ACTIVE, now, now, null, Map.of())));
         when(methods.findByIdentityIdAndType("target-id", LocalMethodType.EMAIL))
@@ -63,8 +64,6 @@ class OperatorProvisioningServiceTest {
         when(users.findByIdentityId("target-id")).thenReturn(Optional.empty());
         when(users.saveAndFlush(any(PosUser.class)))
             .thenAnswer(invocation -> invocation.getArgument(0));
-        when(users.findByIdentityIdAndActiveTrue("owner-id"))
-            .thenReturn(Optional.of(new PosUser(actorId, "owner-id", "Owner", now)));
     }
 
     @Test
@@ -117,7 +116,8 @@ class OperatorProvisioningServiceTest {
         assertThrows(AccessDeniedException.class,
             () -> service.provision(command(MerchantRole.CASHIER, List.of(storeId))));
         verify(users, never()).saveAndFlush(any());
-        verifyNoInteractions(owners, assignments, audit);
+        verify(owners, never()).grant(any(), any(), any(), any());
+        verifyNoInteractions(assignments, audit);
     }
 
     @Test
@@ -130,7 +130,8 @@ class OperatorProvisioningServiceTest {
         assertThrows(AccessDeniedException.class,
             () -> service.provision(command(MerchantRole.CASHIER, List.of(storeId))));
         verify(users, never()).saveAndFlush(any());
-        verifyNoInteractions(owners, assignments, audit);
+        verify(owners, never()).grant(any(), any(), any(), any());
+        verifyNoInteractions(assignments, audit);
     }
 
     @Test
@@ -153,7 +154,8 @@ class OperatorProvisioningServiceTest {
         when(inactive.isActive()).thenReturn(false);
         assertThrows(AccessDeniedException.class,
             () -> service.provision(command(MerchantRole.CASHIER, List.of(storeId))));
-        verifyNoInteractions(owners, assignments, audit);
+        verify(owners, never()).grant(any(), any(), any(), any());
+        verifyNoInteractions(assignments, audit);
     }
 
     @Test
@@ -164,6 +166,42 @@ class OperatorProvisioningServiceTest {
                 eq(MerchantRole.CASHIER));
         assertThrows(AccessDeniedException.class,
             () -> service.provision(command(MerchantRole.CASHIER, List.of(storeId))));
+        verifyNoInteractions(assignments, audit);
+    }
+
+    @Test
+    void unauthorizedCallerCannotProbeOrCreateTarget() {
+        doThrow(new AccessDeniedException("POS access denied"))
+            .when(owners).authorizeProvisioning("owner-id", merchantId);
+        assertThrows(AccessDeniedException.class,
+            () -> service.provision(command(MerchantRole.CASHIER, List.of(storeId))));
+        verifyNoInteractions(identities, methods, stores, users, members, assignments, audit);
+        verify(owners, never()).grant(any(), any(), any(), any());
+    }
+
+    @Test
+    void wrongScopedVerifiedEmailAndStoreAndUserAreRejected() {
+        allowedTarget(true);
+        Instant now = Instant.now();
+        when(methods.findByIdentityIdAndType("target-id", LocalMethodType.EMAIL))
+            .thenReturn(Optional.of(new LocalLoginMethod("method", "foreign", LocalMethodType.EMAIL,
+                "test@example.test", "test@example.test", true, "hash", now, now, null, 0, null)));
+        assertThrows(AccessDeniedException.class,
+            () -> service.provision(command(MerchantRole.CASHIER, List.of(storeId))));
+        verifyNoInteractions(stores, users);
+        allowedTarget(true);
+        when(stores.findByIdAndMerchantIdAndStatus(storeId, merchantId, StoreStatus.ACTIVE))
+            .thenReturn(Optional.of(new Store(storeId, UUID.randomUUID(), "STORE", "Foreign", now)));
+        assertThrows(AccessDeniedException.class,
+            () -> service.provision(command(MerchantRole.CASHIER, List.of(storeId))));
+        verifyNoInteractions(users);
+        allowedTarget(true);
+        when(users.findByIdentityId("target-id")).thenReturn(Optional.of(
+            new PosUser(UUID.randomUUID(), "foreign", "Foreign", now)));
+        assertThrows(AccessDeniedException.class,
+            () -> service.provision(command(MerchantRole.CASHIER, List.of(storeId))));
+        verify(users, never()).saveAndFlush(any());
+        verify(owners, never()).grant(any(), any(), any(), any());
         verifyNoInteractions(assignments, audit);
     }
 }

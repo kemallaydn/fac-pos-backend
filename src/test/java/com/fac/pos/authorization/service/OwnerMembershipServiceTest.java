@@ -41,9 +41,8 @@ class OwnerMembershipServiceTest {
             new LoginIdentity("owner-identity", IdentityStatus.ACTIVE,
                 Instant.now(), Instant.now(), null, Map.of())));
         when(merchants.lockByIdAndStatus(merchantId, MerchantStatus.ACTIVE))
-            .thenReturn(Optional.of(mock(Merchant.class)));
-        PosUser actor = mock(PosUser.class);
-        when(actor.getId()).thenReturn(actorId);
+            .thenReturn(Optional.of(new Merchant(merchantId, "M", "Merchant", Instant.now())));
+        PosUser actor = new PosUser(actorId, "owner-identity", "Owner", Instant.now());
         when(users.findByIdentityIdAndActiveTrue("owner-identity"))
             .thenReturn(Optional.of(actor));
         MerchantMembership membership = new MerchantMembership(
@@ -99,6 +98,7 @@ class OwnerMembershipServiceTest {
         allowOwner(MerchantRole.OWNER);
         PosUser target = mock(PosUser.class);
         when(target.isActive()).thenReturn(true);
+        when(target.getId()).thenReturn(targetId);
         when(target.getIdentityId()).thenReturn("pending-identity");
         when(users.findById(targetId)).thenReturn(Optional.of(target));
         when(identities.findById("pending-identity")).thenReturn(Optional.of(
@@ -106,6 +106,50 @@ class OwnerMembershipServiceTest {
                 Instant.now(), null, null, Map.of())));
         assertThrows(AccessDeniedException.class,
             () -> service.grant("owner-identity", merchantId, targetId, MerchantRole.OWNER));
+        verify(memberships, never()).save(any());
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void ownerAdmissionRejectsWrongTenantOrActorMembership() {
+        allowOwner(MerchantRole.OWNER);
+        when(memberships.findByMerchantIdAndUserIdAndActiveTrue(merchantId, actorId))
+            .thenReturn(Optional.of(new MerchantMembership(UUID.randomUUID(),
+                UUID.randomUUID(), actorId, MerchantRole.OWNER, Instant.now())));
+        assertThrows(AccessDeniedException.class,
+            () -> service.authorizeProvisioning("owner-identity", merchantId));
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void wrongTargetMembershipCannotBeMutated() {
+        allowOwner(MerchantRole.OWNER);
+        var foreign = new MerchantMembership(UUID.randomUUID(), UUID.randomUUID(),
+            targetId, MerchantRole.CASHIER, Instant.now());
+        when(memberships.findByMerchantIdAndUserIdAndActiveTrue(merchantId, targetId))
+            .thenReturn(Optional.of(foreign));
+        assertThrows(AccessDeniedException.class,
+            () -> service.deactivate("owner-identity", merchantId, targetId));
+        assertThrows(AccessDeniedException.class,
+            () -> service.changeRole("owner-identity", merchantId, targetId, MerchantRole.MANAGER));
+        assertTrue(foreign.isActive());
+        org.junit.jupiter.api.Assertions.assertEquals(MerchantRole.CASHIER, foreign.getRole());
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void grantRejectsWrongTargetUserOrIdentity() {
+        allowOwner(MerchantRole.OWNER);
+        when(users.findById(targetId)).thenReturn(Optional.of(
+            new PosUser(UUID.randomUUID(), "target", "Target", Instant.now())));
+        assertThrows(AccessDeniedException.class,
+            () -> service.grant("owner-identity", merchantId, targetId, MerchantRole.CASHIER));
+        when(users.findById(targetId)).thenReturn(Optional.of(
+            new PosUser(targetId, "target", "Target", Instant.now())));
+        when(identities.findById("target")).thenReturn(Optional.of(new LoginIdentity(
+            "foreign", IdentityStatus.ACTIVE, Instant.now(), Instant.now(), null, Map.of())));
+        assertThrows(AccessDeniedException.class,
+            () -> service.grant("owner-identity", merchantId, targetId, MerchantRole.CASHIER));
         verify(memberships, never()).save(any());
         verifyNoInteractions(audit);
     }

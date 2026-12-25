@@ -1298,3 +1298,8 @@ merge checkpoint.
 
 - Existing OWNER-only merchant roster verifies exact actor/tenant and active membership, bounded full limit+1 ascending PostgreSQL UUID page, exact selected user/assignment/referenced-store batch. Preserve inactive POS-user display, omit inactive stores, exact role behavior and no new identity/credential exposure. No query/schema/API/authority change.
 - Java25 763/763 non-Docker,36/36 targeted (5 service+1 controller+30 actual PG16.16 JWT context). Prior exact context full 1068/1068 and package SUCCESS. No CI/main/provider/device/production. [Session](docs/agent/sessions/2026-12-25-operator-roster-page-integrity.md).
+
+## 2026-12-25 | POS-BE-014 | Operator provisioning admission
+
+- Owner admission/merchant lock precede target identity/store probes and POS user creation; exact active scoped readbacks are checked for owner, target, verified EMAIL, stores and memberships. Grant still independently authorizes, all writes remain transactional. Default OFF, no entrypoint, new privilege or real operator provisioning.
+- 17/17 focused Java25 tests passed. Prior roster exact candidate 1070/1070 and pristine package SUCCESS. [Session](docs/agent/sessions/2026-12-25-pos-be-014-operator-provisioning-integrity.md).
