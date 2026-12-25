@@ -184,6 +184,16 @@ class SplitTenderJournalIntegrationTest {
         return new DaySalesSnapshotReader(named,manager,Clock.fixed(NOW,ZoneOffset.UTC)).readWithCash(scopeForReport,day);
     }
 
+    private DaySalesReportService authorizedDayReport() {
+        var auth=org.mockito.Mockito.mock(com.fac.pos.authorization.service.PosAuthorizationService.class);
+        var authorized=new com.fac.pos.authorization.service.PosAuthorizationService.AuthorizedStore(
+            scope.actorId(),scope.merchantId(),scope.storeId(),com.fac.pos.authorization.entity.MerchantRole.MANAGER);
+        org.mockito.Mockito.when(auth.requireStorePermission("manager",scope.merchantId(),scope.storeId(),
+            com.fac.pos.authorization.service.PosPermission.VIEW_REPORTS)).thenReturn(authorized);
+        var clock=Clock.fixed(NOW,ZoneOffset.UTC);
+        return new DaySalesReportService(auth,new DaySalesSnapshotReader(named,manager,clock),true,clock);
+    }
+
     @Test
     void optionalCashSubtotalOverflowDoesNotInvalidateLegacySaleAndRefundReport() {
         UUID sale=bindQuote(),first=UUID.randomUUID(),second=UUID.randomUUID();
@@ -230,6 +240,10 @@ class SplitTenderJournalIntegrationTest {
         assertFalse(total.detailComplete());
         assertEquals(24000L,total.confirmedAppliedMinor());
         assertEquals(24000L,report.summary().byCurrency().get(quote.policy().currency()).pendingConfirmedMinor());
+        var pending=authorizedDayReport().report("manager",scope.merchantId(),scope.storeId(),"2026-11-24").currencies().getFirst();
+        assertEquals(1,pending.pendingCount());
+        assertEquals("24000",pending.pendingConfirmedMinor());
+        assertEquals("0",pending.completedGrossMinor());
         assertTrue(cashReport(UUID.randomUUID()).cashFunding().isEmpty());
         assertThrows(UnsupportedOperationException.class,()->report.cashFunding().clear());
 
@@ -251,6 +265,12 @@ class SplitTenderJournalIntegrationTest {
         assertEquals(total,complete.cashFunding().get(new DaySalesSnapshotReader.CashKey(
             quote.policy().currency(),DaySalesSnapshotReader.CashBucket.COMPLETED)));
         assertEquals(24000L,complete.summary().byCurrency().get(quote.policy().currency()).completedCashMinor());
+        var completed=authorizedDayReport().report("manager",scope.merchantId(),scope.storeId(),"2026-11-24").currencies().getFirst();
+        assertEquals(1,completed.completedCount());
+        assertEquals(0,completed.pendingCount());
+        assertEquals("24000",completed.completedGrossMinor());
+        assertEquals("24000",completed.completedCashMinor());
+        assertEquals("0",completed.pendingConfirmedMinor());
     }
 
     @Test
@@ -269,6 +289,11 @@ class SplitTenderJournalIntegrationTest {
         assertTrue(totals.detailComplete());
         assertEquals(1,report.cashFunding().size());
         assertEquals(10000L,report.summary().byCurrency().get(quote.policy().currency()).reconciliationConfirmedMinor());
+        var reconciliation=authorizedDayReport().report("manager",scope.merchantId(),scope.storeId(),"2026-11-24").currencies().getFirst();
+        assertEquals(1,reconciliation.reconciliationCount());
+        assertEquals("10000",reconciliation.reconciliationConfirmedMinor());
+        assertEquals("14000",reconciliation.unresolvedRequestedMinor());
+        assertEquals("0",reconciliation.completedGrossMinor());
     }
 
     @Test

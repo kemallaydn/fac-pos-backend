@@ -1216,3 +1216,12 @@ merge checkpoint.
 
 - Existing mixed single/basket test wrongly counted single-item INSUFFICIENT replay receipt as held stock. Untouched main reproduces 2/24 original assertion failures, candidate 24/24; same runtime/test code on both and exclusive HELD/reserved-atom assertions passed. Correct only test expectations, assert HELD vs INSUFFICIENT, actual hold states, denied batch rollback, deterministic both winner orders and immutable replay; 24 race repetitions. No app, schema, authority or contract changes.
 - Corrected class 44/44 and all 31 real PostgreSQL16.16 UTF8/SCRAM integration classes 305/305 PASS, temporary per-class local lifecycle adapter only, no Docker/CI/provider/device/production; prior runtime non-Docker 727/727. [Session](docs/agent/sessions/2026-12-25-stock-hold-contention-evidence.md).
+
+## 2026-12-25 | LEG-102 #133 | Day report projection integrity
+
+- Existing default-off reservation-day report rejects internally inconsistent aggregate counts/amounts and cross-currency cohort >200; preserves exact minor-unit decimals and separate unbound reservations. Validate net+tax and cash+card conservation using overflow-safe arithmetic. No reader, contract, flag, schema or provider/financial authority change. #133 stays OPEN.
+- Java25/Maven: 729/729 non-Docker, 10/10 service unit tests and existing real PG16.16 UTF8/SCRAM synthetic split-tender integration 27/27 (reader-to-service pending/completed/reconciliation), temporary test lifecycle harness only. No CI, live financial/provider/device, staging/production acceptance. [Session](docs/agent/sessions/2026-12-25-leg-102-report-total-integrity.md).
+
+## 2026-12-25 | Consolidated integrity candidate verification
+
+- Exact combined source integrates catalog/auth/unit/point, stock contention test correction and #133 report boundary. Full local Java25/Maven 729/729 non-Docker + 305/305 PostgreSQL16.16 integration tests (31 classes), total 1034/1034, zero errors/skips, all disposable servers stopped; temporary lifecycle adapter only, no production/CI/device/provider acceptance or main merge. [Session](docs/agent/sessions/2026-12-25-fac-pos-integrity-verified.md).
