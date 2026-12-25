@@ -110,13 +110,22 @@ public class InternalCatalogMasterService {
     /** Exact merchant-scoped lookup of ACTIVE identity only, after authorization. */
     private Optional<CatalogItemSnapshot> findActiveBarcode(UUID merchantId, String barcode) {
         return barcodes.findByMerchantIdAndBarcode(merchantId, barcode)
-            .flatMap(entry -> products.findByIdAndMerchantIdAndActiveTrue(
-                entry.getProductId(), merchantId)
-                .map(product -> {
-                    requireValidStoredDescription(product);
-                    return new CatalogItemSnapshot(
-                        entry.getBarcode(), product.getSku(), product.getDescription());
-                }));
+            .flatMap(entry -> {
+                if (!merchantId.equals(entry.getMerchantId()) || entry.getProductId() == null
+                        || !barcode.equals(entry.getBarcode())) {
+                    throw new IllegalStateException("Inconsistent catalog barcode identity");
+                }
+                return products.findByIdAndMerchantIdAndActiveTrue(entry.getProductId(), merchantId)
+                    .map(product -> {
+                        if (!entry.getProductId().equals(product.getId())
+                                || !merchantId.equals(product.getMerchantId()) || !product.isActive()) {
+                            throw new IllegalStateException("Inconsistent catalog product identity");
+                        }
+                        requireValidStoredCode(product.getSku());
+                        requireValidStoredDescription(product);
+                        return new CatalogItemSnapshot(barcode, product.getSku(), product.getDescription());
+                    });
+            });
     }
 
     /**
@@ -189,6 +198,7 @@ public class InternalCatalogMasterService {
                     || !product.isActive() || !seenProductIds.add(product.getId())) {
                 throw new IllegalStateException("Inconsistent catalog product identity");
             }
+            requireValidStoredCode(product.getSku());
         }
         if (rows.isEmpty()) {
             return new ListedProducts(merchantId, storeId, page, limit, false, List.of());
@@ -211,6 +221,7 @@ public class InternalCatalogMasterService {
                     !seenBarcodes.add(code.getBarcode())) {
                 throw new IllegalStateException("Inconsistent catalog tenant identity");
             }
+            requireValidStoredCode(code.getBarcode());
             var aliases = codesByProduct.computeIfAbsent(code.getProductId(), ignored -> new ArrayList<>());
             if (aliases.size() >= MAX_BARCODES_PER_PRODUCT) {
                 // Do not truncate historical out-of-contract identities.
@@ -359,6 +370,15 @@ public class InternalCatalogMasterService {
     private static void validateCode(String value) {
         if (value == null || !value.matches("[A-Za-z0-9._-]{1,64}")) {
             throw new IllegalArgumentException("Invalid catalog identity");
+        }
+    }
+
+    /** Reuse the existing exact code admission without disclosing malformed stored data. */
+    private static void requireValidStoredCode(String value) {
+        try {
+            validateCode(value);
+        } catch (IllegalArgumentException invalid) {
+            throw new IllegalStateException("Invalid stored catalog code");
         }
     }
 

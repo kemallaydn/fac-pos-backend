@@ -1206,3 +1206,8 @@ merge checkpoint.
 
 - Unit proposal and conversion candidate service boundaries enforce exact identity/tenant, valid stored unit semantics, reduced ratios and canonical UUID order. Fail closed for impossible/duplicate pages and malformed graph/lock before writing, retaining the existing forest rule. No authority change, published unit, monetary or provider path, API/DB changes.
 - Local Java25 focused 20/20, full non-Docker 724/724, real PostgreSQL16.16 UTF8 unit/conversion service integration 13/13 and Flyway 63/63. Local-only temporary connection harness restored; no CI/production/device/provider. #161 stays OPEN. [Session](docs/agent/sessions/2026-12-25-pos-cat-006-unit-scope-integrity.md).
+
+## 2026-12-25 | #101/#98 | Exact catalog point identity integrity
+
+- Point lookup verifies exact merchant/barcode/requested product ID and active status; invalid persisted SKU and alias code cannot escape identity-only reads. Existing leading-zero string and NOT_FOUND semantics preserved. No provider, publication, monetary fields, stock or API/schema change.
+- Java25 targeted 27/27, non-Docker 727/727, existing catalog HTTP/JWT/RBAC 25/25 against clean UTF8 PostgreSQL16.16 (63 migrations); test-local connection-only harness restored. No CI/production/device/provider. [Session](docs/agent/sessions/2026-12-25-leg-018-exact-point-identity.md).

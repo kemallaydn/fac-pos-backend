@@ -350,4 +350,82 @@ class InternalCatalogMasterServiceTest {
         verify(barcodes, never()).saveAndFlush(any());
     }
 
+
+    @Test
+    void exactBarcodeLookupRejectsWrongRepositoryAliasBeforeProductRead() {
+        UUID id = UUID.randomUUID();
+        for (var invalid : List.of(
+                new InternalCatalogBarcode(UUID.randomUUID(), UUID.randomUUID(), id,
+                    "000123", Instant.now()),
+                new InternalCatalogBarcode(UUID.randomUUID(), merchant, id,
+                    "123", Instant.now()))) {
+            when(barcodes.findByMerchantIdAndBarcode(merchant, "000123"))
+                .thenReturn(Optional.of(invalid));
+            assertThrows(IllegalStateException.class, () ->
+                service.findByBarcode("reader", merchant, store, "000123"));
+        }
+        verifyNoInteractions(products, audit);
+    }
+
+    @Test
+    void pointLookupFailsClosedOnForeignWrongInactiveOrMalformedProduct() {
+        UUID terminal = UUID.randomUUID(), id = UUID.randomUUID();
+        when(auth.requireActiveTerminalForSale("reader", merchant, store, terminal))
+            .thenReturn(new PosAuthorizationService.AuthorizedStore(
+                user, merchant, store, MerchantRole.CASHIER));
+        when(barcodes.findByMerchantIdAndBarcode(merchant, "000123"))
+            .thenReturn(Optional.of(new InternalCatalogBarcode(
+                UUID.randomUUID(), merchant, id, "000123", Instant.now())));
+        var inactive = new InternalCatalogProduct(id, merchant, "SKU", "Product", Instant.now());
+        inactive.disable(Instant.now());
+        for (var invalid : List.of(
+                new InternalCatalogProduct(UUID.randomUUID(), merchant, "SKU", "Product", Instant.now()),
+                new InternalCatalogProduct(id, UUID.randomUUID(), "SKU", "Product", Instant.now()),
+                new InternalCatalogProduct(id, merchant, "BAD SKU", "Product", Instant.now()),
+                inactive)) {
+            when(products.findByIdAndMerchantIdAndActiveTrue(id, merchant))
+                .thenReturn(Optional.of(invalid));
+            assertThrows(IllegalStateException.class, () ->
+                service.lookupForAttestedTerminal("reader", merchant, store, terminal, "000123"));
+        }
+        when(products.findByIdAndMerchantIdAndActiveTrue(id, merchant))
+            .thenReturn(Optional.empty());
+        assertEquals(com.fac.pos.catalog.model.CatalogLookupStatus.NOT_FOUND,
+            service.lookupForAttestedTerminal("reader", merchant, store, terminal, "000123").status());
+        when(products.findByIdAndMerchantIdAndActiveTrue(id, merchant))
+            .thenReturn(Optional.of(new InternalCatalogProduct(id, merchant, "SKU-1", "Elma", Instant.now())));
+        var found = service.lookupForAttestedTerminal("reader", merchant, store, terminal, "000123");
+        assertEquals("000123", found.item().barcode());
+        assertEquals("SKU-1", found.item().stockCode());
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void listedIdentityRejectsMalformedSkuOrAliasWhileKeepingExactLeadingZeros() {
+        UUID id = UUID.randomUUID();
+        when(products.findByMerchantIdAndActiveTrue(eq(merchant), any(Pageable.class)))
+            .thenReturn(new SliceImpl<>(List.of(new InternalCatalogProduct(
+                id, merchant, "BAD SKU", "Product", Instant.now())), PageRequest.of(0, 20), false));
+        assertThrows(IllegalStateException.class, () ->
+            service.listProducts("owner", merchant, store, 0, 20));
+        verifyNoInteractions(barcodes, audit);
+        when(products.findByMerchantIdAndActiveTrue(eq(merchant), any(Pageable.class)))
+            .thenReturn(new SliceImpl<>(List.of(new InternalCatalogProduct(
+                id, merchant, "SKU", "Product", Instant.now())), PageRequest.of(0, 20), false));
+        when(barcodes.findByMerchantIdAndProductIdInOrderByBarcodeAsc(
+            eq(merchant), eq(List.of(id)), eq(PageRequest.of(0, 201))))
+            .thenReturn(List.of(new InternalCatalogBarcode(
+                UUID.randomUUID(), merchant, id, "BAD CODE", Instant.now())));
+        assertThrows(IllegalStateException.class, () ->
+            service.listProducts("owner", merchant, store, 0, 20));
+        when(barcodes.findByMerchantIdAndProductIdInOrderByBarcodeAsc(
+            eq(merchant), eq(List.of(id)), eq(PageRequest.of(0, 201))))
+            .thenReturn(List.of(new InternalCatalogBarcode(
+                UUID.randomUUID(), merchant, id, "000123", Instant.now()),
+                new InternalCatalogBarcode(UUID.randomUUID(), merchant, id, "123", Instant.now())));
+        assertEquals(List.of("000123", "123"),
+            service.listProducts("owner", merchant, store, 0, 20).products().getFirst().barcodes());
+        verifyNoInteractions(audit);
+    }
+
 }
