@@ -81,10 +81,18 @@ public class TerminalDeviceKeyService {
         String canonical = approved.publicKeySpkiBase64();
         byte[] encodedKey = decodeEd25519Key(canonical);
         UUID id = UUID.randomUUID();
-        keys.saveAndFlush(new TrustedTerminalDeviceKey(
+        String fingerprint = sha256(encodedKey);
+        String evidenceDigest = sha256(evidence);
+        var saved = keys.saveAndFlush(new TrustedTerminalDeviceKey(
             id, merchantId, storeId, terminalId, canonical,
-            sha256(encodedKey), issuer, sha256(evidence),
+            fingerprint, issuer, evidenceDigest,
             actorId, approved.issuedAt(), approved.expiresAt(), now));
+        if (!exactActiveKey(saved, merchantId, storeId, terminalId) || !id.equals(saved.getId())
+                || !actorId.equals(saved.getApprovedByUserId()) || !canonical.equals(saved.getPublicKeySpkiBase64())
+                || !fingerprint.equals(saved.getKeyFingerprintSha256()) || !issuer.equals(saved.getAttestationIssuer())
+                || !evidenceDigest.equals(saved.getAttestationEvidenceSha256())
+                || !approved.issuedAt().equals(saved.getAttestedAt()) || !approved.expiresAt().equals(saved.getExpiresAt())
+                || !now.equals(saved.getCreatedAt())) throw denied();
         audit.record(merchantId, storeId, terminalId, actorId,
             "DEVICE_KEY_ADMITTED", terminalId, null);
         return id;
@@ -99,7 +107,9 @@ public class TerminalDeviceKeyService {
         var active = keys.findByMerchantIdAndStoreIdAndTerminalIdAndRevokedAtIsNull(
             merchantId, storeId, terminalId);
         if (active.isEmpty()) return false;
-        active.orElseThrow().revoke(clock.instant());
+        var key = active.orElseThrow();
+        if (!exactActiveKey(key, merchantId, storeId, terminalId)) throw denied();
+        key.revoke(clock.instant());
         audit.record(merchantId, storeId, terminalId, actorId,
             "DEVICE_KEY_REVOKED", terminalId, null);
         return true;
@@ -108,7 +118,9 @@ public class TerminalDeviceKeyService {
     private UUID requireOwner(String identity, UUID merchant, UUID store) {
         var actor = authorization.requireStorePermission(
             identity, merchant, store, PosPermission.MANAGE_TERMINALS);
-        if (actor.role() != MerchantRole.OWNER) throw denied();
+        if (actor == null || actor.userId() == null || actor.role() != MerchantRole.OWNER
+                || merchant == null || store == null || !merchant.equals(actor.merchantId())
+                || !store.equals(actor.storeId())) throw denied();
         return actor.userId();
     }
 
@@ -118,8 +130,16 @@ public class TerminalDeviceKeyService {
 
     private TerminalStatus lockScoped(UUID merchantId, UUID storeId, UUID terminalId) {
         if (terminalId == null || merchantId == null || storeId == null) throw denied();
-        return terminals.lockByIdAndMerchantIdAndStoreId(terminalId, merchantId, storeId)
-            .orElseThrow(TerminalDeviceKeyService::denied).getStatus();
+        var terminal = terminals.lockByIdAndMerchantIdAndStoreId(terminalId, merchantId, storeId)
+            .orElseThrow(TerminalDeviceKeyService::denied);
+        if (!terminalId.equals(terminal.getId()) || !merchantId.equals(terminal.getMerchantId())
+                || !storeId.equals(terminal.getStoreId())) throw denied();
+        return terminal.getStatus();
+    }
+
+    private static boolean exactActiveKey(TrustedTerminalDeviceKey key, UUID merchant, UUID store, UUID terminal) {
+        return key != null && key.getId() != null && merchant.equals(key.getMerchantId())
+            && store.equals(key.getStoreId()) && terminal.equals(key.getTerminalId()) && key.getRevokedAt() == null;
     }
 
     private static byte[] decodeEvidence(String base64Url) {

@@ -1283,3 +1283,8 @@ merge checkpoint.
 
 - Existing internal Ed25519 proof issuance now uses microsecond-safe persisted/returned expiry and consume time: prevents PostgreSQL rounding from changing epoch-millisecond signed payload. Exact 120s TTL/V1 signing bytes preserved; exact scoped locked terminal/challenge and canonical digest before resolver. No terminal activation or real trust authority/API/schema changes.
 - Java25 752/752 non-Docker,29/29 targeted (8 proof +2 signature +11 activation +8 real PG16.16), deterministic near-boundary and real persisted expiry. Prior review candidate exact 1057/1057 and package PASS. No CI/main/provider/hardware/production. #95 OPEN. [Session](docs/agent/sessions/2026-12-25-leg-005-proof-expiry-integrity.md).
+
+## 2026-12-25 | LEG-005 #95 | Trusted key admission/revocation scope
+
+- Existing internal default-deny device-key service validates exact owner and locked terminal, immutable saved key receipt before audit, exact scoped nonrevoked key before revocation. No key authority, endpoint, flag, provider, schema or actual device activation change.
+- Java25 755/755 non-Docker and 37/37 targeted (29 synthetic unit,8 actual PG16.16 lifecycle), no CI/main/real provider/hardware/production. Prior exact proof expiry full 1059/1059 and package PASS. #95 OPEN. [Session](docs/agent/sessions/2026-12-25-leg-005-key-admission-scope.md).
