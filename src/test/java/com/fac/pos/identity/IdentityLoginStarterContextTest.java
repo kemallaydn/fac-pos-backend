@@ -689,6 +689,66 @@ class IdentityLoginStarterContextTest {
     }
 
     @Test
+    void postgresConcurrentThrottleRolloverUsesOneTimeSampleAndCountsEveryAttempt() throws Exception {
+        String account = "rollover-" + UUID.randomUUID() + "@example.test";
+        String uuid = UUID.randomUUID().toString().replace("-", "");
+        String source = "2001:db8:" + uuid.substring(0, 4) + ":" + uuid.substring(4, 8)
+            + ":" + uuid.substring(8, 12) + ":" + uuid.substring(12, 16) + "::1";
+        var anotherNode = new PosLoginAttemptLimiter(jdbc,
+            "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=");
+        String accountDigest = hmacForTest("EMAIL", account);
+        String sourceDigest = hmacForTest("SOURCE", source);
+        loginLimiter.requireAllowed(account, source);
+        for (String digest : List.of(accountDigest, sourceDigest)) {
+            assertEquals(Boolean.TRUE, jdbc.queryForObject("""
+                SELECT window_started_at=updated_at FROM pos_auth_login_attempt_windows
+                WHERE subject_hmac=?
+                """, Boolean.class, digest));
+            assertEquals(1, jdbc.update("""
+                UPDATE pos_auth_login_attempt_windows
+                SET window_started_at=clock_timestamp()-interval '61 seconds', attempts=100
+                WHERE subject_hmac=?
+                """, digest));
+        }
+        var ready = new java.util.concurrent.CountDownLatch(16);
+        var go = new java.util.concurrent.CountDownLatch(1);
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(16)) {
+            var attempts = new java.util.ArrayList<java.util.concurrent.Future<Boolean>>();
+            for (int index = 0; index < 16; index++) {
+                var node = index % 2 == 0 ? loginLimiter : anotherNode;
+                attempts.add(pool.submit(() -> {
+                    ready.countDown();
+                    assertTrue(go.await(10, java.util.concurrent.TimeUnit.SECONDS));
+                    try {
+                        node.requireAllowed(account, source);
+                        return true;
+                    } catch (ResponseStatusException blocked) {
+                        assertEquals(HttpStatus.TOO_MANY_REQUESTS, blocked.getStatusCode());
+                        return false;
+                    }
+                }));
+            }
+            assertTrue(ready.await(10, java.util.concurrent.TimeUnit.SECONDS));
+            go.countDown();
+            int admitted = 0;
+            for (var attempt : attempts) {
+                if (attempt.get(15, java.util.concurrent.TimeUnit.SECONDS)) admitted++;
+            }
+            assertEquals(8, admitted);
+        }
+        for (String digest : List.of(accountDigest, sourceDigest)) {
+            assertEquals(16, jdbc.queryForObject("""
+                SELECT attempts FROM pos_auth_login_attempt_windows WHERE subject_hmac=?
+                """, Integer.class, digest));
+            assertEquals(Boolean.TRUE, jdbc.queryForObject("""
+                SELECT updated_at >= window_started_at
+                    AND updated_at < window_started_at + interval '60 seconds'
+                FROM pos_auth_login_attempt_windows WHERE subject_hmac=?
+                """, Boolean.class, digest));
+        }
+    }
+
+    @Test
     void postgresSourceThrottleRejectsThirtyFirstDistinctEmailAndPersistsOnlyHmac() {
         String source = "198.51.100." +
             (10 + java.util.concurrent.ThreadLocalRandom.current().nextInt(190));

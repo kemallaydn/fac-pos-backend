@@ -1313,3 +1313,8 @@ merge checkpoint.
 
 - Internal default-OFF reservation validates actual authorized tenant/store/SELL actor and the exact new proposed ID on insert receipt. Twelve actual transactional PostgreSQL simultaneous same-UUID trials prove one stored reservation and original actor replay only, with changed digest, other cashier and auditor rejected. Synthetic test terminal evidence only, no real finance/provider or activation. No schema or public endpoint changes.
 - 14/14 unit and 2/2 actual PostgreSQL focused tests PASS, prior exact login candidate 1080/1080 and pristine package SUCCESS. #145 external acceptance OPEN. [Session](docs/agent/sessions/2026-12-25-leg-141-reservation-service-contention.md).
+
+## 2026-12-25 | LEG-002 #93 / LEG-140 #144 | Atomic login throttle rollover
+
+- One DB time sample drives reset count, window start and update timestamp together; existing 60s, 8-account/30-source limits and HMAC-only persistence unchanged. Null key fails closed. Real two-node 16-attempt expired-window contention allows precisely 8, denies 8 and counts all 16 in both buckets; no credential/session/provider/device activity in this new test.
+- 17/17 targeted unit,31/31 actual PostgreSQL JWT/context tests PASS. Prior exact reservation candidate 1083/1083 and package SUCCESS. No main/CI/live/flags/schema changes. [Session](docs/agent/sessions/2026-12-25-leg-002-throttle-window-integrity.md).

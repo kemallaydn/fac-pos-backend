@@ -33,21 +33,24 @@ public class PosLoginAttemptLimiter {
     private static final String UPSERT = """
         INSERT INTO pos_auth_login_attempt_windows
           (scope, subject_hmac, window_started_at, attempts, updated_at)
-        VALUES (?, ?, clock_timestamp(), 1, clock_timestamp())
+        SELECT ?, ?, observed_at, 1, observed_at
+        FROM (SELECT clock_timestamp() AS observed_at) AS observation
         ON CONFLICT (scope, subject_hmac) DO UPDATE SET
-          attempts = CASE
-            WHEN pos_auth_login_attempt_windows.window_started_at
-                 <= clock_timestamp() - INTERVAL '60 seconds'
-              THEN 1
-            ELSE LEAST(pos_auth_login_attempt_windows.attempts + 1, 1000000)
-          END,
-          window_started_at = CASE
-            WHEN pos_auth_login_attempt_windows.window_started_at
-                 <= clock_timestamp() - INTERVAL '60 seconds'
-              THEN clock_timestamp()
-            ELSE pos_auth_login_attempt_windows.window_started_at
-          END,
-          updated_at = clock_timestamp()
+          (attempts, window_started_at, updated_at) = (
+            SELECT
+              CASE WHEN pos_auth_login_attempt_windows.window_started_at
+                   <= observed_at - INTERVAL '60 seconds'
+                THEN 1
+                ELSE LEAST(pos_auth_login_attempt_windows.attempts + 1, 1000000)
+              END,
+              CASE WHEN pos_auth_login_attempt_windows.window_started_at
+                   <= observed_at - INTERVAL '60 seconds'
+                THEN observed_at
+                ELSE pos_auth_login_attempt_windows.window_started_at
+              END,
+              observed_at
+            FROM (SELECT clock_timestamp() AS observed_at) AS observation
+          )
         RETURNING attempts
         """;
     private static final String CLEANUP = """
@@ -111,6 +114,7 @@ public class PosLoginAttemptLimiter {
     }
 
     private static byte[] decodeKey(String encoded) {
+        if (encoded == null) return null;
         try {
             byte[] decoded = Base64.getDecoder().decode(encoded);
             return decoded.length >= 32 ? decoded : null;

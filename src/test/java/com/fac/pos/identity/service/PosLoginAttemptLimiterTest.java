@@ -29,7 +29,7 @@ class PosLoginAttemptLimiterTest {
     @Test
     void noKeyOrWeakKeyFailsClosedWithoutTouchingDatabase() {
         JdbcTemplate db = mock(JdbcTemplate.class);
-        for (String bad : List.of("", "not-base64!", "YQ==")) {
+        for (String bad : java.util.Arrays.asList(null, "", "not-base64!", "YQ==")) {
             var limiter = new PosLoginAttemptLimiter(db, bad);
             var error = assertThrows(ResponseStatusException.class,
                 () -> limiter.requireAllowed("staff@example.test", "203.0.113.1"));
