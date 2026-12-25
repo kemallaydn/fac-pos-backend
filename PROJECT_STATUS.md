@@ -1196,3 +1196,8 @@ merge checkpoint.
 ## 2026-12-12 | LEG-016 #100 / LEG-017 | Consistent category identity read admission
 
 - Reuse bounded literal Unicode admission for persisted category display names and reverse category product descriptions. Malformed historical labels fail closed before publication; invalid category labels also block new assignment proposals. Valid Turkish/supplementary labels and exact links preserved. No automatic normalization, repair or deletion; historical data and audit remain unchanged. Two service tests and one actual PostgreSQL fixture regression authored, full local Java/PG NOT RUN, exact-head Verify required. No schema, API shape, flags, provider, price, inventory or financial changes. [Session](docs/agent/sessions/2026-12-12-category-read-label-integrity.md).
+
+## 2026-12-25 | LEG-008 #96 | Active scope identity consistency
+
+- Existing server authorization verifies exact active user identity, merchant, store, membership and terminal identity returned by scoped queries, plus activation/key exact merchant/store/terminal scope and non-revoked, non-null time evidence. Malformed repository responses fail with the existing generic denied response. Role policy, assignment checks, endpoint and schema unchanged; no new authority.
+- Java25 targeted 8/8, non-Docker full suite 714/714, existing catalog real HTTP/JWT/RBAC 25/25 against disposable UTF8 PostgreSQL16.16 (63 Flyway migrations). Only local Testcontainers connection harness adapted and restored; no CI or production/provider/device acceptance. [Session](docs/agent/sessions/2026-12-25-leg-008-exact-store-scope.md). #96 remains open.
