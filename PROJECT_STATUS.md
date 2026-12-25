@@ -1273,3 +1273,8 @@ merge checkpoint.
 
 - Existing read-only nonfinancial OWNER history validates exact active identity, user, merchant and owner membership; validate full limit+1 witness batch against action allowlist, exact event/subject/time, unique UUID and strict unsigned PostgreSQL UUID keyset. Preserve nullable metadata, no extra field/security privilege/subsequent action.
 - Java25 747/747 non-Docker and 39/39 targeted (7 service,2 controller,30 real PG16.16 JWT/identity integration). Prior exact PMS candidate 1051/1051 full and pristine package. No CI/main/production/device/provider; #143 OPEN. [Session](docs/agent/sessions/2026-12-25-leg-138-owner-audit-integrity.md).
+
+## 2026-12-25 | LEG-033 #103 / B1.8 | Private review proposal snapshot integrity
+
+- Existing default-OFF unapproved review proposal validates exact scoped draft/product, immutable save receipt equality before audit, exact historical proposal UUID/tenant/store and valid terms. Historical stale snapshots preserved without implying current approved price, unit/tax or publication. No API/schema/config/authority change.
+- Local Java25 750/750 non-Docker, 41/41 target (9 service +32 actual PG16.16 pricing classes). Prior owner audit exact full 1054/1054, package PASS. No CI/main/device/provider/production, external #103/#207 OPEN. [Session](docs/agent/sessions/2026-12-25-leg-033-review-proposal-integrity.md).

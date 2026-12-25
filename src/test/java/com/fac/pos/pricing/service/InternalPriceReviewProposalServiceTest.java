@@ -149,6 +149,51 @@ class InternalPriceReviewProposalServiceTest {
     }
 
     @Test
+    void inconsistentDraftOrProductCannotReachProposalPersistence() {
+        for (String field : new String[]{"id","merchantId","storeId"}) {
+            var prior = ReflectionTestUtils.getField(draft, field);
+            ReflectionTestUtils.setField(draft, field, UUID.randomUUID());
+            assertThrows(IllegalStateException.class, () -> service.propose("owner", merchant, store, draftId, 4, terms()));
+            ReflectionTestUtils.setField(draft, field, prior);
+        }
+        var foreign = new InternalCatalogProduct(product, UUID.randomUUID(), "SKU-1", "Test", Instant.now());
+        when(products.findByIdAndMerchantIdAndActiveTrue(product, merchant)).thenReturn(Optional.of(foreign));
+        assertThrows(IllegalStateException.class, () -> service.propose("owner", merchant, store, draftId, 4, terms()));
+        verify(proposals, never()).saveAndFlush(any());
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void incorrectSaveReadbackCannotBeAuditedAsProposal() {
+        var entry = new InternalPriceReviewProposal(UUID.randomUUID(), merchant, store, draftId,
+            4, 100, "TRY", 2, "EA", TaxTreatment.INCLUDED, TaxRounding.HALF_EVEN, 2000,
+            terms().proposedValidFrom(), terms().proposedValidUntil(), Instant.now());
+        when(proposals.saveAndFlush(any(InternalPriceReviewProposal.class))).thenReturn(entry);
+        assertThrows(IllegalStateException.class, () -> service.propose("owner", merchant, store, draftId, 4, terms()));
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void historicalProposalReadRequiresExactIdentityScopeAndValidTerms() {
+        var entry = new InternalPriceReviewProposal(UUID.randomUUID(), merchant, store, draftId,
+            4, 100, "TRY", 2, "EA", TaxTreatment.INCLUDED, TaxRounding.HALF_EVEN, 2000,
+            terms().proposedValidFrom(), terms().proposedValidUntil(), Instant.now());
+        UUID id = entry.getId();
+        when(proposals.findByIdAndMerchantIdAndStoreIdAndState(id, merchant, store,
+            InternalPriceReviewProposal.State.PROPOSED)).thenReturn(Optional.of(entry));
+        for (String field : new String[]{"id","merchantId","storeId"}) {
+            var prior = ReflectionTestUtils.getField(entry, field);
+            ReflectionTestUtils.setField(entry, field, UUID.randomUUID());
+            assertThrows(IllegalStateException.class, () -> service.readProposed("owner", merchant, store, id));
+            ReflectionTestUtils.setField(entry, field, prior);
+        }
+        ReflectionTestUtils.setField(entry, "taxBasisPoints", 10001);
+        assertThrows(IllegalStateException.class, () -> service.readProposed("owner", merchant, store, id));
+        verify(drafts, never()).findByIdAndMerchantIdAndStoreIdAndState(any(), any(), any(), any());
+        verifyNoInteractions(audit);
+    }
+
+    @Test
     void auditExceptionIsNotConvertedToSuccessfulProposal() {
         doThrow(new IllegalStateException("audit unavailable")).when(audit)
             .record(any(), any(), any(), any(), anyString(), any(), any());

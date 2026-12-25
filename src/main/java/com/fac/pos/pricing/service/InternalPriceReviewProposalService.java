@@ -85,10 +85,12 @@ public class InternalPriceReviewProposalService {
             terms.unitCode(), terms.taxTreatment(), terms.taxRounding(),
             terms.taxBasisPoints(), terms.proposedValidFrom(),
             terms.proposedValidUntil(), clock.instant());
-        var saved = proposals.saveAndFlush(proposal);
+        var expected = receipt(proposal);
+        var saved = receipt(proposals.saveAndFlush(proposal));
+        if (!expected.equals(saved)) throw invalidPersistence();
         audit.record(merchantId, storeId, null, scope.userId(),
-            "INTERNAL_PRICE_REVIEW_PROPOSED", saved.getId(), null);
-        return receipt(saved);
+            "INTERNAL_PRICE_REVIEW_PROPOSED", saved.id(), null);
+        return saved;
     }
 
     /** Historical PROPOSED snapshot; never imply still-current draft contents. */
@@ -101,30 +103,55 @@ public class InternalPriceReviewProposalService {
         var entry = proposals.findByIdAndMerchantIdAndStoreIdAndState(
                 proposalId, merchantId, storeId, State.PROPOSED)
             .orElseThrow(() -> new NoSuchElementException("Proposal unavailable"));
-        activeDraft(merchantId, storeId, entry.getDraftId());
-        return receipt(entry);
+        var stored = receipt(entry);
+        if (!proposalId.equals(stored.id()) || !Objects.equals(merchantId, stored.merchantId())
+                || !Objects.equals(storeId, stored.storeId())) throw invalidPersistence();
+        activeDraft(merchantId, storeId, stored.draftId());
+        return stored;
     }
 
     private InternalPriceDraft activeDraft(UUID merchantId, UUID storeId, UUID draftId) {
         var draft = drafts.findByIdAndMerchantIdAndStoreIdAndState(
                 draftId, merchantId, storeId, InternalPriceDraft.State.DRAFT)
             .orElseThrow(() -> new NoSuchElementException("Price draft unavailable"));
-        products.findByIdAndMerchantIdAndActiveTrue(draft.getProductId(), merchantId)
+        if (!draftId.equals(draft.getId()) || !Objects.equals(merchantId, draft.getMerchantId())
+                || !Objects.equals(storeId, draft.getStoreId()) || draft.getProductId() == null
+                || draft.getState() != InternalPriceDraft.State.DRAFT || draft.getRowVersion() == null
+                || draft.getRowVersion() < 0 || !validMoney(draft.getCurrencyCode(),
+                    draft.getMinorDigits(), draft.getUnitPriceMinor())) throw invalidPersistence();
+        var product = products.findByIdAndMerchantIdAndActiveTrue(draft.getProductId(), merchantId)
             .orElseThrow(() -> new NoSuchElementException("Active product unavailable"));
+        if (!draft.getProductId().equals(product.getId()) || !Objects.equals(merchantId, product.getMerchantId())
+                || !product.isActive()) throw invalidPersistence();
         return draft;
     }
 
     private static ProposalReceipt receipt(InternalPriceReviewProposal proposal) {
-        if (proposal.getState() != State.PROPOSED) {
-            throw new IllegalStateException("Review cannot be published");
+        if (proposal == null || proposal.getId() == null || proposal.getMerchantId() == null
+                || proposal.getStoreId() == null || proposal.getDraftId() == null
+                || proposal.getDraftVersion() < 0 || proposal.getState() != State.PROPOSED
+                || !validMoney(proposal.getCurrencyCode(), proposal.getMinorDigits(), proposal.getUnitPriceMinor())) {
+            throw invalidPersistence();
         }
-        return new ProposalReceipt(proposal.getId(), proposal.getMerchantId(),
+        try {
+            return new ProposalReceipt(proposal.getId(), proposal.getMerchantId(),
             proposal.getStoreId(), proposal.getDraftId(), proposal.getDraftVersion(),
             proposal.getUnitPriceMinor(), proposal.getCurrencyCode(), proposal.getMinorDigits(),
             new ReviewTerms(proposal.getUnitCode(), proposal.getTaxTreatment(),
                 proposal.getTaxRounding(), proposal.getTaxBasisPoints(),
                 proposal.getProposedValidFrom(), proposal.getProposedValidUntil()),
             proposal.getState());
+        } catch (IllegalArgumentException invalidTerms) {
+            throw invalidPersistence();
+        }
+    }
+
+    private static boolean validMoney(String currency, int digits, long amount) {
+        return currency != null && currency.matches("[A-Z]{3}") && digits >= 0 && digits <= 3 && amount > 0;
+    }
+
+    private static IllegalStateException invalidPersistence() {
+        return new IllegalStateException("Inconsistent private review proposal");
     }
 
     /** Source-only receipt, not a current/approved/sellable price or quote. */
